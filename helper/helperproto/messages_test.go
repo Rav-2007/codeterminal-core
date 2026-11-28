@@ -156,7 +156,7 @@ func TestMethodConstants(t *testing.T) {
 // in the name, a usable transport) are now checked everywhere and the
 // filesystem ones only where there is a filesystem object to check.
 func TestHelperAddressIsScopedByDaemonPID(t *testing.T) {
-	tmp := t.TempDir()
+	tmp := shortTempDir(t) // t.TempDir() on macOS made a 131-byte socket path, over the 103 allowed (CI, 2026-11-28)
 	t.Setenv("XDG_RUNTIME_DIR", tmp)
 
 	first, err := Address(4242)
