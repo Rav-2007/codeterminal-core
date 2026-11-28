@@ -31,8 +31,9 @@
 // working directory.
 
 import { parseConnectArgs } from './connectFlow';
-import { GitHubRequest, GitHubResponse, GroundingInfo, Turn, TurnUsage } from './daemonClient';
+import { GitHubRequest, GitHubResponse, GroundingInfo, RulesRequest, RulesResponse, Turn, TurnUsage } from './daemonClient';
 import { ATTACH_NOTE, attachedCommand, formatGitHubResult, githubPlan } from './githubCommands';
+import { formatRulesResult, rulesRequestFor } from './rulesCommands';
 import { runGitDiff, runGitStatus } from './safeGit';
 import { formatInitChecklist, formatSlashHelp } from './slashCommands';
 
@@ -166,6 +167,13 @@ export interface LocalCommandHost {
 
   /** Whether the daemon answered its last handshake, for /status and /doctor. */
   daemonReachable(): Promise<boolean>;
+
+  /**
+   * Ask the daemon to list, add or remove a rule saved for this project
+   * (/remember, /rules, /forget). The daemon keeps them and answers with the
+   * rules as they now stand; a host method because it reaches the daemon.
+   */
+  rules(req: RulesRequest): Promise<RulesResponse>;
 
   /**
    * Open one of the chat's pages (Stage 8): Customize (/mcp-server, which
@@ -308,6 +316,22 @@ export async function runLocalCommand(
     case 'account':
       await host.openPage('account');
       return '';
+
+    // The rules saved for this project, kept by the daemon for both clients
+    // (rulesCommands.ts, mirrored from clients/tui/rules.go).
+    case 'remember':
+    case 'rules':
+    case 'forget': {
+      const req = rulesRequestFor(name, args);
+      if (typeof req === 'string') {
+        return req;
+      }
+      try {
+        return formatRulesResult(req, await host.rules(req));
+      } catch (err) {
+        return formatRulesResult(req, undefined, err as Error);
+      }
+    }
 
     case 'search': {
       const q = args.toLowerCase();

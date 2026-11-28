@@ -2104,6 +2104,63 @@ export async function sendGitHub(clientName: string, req: GitHubRequest): Promis
   });
 }
 
+// THE RULES THE USER SAVES FOR THIS PROJECT (protocol/rules.go): kept by the
+// daemon for every client, so a rule saved here holds in the terminal too.
+export const FEATURE_RULES = 'rules';
+
+export interface RulesRequest {
+  action: 'list' | 'add' | 'remove';
+  text?: string;
+  number?: number;
+}
+
+export interface RulesResponse {
+  rules?: string[];
+  removed?: string;
+  unused?: number;
+  path?: string;
+  error?: string;
+}
+
+// The terminal's errDaemonPredatesRules, with this client's way to restart.
+export const DAEMON_PREDATES_RULES =
+  'the running daemon is older than this client and cannot keep rules -- restart it: run "Mochiii: Restart Daemon"';
+
+// sendRules asks the daemon to list, add or remove a rule, and returns its
+// answer: the rules as they now stand. It calls no model.
+export async function sendRules(clientName: string, req: RulesRequest): Promise<RulesResponse> {
+  const { socket, handshake } = await connectToDaemon(clientName);
+  if (!(handshake.features ?? []).includes(FEATURE_RULES)) {
+    socket.destroy();
+    throw new Error(DAEMON_PREDATES_RULES);
+  }
+  return new Promise((resolve, reject) => {
+    let settled = false;
+    const decoder = new LineDecoder((obj) => {
+      if (settled) {
+        return;
+      }
+      settled = true;
+      socket.destroy();
+      resolve(obj as RulesResponse);
+    });
+    socket.on('data', (chunk: Buffer) => decoder.feed(chunk));
+    socket.once('error', (err) => {
+      if (!settled) {
+        settled = true;
+        reject(err);
+      }
+    });
+    socket.once('close', () => {
+      if (!settled) {
+        settled = true;
+        reject(new Error('daemon closed before answering the rules request'));
+      }
+    });
+    writeLine(socket, { protocol_version: PROTOCOL_VERSION, rules: true, ...req });
+  });
+}
+
 // preflightSession is preflightHandshake plus the daemon's needs_api_key, which
 // the panel uses to ask for a key when the first question is sent rather than
 // letting that question fail.
