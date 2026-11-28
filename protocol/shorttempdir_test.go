@@ -40,9 +40,9 @@ import (
 // exist, t.TempDir() is returned, and a named pipe has no path-length limit for
 // it to violate.
 //
-// MIRRORED in daemon/, protocol/ and clients/tui/. Go test helpers do not cross
-// module boundaries, so the duplication is deliberate and labelled, exactly as
-// testAddress and the confinement vector tables already are.
+// MIRRORED in daemon/, protocol/, clients/tui/ and helper/helperproto/. Go test
+// helpers do not cross module boundaries, so the duplication is deliberate and
+// labelled, exactly as testAddress and the confinement vector tables are.
 func shortTempDir(t *testing.T) string {
 	t.Helper()
 	dir, err := os.MkdirTemp("/tmp", "ct")

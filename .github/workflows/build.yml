@@ -530,32 +530,29 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # WINDOWS EVERY PUSH, MACOS ONLY WHERE IT EARNS ITS PRICE.
+        # WINDOWS AND MACOS, EVERY PUSH (since 2026-11-28, the owner's decision).
         #
-        # Actions bills wall-clock per job, rounded up to the minute, times an
-        # OS rate: Linux 1x, Windows 2x, macOS 10x. Measured on run 31083299803,
-        # one full run cost 86 billable minutes -- and 40 of those were four
-        # macOS jobs doing four minutes of real work, more than all 22 Ubuntu
-        # jobs combined. A private repo on the free plan gets 2,000 a month, so
-        # that is ~23 pushes.
+        # macOS used to run only on main, then not at all. Actions bills a
+        # PRIVATE repo's minutes at an OS rate (Linux 1x, Windows 2x, macOS 10x;
+        # run 31083299803 spent 40 of 86 billable minutes on four macOS jobs), and
+        # darwin-arm64 left the target set on 2026-09-17, so the runner went with
+        # it. Both reasons have since gone: the repository is PUBLIC, where
+        # standard hosted runners cost nothing, and darwin-arm64 ships again since
+        # 2026-10-17 (scripts/release-targets.txt).
         #
-        # Gated on `main` rather than on pull_request, deliberately: this repo is
-        # merged with `git merge --ff-only` and pushed straight to main, so a
-        # PR-only gate would mean macOS effectively never ran. Branch pushes get
-        # Windows; whatever lands on the mainline gets both. workflow_dispatch is
-        # the manual escape hatch for testing macOS from a branch.
+        # What the gap cost, measured on its first macOS run in ten weeks: three
+        # macOS-only faults that every Linux and Windows run had passed --
+        # run_command resolving a folder against a root reached through a symlink
+        # (/var -> /private/var), a helper test's socket path over macOS's 103
+        # bytes, and a lockfile read before the daemon had written it. A fold test
+        # that assumed which of two goroutines runs first failed there too.
         #
-        # Shrinking the MATRIX rather than adding a job-level `if`, because the
-        # matrix context is not available to jobs.<id>.if -- an `if` referencing
-        # matrix.os silently evaluates against an empty context. Here the macOS
-        # runner is never requested at all, which is what actually saves money.
-        # ONE OS NOW. This used to expand to include macos-latest on main and on
-        # workflow_dispatch; darwin-arm64 left the target set on 2026-09-17 and
-        # the runner went with it. A literal list rather than a fromJSON
-        # expression, because there is no longer a condition to evaluate and an
-        # expression that always returns the same value is a place for a future
-        # reader to look for logic that is not there.
-        os: [windows-latest]
+        # A literal list rather than a fromJSON expression: there is no condition
+        # to evaluate, and an expression that always returns the same value is a
+        # place for a future reader to look for logic that is not there. The
+        # matrix context is not available to jobs.<id>.if, so a per-OS gate, if
+        # one is ever wanted again, belongs in this list, not in an `if`.
+        os: [windows-latest, macos-latest]
         # helper IS HERE NOW, and it is the point of this change.
         #
         # It was excluded because it is cgo against onnxruntime, so its tests had
@@ -641,7 +638,8 @@ jobs:
         working-directory: ${{ matrix.module }}
 
   # ---------------------------------------------------------------------------
-  # THE macOS JOBS ARE GONE, and this paragraph is what is left of them.
+  # macOS IS BACK in `cross` since 2026-11-28 (see its matrix comment). What
+  # follows is the record of its removal, kept as it was.
   #
   # REMOVED 2026-09-17 with darwin-arm64 itself. There was a `macos-tui` job
   # here -- named "macos (clients/tui, every push)" while its own condition was
