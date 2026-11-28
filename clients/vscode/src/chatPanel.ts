@@ -18,6 +18,9 @@ import { resolveConfigPathSetting } from './daemonBinary';
 import { LocalCommandHost, runLocalCommand } from './localCommands';
 
 import {
+  AttachedOutput,
+  GitHubRequest,
+  GitHubResponse,
   APPROVAL_APPROVE,
   APPROVAL_APPROVE_FOR_SPEC,
   APPROVAL_DENY,
@@ -43,6 +46,8 @@ import {
   TurnError,
   undoEdits,
   WorkingCopyInfo,
+  sendGitHub,
+  sendRules,
   spendStatus,
 } from './daemonClient';
 import { ChatHost, panelHost, viewHost } from './chatHost';
@@ -63,6 +68,7 @@ import { chatLookStyles } from './chatLook';
 import { mcpMarketplaceStyles } from './mcpMarketplace';
 import { editorContextForPrompt, withoutEditorState } from './editorContext';
 import { isProtectedPath, isSecretName, projectTree } from './projectTree';
+import { GITHUB_CONNECT_CANCELLED, GITHUB_NO_TOKEN, GITHUB_TOKEN_PROMPT, attachedNames, formatGitHubResult } from './githubCommands';
 import { SLASH_CATALOG, parseModelCommand, parseSlash, parseTeamCommand, steeredPrompt, unknownCommandNote } from './slashCommands';
 import {
   SpecGrants,
@@ -280,6 +286,25 @@ export class ChatPanel {
   // True once the webview can take an attachment (its 'ready').
   private webviewReady = false;
   private static addWhenReady: vscode.Uri[] = [];
+
+  // THE GITHUB TOKEN BOX: VS Code's own input, hidden as it is typed. Not the
+  // chat page and not a setting: the token goes from here to the daemon and is
+  // kept nowhere in this client. A static so a test can answer it.
+  static askGitHubToken: () => Thenable<string | undefined> = () =>
+    vscode.window.showInputBox({
+      title: 'Mochiii: connect to GitHub',
+      prompt: GITHUB_TOKEN_PROMPT,
+      password: true,
+      ignoreFocusOut: true,
+    });
+
+  // Where a GitHub request goes: the daemon. A static so a test can answer with
+  // recorded responses instead of reaching GitHub.
+  static githubSend: (clientName: string, req: GitHubRequest) => Promise<GitHubResponse> = sendGitHub;
+
+  // Command output waiting to go with the next question, once (/issue, /pr):
+  // the terminal's attached (clients/tui/attach.go).
+  private attached: AttachedOutput[] = [];
   // lastGrounding is the most recent GroundingInfo for /context.
   private lastGrounding: GroundingInfo | undefined;
 
@@ -1177,6 +1202,7 @@ export class ChatPanel {
       this.resetPending = false;
     }
     this.transcript = [];
+    this.attached = [];
     this.forgetTask();
     this.lastGrounding = undefined;
     this.postSafe({ type: 'clearTranscript' });
@@ -1406,6 +1432,8 @@ export class ChatPanel {
       lastGrounding: this.lastGrounding,
       replaceTranscript: (turns) => {
         this.transcript = turns;
+        // What was waiting to be asked about belonged to the chat that is gone.
+        if (turns.length === 0) this.attached = [];
         // /clear and /compact: the paused task's chat is no longer this one.
         if (!this.inFlight) this.forgetTask();
       },
@@ -1450,6 +1478,11 @@ export class ChatPanel {
       compactChat: () => this.compactChat(),
       showApiKey: async () => vscode.commands.executeCommand<string>('mochiii.showApiKey'),
       forgetApiKey: async () => vscode.commands.executeCommand<string>('mochiii.forgetApiKey'),
+      github: (req) => ChatPanel.githubSend(CLIENT_NAME, req),
+      githubConnect: () => this.githubConnect(),
+      attachOutput: (command, output) => {
+        this.attached = [...this.attached.filter((a) => a.command !== command), { command, output }];
+      },
 
       // --- Stage 6 ---------------------------------------------------------
       reasoningEffort: this.reasoningEffort,
@@ -1503,6 +1536,7 @@ export class ChatPanel {
       // protocol.HandshakeResponse.NeedsAPIKey).
       hasApiKey: async () => !this.needsApiKey,
       daemonReachable: () => probeDaemon(),
+      rules: (req) => sendRules(CLIENT_NAME, req),
       openPage: async (page, search) => {
         this.postSafe({
           type: 'page:open',
@@ -1925,6 +1959,9 @@ export class ChatPanel {
     // carries the task, and each earlier segment's prose again would only
     // fill the model's window.
     const history = continuing ? [...this.taskHistory] : [...this.transcript];
+    // What /issue and /pr attached goes with this question, once: taken, not
+    // copied, and said under the question it went with (attach.go).
+    const sentAttached = continuing ? [] : this.takeAttached();
     if (!continuing) {
       this.transcript.push({ role: 'user', content: displayText });
       this.beginTask(wirePrompt, history, promptKind, autoApply, mode);
@@ -2096,6 +2133,13 @@ export class ChatPanel {
         // Level with the stored chat only if nobody else wrote to it first and
         // this turn was sent knowing where it stood; otherwise the chat is
         // fetched whole once the turn is over (onDone).
+        onAttachedNotSent: (commands: string) => {
+          this.postSafe({
+            type: 'info',
+            text: `⚠ NOT sent after all: the running daemon is older and cannot take the output of ${commands}. ` +
+              'Restart it (run "Mochiii: Restart Daemon"), or paste what you want asked about.',
+          });
+        },
         onChatRevision: (revision: string, behind: boolean) => {
           this.chatRev = behind || !sentRev ? '' : revision;
         },
@@ -2167,8 +2211,41 @@ export class ChatPanel {
         reasoningEffort: this.reasoningEffort || undefined,
         chatRevision: sentRev || undefined,
         session: this.taskSession || undefined,
+        attached: sentAttached.length > 0 ? sentAttached : undefined,
       }
     );
+  }
+
+  private takeAttached(): AttachedOutput[] {
+    const taken = this.attached;
+    this.attached = [];
+    if (taken.length > 0) {
+      this.postSafe({ type: 'info', text: '↳ sent with this question, once: the output of ' + attachedNames(taken.map((a) => a.command)) });
+    }
+    return taken;
+  }
+
+  // /github connect. The token is read from VS Code's own hidden box, sent to
+  // the daemon once, and dropped: this method's variable is the only place it
+  // ever is in this client.
+  private async githubConnect(): Promise<string> {
+    const typed = await ChatPanel.askGitHubToken();
+    if (typed === undefined) {
+      return GITHUB_CONNECT_CANCELLED;
+    }
+    const token = typed.trim();
+    if (token === '') {
+      return GITHUB_NO_TOKEN;
+    }
+    try {
+      const resp = await vscode.window.withProgress(
+        { location: vscode.ProgressLocation.Notification, title: 'Mochiii: checking the token with GitHub…' },
+        () => ChatPanel.githubSend(CLIENT_NAME, { action: 'connect', token }),
+      );
+      return formatGitHubResult(resp);
+    } catch (err) {
+      return formatGitHubResult(undefined, err as Error);
+    }
   }
 
   private beginTask(goal: string, history: Turn[], kind: string | undefined, autoApply: boolean, mode?: string): void {

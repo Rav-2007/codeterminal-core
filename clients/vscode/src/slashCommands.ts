@@ -79,6 +79,26 @@ export const SLASH_CATALOG: SlashDef[] = [
   },
   { name: 'exit', kind: 'local', summary: 'close the chat panel' },
 
+  // MOCHIII ON GITHUB (githubCommands.ts). The daemon keeps the token for both
+  // clients. Words as in clients/tui/slash.go.
+  {
+    name: 'github',
+    kind: 'local',
+    summary: 'Mochiii on GitHub: who it is, and this project\'s repository (/github connect, use, disconnect)',
+  },
+  {
+    name: 'issue',
+    kind: 'local',
+    summary: 'a GitHub issue and its comments, attached to your next question (/issue <number>)',
+    needsArgs: true,
+  },
+  { name: 'issues', kind: 'local', summary: 'the open GitHub issues (/issues <label> narrows them)' },
+  {
+    name: 'pr',
+    kind: 'local',
+    summary: 'pull requests: /pr lists them, /pr <n> shows one, /pr <n> log says why its CI failed',
+  },
+
   // STAGE 6: THE COMMANDS THAT WERE MISSING.
   //
   // 0.1.1 shipped 27 entries of which 15 were `steered` -- a prompt prefix and
@@ -121,6 +141,16 @@ export const SLASH_CATALOG: SlashDef[] = [
   { name: 'doctor', kind: 'local', summary: 'check the things that commonly stop this working' },
   { name: 'config', kind: 'local', summary: 'open the Mochiii settings page' },
   { name: 'account', kind: 'local', summary: 'provider, key and model in use, and the spend' },
+  // The rules saved for this project (rulesCommands.ts); the daemon keeps them
+  // for both clients. Words as in clients/tui/slash.go.
+  {
+    name: 'remember',
+    kind: 'local',
+    summary: 'keep a fact or an instruction for every later chat in this project (/remember <text>)',
+    needsArgs: true,
+  },
+  { name: 'rules', kind: 'local', summary: 'the rules saved for this project, numbered' },
+  { name: 'forget', kind: 'local', summary: 'remove a saved rule (/forget <number>)', needsArgs: true },
 
   // /team is in the catalog to be FOUND, and parsed elsewhere -- see
   // parseTeamCommand below and the mirror in clients/tui/slash.go. Steered

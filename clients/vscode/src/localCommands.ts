@@ -31,7 +31,9 @@
 // working directory.
 
 import { parseConnectArgs } from './connectFlow';
-import { GroundingInfo, Turn, TurnUsage } from './daemonClient';
+import { GitHubRequest, GitHubResponse, GroundingInfo, RulesRequest, RulesResponse, Turn, TurnUsage } from './daemonClient';
+import { ATTACH_NOTE, attachedCommand, formatGitHubResult, githubPlan } from './githubCommands';
+import { formatRulesResult, rulesRequestFor } from './rulesCommands';
 import { runGitDiff, runGitStatus } from './safeGit';
 import { formatInitChecklist, formatSlashHelp } from './slashCommands';
 
@@ -98,6 +100,24 @@ export interface LocalCommandHost {
   showApiKey(): Promise<string>;
   forgetApiKey(): Promise<string>;
 
+  /**
+   * Ask the daemon one GitHub question (/github, /issue, /issues, /pr). The
+   * token is the daemon's, and no request from here carries one.
+   */
+  github(req: GitHubRequest): Promise<GitHubResponse>;
+  /**
+   * /github connect: VS Code's own hidden input box for the token, which goes
+   * straight to the daemon (~/.mochiii/github.json, the terminal's store) and
+   * is kept by no part of this client. Returns the line to show. A host method
+   * because it prompts for a credential and sends it out of the panel.
+   */
+  githubConnect(): Promise<string>;
+  /**
+   * Keep a command's output to go with the next question, once (the
+   * terminal's attachOutput). A second of the same command replaces the first.
+   */
+  attachOutput(command: string, output: string): void;
+
   // --- Stage 6 -------------------------------------------------------------
   //
   // Each of these is one more thing a local command may reach, and each is
@@ -147,6 +167,13 @@ export interface LocalCommandHost {
 
   /** Whether the daemon answered its last handshake, for /status and /doctor. */
   daemonReachable(): Promise<boolean>;
+
+  /**
+   * Ask the daemon to list, add or remove a rule saved for this project
+   * (/remember, /rules, /forget). The daemon keeps them and answers with the
+   * rules as they now stand; a host method because it reaches the daemon.
+   */
+  rules(req: RulesRequest): Promise<RulesResponse>;
 
   /**
    * Open one of the chat's pages (Stage 8): Customize (/mcp-server, which
@@ -210,6 +237,31 @@ export async function runLocalCommand(
       }
     }
 
+    // Mochiii on GitHub (githubCommands.ts, mirrored from clients/tui/github.go).
+    case 'github':
+    case 'issue':
+    case 'issues':
+    case 'pr': {
+      const plan = githubPlan(name, args);
+      if ('say' in plan) {
+        return plan.say;
+      }
+      if ('connect' in plan) {
+        return host.githubConnect();
+      }
+      try {
+        const resp = await host.github(plan.ask);
+        const text = formatGitHubResult(resp);
+        if (!resp.error && resp.attach) {
+          host.attachOutput(attachedCommand(plan.ask), text);
+          return text + '\n\n' + ATTACH_NOTE;
+        }
+        return text;
+      } catch (err) {
+        return formatGitHubResult(undefined, err as Error);
+      }
+    }
+
     case 'clear':
       host.replaceTranscript([]);
       host.forgetGrounding();
@@ -264,6 +316,22 @@ export async function runLocalCommand(
     case 'account':
       await host.openPage('account');
       return '';
+
+    // The rules saved for this project, kept by the daemon for both clients
+    // (rulesCommands.ts, mirrored from clients/tui/rules.go).
+    case 'remember':
+    case 'rules':
+    case 'forget': {
+      const req = rulesRequestFor(name, args);
+      if (typeof req === 'string') {
+        return req;
+      }
+      try {
+        return formatRulesResult(req, await host.rules(req));
+      } catch (err) {
+        return formatRulesResult(req, undefined, err as Error);
+      }
+    }
 
     case 'search': {
       const q = args.toLowerCase();

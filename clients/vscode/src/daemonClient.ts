@@ -225,6 +225,8 @@ export interface PromptRequest {
    * daemon answers from the stored chat instead of `history`.
    */
   chat_revision?: string;
+  /** Command output sent with this one question (protocol.PromptRequest.Attached). */
+  attached?: AttachedOutput[];
 }
 
 // WorkingCopyInfo mirrors protocol.WorkingCopyInfo: the agent's last check of its changes in the turn's
@@ -1020,6 +1022,8 @@ export async function probeDaemon(): Promise<boolean> {
 }
 
 export interface StreamHandlers {
+  // The daemon is too old to take what was attached to this question.
+  onAttachedNotSent?: (commands: string) => void;
   onGrounding?: (info: GroundingInfo) => void;
   onHistory?: (info: HistoryInfo) => void;
   onRedactions?: (kinds: string[]) => void;
@@ -1136,6 +1140,9 @@ export async function streamPrompt(
     chatRevision?: string;
     // Names one task, so its spend can be read while it runs (protocol Session).
     session?: string;
+    // Command output sent with this one question (protocol.AttachedOutput):
+    // what /issue and /pr showed, once.
+    attached?: AttachedOutput[];
   }
 ): Promise<void> {
   // The capability is derived from the handler, not passed in: a caller that
@@ -1350,6 +1357,16 @@ export async function streamPrompt(
   }
   if (opts?.session) {
     req.session = opts.session;
+  }
+  if (opts?.attached && opts.attached.length > 0) {
+    // A daemon without the feature ignores the field, and the line "sent with
+    // this question" would be false: say so instead (the terminal's
+    // attachedNotSentMsg).
+    if ((conn.handshake.features ?? []).includes(FEATURE_ATTACHED_OUTPUT)) {
+      req.attached = opts.attached;
+    } else {
+      handlers.onAttachedNotSent?.(opts.attached.map((a) => a.command).join(' and '));
+    }
   }
   writeLine(socket, req);
   armSilence();
@@ -2016,6 +2033,131 @@ export async function spendStatus(clientName: string, session = ''): Promise<Spe
       }
     });
     writeLine(socket, { protocol_version: PROTOCOL_VERSION, prompt: '', budget_action: 'status', ...(session ? { session } : {}) });
+  });
+}
+
+// MOCHIII ON GITHUB (protocol/github.go): the token is the daemon's, kept in
+// ~/.mochiii/github.json for every client, so one connected in the terminal
+// works here and the reverse.
+export const FEATURE_GITHUB = 'github';
+// protocol.FeatureAttachedOutput: PromptRequest.attached is understood.
+export const FEATURE_ATTACHED_OUTPUT = 'attached_output';
+
+export interface AttachedOutput {
+  command: string;
+  output: string;
+}
+
+export interface GitHubRequest {
+  action: 'status' | 'connect' | 'use' | 'disconnect' | 'issue' | 'issues' | 'pr' | 'prs' | 'log';
+  number?: number;
+  label?: string;
+  // For connect only. Sent once, never kept by this client.
+  token?: string;
+}
+
+export interface GitHubResponse {
+  text?: string;
+  attach?: boolean;
+  connected?: boolean;
+  login?: string;
+  repo?: string;
+  error?: string;
+}
+
+// The terminal's errDaemonPredatesGitHub, with this client's way to restart.
+export const DAEMON_PREDATES_GITHUB =
+  'the running daemon is older than this client and cannot reach GitHub -- restart it: run "Mochiii: Restart Daemon"';
+
+// sendGitHub hands the daemon one GitHub request and returns its answer. It
+// calls no model.
+export async function sendGitHub(clientName: string, req: GitHubRequest): Promise<GitHubResponse> {
+  const { socket, handshake } = await connectToDaemon(clientName);
+  if (!(handshake.features ?? []).includes(FEATURE_GITHUB)) {
+    socket.destroy();
+    throw new Error(DAEMON_PREDATES_GITHUB);
+  }
+  return new Promise((resolve, reject) => {
+    let settled = false;
+    const decoder = new LineDecoder((obj) => {
+      if (settled) {
+        return;
+      }
+      settled = true;
+      socket.destroy();
+      resolve(obj as GitHubResponse);
+    });
+    socket.on('data', (chunk: Buffer) => decoder.feed(chunk));
+    socket.once('error', (err) => {
+      if (!settled) {
+        settled = true;
+        reject(err);
+      }
+    });
+    socket.once('close', () => {
+      if (!settled) {
+        settled = true;
+        reject(new Error('daemon closed before answering the GitHub request'));
+      }
+    });
+    writeLine(socket, { protocol_version: PROTOCOL_VERSION, github: true, ...req });
+  });
+}
+
+// THE RULES THE USER SAVES FOR THIS PROJECT (protocol/rules.go): kept by the
+// daemon for every client, so a rule saved here holds in the terminal too.
+export const FEATURE_RULES = 'rules';
+
+export interface RulesRequest {
+  action: 'list' | 'add' | 'remove';
+  text?: string;
+  number?: number;
+}
+
+export interface RulesResponse {
+  rules?: string[];
+  removed?: string;
+  unused?: number;
+  path?: string;
+  error?: string;
+}
+
+// The terminal's errDaemonPredatesRules, with this client's way to restart.
+export const DAEMON_PREDATES_RULES =
+  'the running daemon is older than this client and cannot keep rules -- restart it: run "Mochiii: Restart Daemon"';
+
+// sendRules asks the daemon to list, add or remove a rule, and returns its
+// answer: the rules as they now stand. It calls no model.
+export async function sendRules(clientName: string, req: RulesRequest): Promise<RulesResponse> {
+  const { socket, handshake } = await connectToDaemon(clientName);
+  if (!(handshake.features ?? []).includes(FEATURE_RULES)) {
+    socket.destroy();
+    throw new Error(DAEMON_PREDATES_RULES);
+  }
+  return new Promise((resolve, reject) => {
+    let settled = false;
+    const decoder = new LineDecoder((obj) => {
+      if (settled) {
+        return;
+      }
+      settled = true;
+      socket.destroy();
+      resolve(obj as RulesResponse);
+    });
+    socket.on('data', (chunk: Buffer) => decoder.feed(chunk));
+    socket.once('error', (err) => {
+      if (!settled) {
+        settled = true;
+        reject(err);
+      }
+    });
+    socket.once('close', () => {
+      if (!settled) {
+        settled = true;
+        reject(new Error('daemon closed before answering the rules request'));
+      }
+    });
+    writeLine(socket, { protocol_version: PROTOCOL_VERSION, rules: true, ...req });
   });
 }
 
