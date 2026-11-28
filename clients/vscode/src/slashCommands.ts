@@ -136,7 +136,12 @@ export const SLASH_CATALOG: SlashDef[] = [
     summary: 'show or set the edit mode (/mode auto|manual|plan)',
   },
   { name: 'cost', kind: 'local', summary: 'what the last turn cost, as the provider billed it' },
-  { name: 'usage', kind: 'local', summary: 'tokens and context used by the last turn' },
+  { name: 'usage', kind: 'local', summary: 'tokens and cost this session, and how full the context is' },
+  {
+    name: 'budget',
+    kind: 'local',
+    summary: 'spending limits for this session and today (/budget more raises one that is near)',
+  },
   { name: 'status', kind: 'local', summary: 'workspace, model, tools, key and daemon in one answer' },
   { name: 'doctor', kind: 'local', summary: 'check the things that commonly stop this working' },
   { name: 'config', kind: 'local', summary: 'open the Mochiii settings page' },
@@ -244,6 +249,16 @@ export const SLASH_CATALOG: SlashDef[] = [
     needsArgs: true,
     summary: 'deeply debug an issue, error, or failing test',
     preamble: 'You are an expert debugger. Investigate the following issue deeply. Run tests, add logging, and examine state until the root cause is found, then propose a fix.\n\n',
+  },
+  // /hunt SENDS A LONG-TASK MODE, as the terminal does: the daemon runs it as
+  // its own long task with a method, a budget and a finish gate
+  // (daemon/taskmodes.go), and the panel shows its segments (huntTask.ts).
+  {
+    name: 'hunt',
+    kind: 'steered',
+    needsArgs: true,
+    summary: 'hunt for real bugs, each proved by a failing run: a long task',
+    mode: 'hunt',
   },
   {
     name: 'explore',

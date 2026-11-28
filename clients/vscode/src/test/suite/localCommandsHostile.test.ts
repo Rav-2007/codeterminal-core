@@ -8,6 +8,7 @@ import { GitHubRequest, GroundingInfo, RulesRequest, Turn } from '../../daemonCl
 import { DAEMON_BIN_ENV } from '../../daemonBinary';
 import { LocalCommandHost, UNKNOWN_LOCAL_COMMAND, runLocalCommand } from '../../localCommands';
 import { SLASH_CATALOG, formatInitChecklist } from '../../slashCommands';
+import { UsageTotals } from '../../spendCommands';
 
 // THE RULE, ENFORCED IN THIS CLIENT TOO -- not five fixes, one invariant.
 //
@@ -213,6 +214,7 @@ interface FakeState {
   pagesOpened: string[];
   githubAsked: GitHubRequest[];
   rulesAsked: RulesRequest[];
+  budgetAsked: string[];
 }
 
 function fakeHost(root: string, extensionPath: string): LocalCommandHost & FakeState {
@@ -295,6 +297,15 @@ function fakeHost(root: string, extensionPath: string): LocalCommandHost & FakeS
       host.modeSet = mode;
     },
     lastUsage: undefined,
+    // /usage sums these; /budget asks the daemon -- recorded, not asked: it
+    // sends a word to the daemon and takes no path.
+    chatUsage: new UsageTotals(),
+    sessionUsage: new UsageTotals(),
+    budgetAsked: [] as string[],
+    budget: async (action: 'status' | 'more') => {
+      host.budgetAsked.push(action);
+      return { session: { tokens: 0 }, day: { tokens: 0 } };
+    },
     writeClipboard: async (text: string) => {
       host.clipboard = text;
     },
