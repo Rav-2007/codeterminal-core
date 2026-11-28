@@ -31,7 +31,8 @@
 // working directory.
 
 import { parseConnectArgs } from './connectFlow';
-import { GroundingInfo, Turn, TurnUsage } from './daemonClient';
+import { GitHubRequest, GitHubResponse, GroundingInfo, Turn, TurnUsage } from './daemonClient';
+import { ATTACH_NOTE, attachedCommand, formatGitHubResult, githubPlan } from './githubCommands';
 import { runGitDiff, runGitStatus } from './safeGit';
 import { formatInitChecklist, formatSlashHelp } from './slashCommands';
 
@@ -97,6 +98,24 @@ export interface LocalCommandHost {
    */
   showApiKey(): Promise<string>;
   forgetApiKey(): Promise<string>;
+
+  /**
+   * Ask the daemon one GitHub question (/github, /issue, /issues, /pr). The
+   * token is the daemon's, and no request from here carries one.
+   */
+  github(req: GitHubRequest): Promise<GitHubResponse>;
+  /**
+   * /github connect: VS Code's own hidden input box for the token, which goes
+   * straight to the daemon (~/.mochiii/github.json, the terminal's store) and
+   * is kept by no part of this client. Returns the line to show. A host method
+   * because it prompts for a credential and sends it out of the panel.
+   */
+  githubConnect(): Promise<string>;
+  /**
+   * Keep a command's output to go with the next question, once (the
+   * terminal's attachOutput). A second of the same command replaces the first.
+   */
+  attachOutput(command: string, output: string): void;
 
   // --- Stage 6 -------------------------------------------------------------
   //
@@ -207,6 +226,31 @@ export async function runLocalCommand(
           return host.forgetApiKey();
         default:
           return parsed.message;
+      }
+    }
+
+    // Mochiii on GitHub (githubCommands.ts, mirrored from clients/tui/github.go).
+    case 'github':
+    case 'issue':
+    case 'issues':
+    case 'pr': {
+      const plan = githubPlan(name, args);
+      if ('say' in plan) {
+        return plan.say;
+      }
+      if ('connect' in plan) {
+        return host.githubConnect();
+      }
+      try {
+        const resp = await host.github(plan.ask);
+        const text = formatGitHubResult(resp);
+        if (!resp.error && resp.attach) {
+          host.attachOutput(attachedCommand(plan.ask), text);
+          return text + '\n\n' + ATTACH_NOTE;
+        }
+        return text;
+      } catch (err) {
+        return formatGitHubResult(undefined, err as Error);
       }
     }
 
