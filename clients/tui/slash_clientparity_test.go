@@ -247,16 +247,6 @@ var summaryMayDiffer = map[string]string{
 	"connect": "the TUI's /connect also takes `local` (or a server's name) to find a model " +
 		"server on this computer, a terminal-only feature by the owner's decision " +
 		"(2026-10-23); the extension's /connect takes a provider and a key only",
-	// Both read the provider's own bill rather than estimating -- VS Code's
-	// stopped estimating in Stage 3 of the 0.2.0 overhaul, which is why this
-	// moved out of notYetPorted. What differs is the WINDOW each reports over:
-	// the TUI sums the session (it holds a spend tally across turns), and the
-	// extension reports the LAST TURN, because TurnUsage is what reaches it on
-	// the done message and it keeps no running total yet. Summarising one as the
-	// other would be the lie the measurement work existed to remove.
-	"usage": "the TUI sums the session; the extension reports the last turn, which is " +
-		"what TurnUsage gives it on the done message (0.2.0 Stage 3)",
-
 	"model": "the TUI's /model on its own opens a list to choose from (owner, 2026-10-12); the " +
 		"extension's still prints the tiers, so its summary must not promise a list",
 	"exit": "the command genuinely does different things: the TUI quits the " +
@@ -349,28 +339,10 @@ var notYetPorted = map[string]string{
 	// to save through until /history itself is ported, and goes with it.
 	"save":   "the short form of /history save; ported together with /history",
 	"resume": "the short form of /history resume (2026-10-05); ported together with /history",
-	// The limits themselves hold for every client -- the daemon keeps them
-	// (daemon/spend.go) -- and one that names no session is held by the day's
-	// only, and told to raise it in the configuration. What VS Code lacks is
-	// the command that raises a limit from the client (2026-10-08).
-	"budget": "the daemon limits every client; VS Code has no way to raise a limit until it sends a session and gets this command",
-	// Saved rules reach every client's turns already -- the daemon adds them
-	// (daemon/userrules.go). What VS Code lacks is the three commands that
-	// change them (2026-10-13), held back while its 0.2.0 overhaul settles.
-	"remember": "the daemon applies saved rules to every client; the commands that change them come to VS Code after its 0.2.0 overhaul",
-	"rules":    "ported together with /remember",
-	"forget":   "ported together with /remember",
-	// GitHub (protocol/github.go) is client-neutral in the daemon, as the rules
-	// are; the terminal has the commands first (owner's plan, 2026-10-15).
-	"github": "the daemon keeps the token for every client; the extension gets the commands after its 0.2.0 overhaul",
-	"issue":  "ported together with /github",
-	"issues": "ported together with /github",
-	"pr":     "ported together with /github",
 	// Long tasks (daemon/longtask.go) are terminal-first by the owner's
 	// decision (2026-09-30): the daemon side is client-neutral, and VS Code has
 	// no task meter or /task review yet.
 	"task": "long tasks are terminal-first (owner, 2026-09-30); VS Code gets them when it is ported",
-	"hunt": "long tasks are terminal-first (owner, 2026-09-30); VS Code gets them when it is ported",
 	"provider": "the provider list is the terminal client's setup screen (2026-10-11), opened by its own " +
 		"name since 2026-10-12; the extension has no such screen yet, and its /connect takes a key only",
 }
