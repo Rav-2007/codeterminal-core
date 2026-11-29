@@ -775,6 +775,13 @@ func TestFold_ASmallWindowFoldsBeforeTheCaps(t *testing.T) {
 
 // A fold the window asks for that would free little of it is not made: the
 // conversation's weight is in its newest turns, which a fold keeps.
+//
+// Six questions, so the chat stops at the twelve-message cap. It used to ask a
+// seventh, after which the look-ahead rightly wrote the summary an eighth would
+// need BY COUNT -- and the count of summaries read straight after it raced that
+// request, which main's CI lost once (2026-11-29). The two long questions are
+// each over the 8,192-byte budget of a 4,096-token window on their own, so
+// every window check here folds only the short ones, and none is made.
 func TestFold_AWindowFoldThatWouldFreeLittleIsNotMade(t *testing.T) {
 	d := newFoldDaemon(t)
 	smallWindow(d)
@@ -782,9 +789,10 @@ func TestFold_AWindowFoldThatWouldFreeLittleIsNotMade(t *testing.T) {
 	for i := 1; i <= 4; i++ {
 		c.ask(t, fmt.Sprintf("q%d", i))
 	}
-	for i := 5; i <= 7; i++ {
-		c.ask(t, fmt.Sprintf("q%d: %s", i, strings.Repeat("w", 5000)))
+	for i := 5; i <= 6; i++ {
+		c.ask(t, fmt.Sprintf("q%d: %s", i, strings.Repeat("w", 9000)))
 	}
+	waitForFoldJobs(t, d) // a summary the last look-ahead began is counted, not raced
 	if len(c.folds) != 0 {
 		t.Errorf("folded %d time(s) to free a few bytes", len(c.folds))
 	}
