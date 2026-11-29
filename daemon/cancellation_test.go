@@ -136,11 +136,26 @@ func TestSQLiteCancellation_ReachesTheVDBELoop(t *testing.T) {
 // picking one would reintroduce exactly the error this map fixes.
 var fts5InterruptHonoured = map[string]bool{
 	"linux":  false, // ~3.6 s uncancelled; the VDBE loop never polls inside the phrase match
-	"darwin": true,  // 227.709625 ms, a genuine context.Canceled
+	"darwin": true,  // 227.709625 ms, a genuine context.Canceled -- once; see fts5InterruptVaries
 	// windows is deliberately absent rather than false: it refuses a
 	// 200,000-character phrase before the interrupt is relevant at all, so the
 	// errors.Is check below skips it and this map is never consulted there.
 }
+
+// WHERE ONE SAMPLE WAS NOT A MEASUREMENT. modernc.org/sqlite checks the
+// interrupt only between VDBE steps, so a cancel that lands inside the phrase
+// match waits for the match to end; where the 200 ms cancel lands depends on how
+// fast the runner is. darwin honoured it once (227 ms, run 35179379541), then
+// crossed the 1 s bar about one run in three (docs/A_DELIVER_2026-09-20.md),
+// and took 1.86 s on macOS CI on 2026-11-29 (PR #145), when macOS began running
+// on every push. On a platform listed here the test still requires a genuine
+// context.Canceled, but it LOGS the timing instead of asserting it -- with the
+// same query's uncancelled time when the bar was crossed, which is what tells
+// "cut short, slowly" from "ran to the end". linux stays strict: there the match
+// ignores the interrupt every time, the behaviour serveConn's cancellation
+// comment is written against. Keep darwin's entry above: the floor test below
+// requires it, and it is the measurement this note qualifies.
+var fts5InterruptVaries = map[string]bool{"darwin": true}
 
 // A VACUITY FLOOR ON THE BASELINE MAP ITSELF.
 //
@@ -247,6 +262,20 @@ func TestSQLiteCancellation_DoesNotReachAnFTS5PhraseMatch(t *testing.T) {
 	// boundary cannot move on any platform without a test noticing -- which is
 	// what the file header claims of every pair in it.
 	honoured := elapsed < honouredWithin
+	if fts5InterruptVaries[runtime.GOOS] {
+		full := "not measured: the bar was met"
+		if !honoured { // the same query on the same runner, uncancelled: was this one cut short?
+			s := time.Now()
+			_ = mem.db.QueryRowContext(context.Background(),
+				`SELECT t.role FROM turns_fts JOIN turns t ON t.id = turns_fts.rowid
+				 WHERE turns_fts MATCH ? LIMIT 1`, phrase).Scan(&role)
+			full = time.Since(s).String()
+		}
+		t.Logf("%s: cancelled at %s, the FTS5 match returned context.Canceled after %s (within the %s bar: %v; "+
+			"the same query uncancelled: %s). Timing varies here (fts5InterruptVaries), so it is recorded, "+
+			"not asserted.", runtime.GOOS, cancelAfter, elapsed, honouredWithin, honoured, full)
+		return
+	}
 	want, haveBaseline := fts5InterruptHonoured[runtime.GOOS]
 	if !haveBaseline {
 		t.Skipf("no measured baseline for GOOS=%s: the query returned a genuine context.Canceled after "+
