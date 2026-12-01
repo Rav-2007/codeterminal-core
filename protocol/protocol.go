@@ -934,6 +934,15 @@ type ToolApprovalRequest struct {
 	// go". Clients must render it as plainly as they render Confined: a user
 	// deciding about a search has to be told a search is leaving.
 	ReachesNetwork bool `json:"reaches_network,omitempty"`
+	// ExecutesCode states that this call runs arbitrary code -- sandbox_exec
+	// (go/npm/make/cargo, whose build files it executes) and run_command (a real
+	// shell). It is independent of Confined: sandbox_exec is filesystem-confined
+	// by Landlock on a host that has it, yet its network reaches any address the
+	// egress filter does not deny, so a build target that curls a file out runs
+	// unreviewed. Auto-approve uses this to always ask for a code-execution call,
+	// however well its FILES are confined (2026-11-30 red-team). Empty from a
+	// daemon that predates the field; clients then fall back to Confined alone.
+	ExecutesCode bool `json:"executes_code,omitempty"`
 	// LaunchesSubprocess states that running this call starts another program
 	// on this machine.
 	//

@@ -65,6 +65,21 @@ func autoSkips(req protocol.ToolApprovalRequest) string {
 		return "it reads outside this project"
 	case req.InPlace:
 		return "it runs in the project itself, not a copy"
+	case req.ExecutesCode:
+		// Runs arbitrary code -- run_command (a real shell) or sandbox_exec.
+		// sandbox_exec is filesystem-confined by Landlock, so req.Confined is
+		// true, but its network reaches any address the egress filter does not
+		// deny: a build target that curls a file out runs unreviewed. PROVEN in
+		// the 2026-11-30 attack pass -- an injected sandbox_exec sent .env to an
+		// external host under auto-approve. A code-execution call always asks.
+		return "it runs a command, which can send your files anywhere"
+	case !req.Confined:
+		// A call whose effects are NOT confined to the turn's working copy --
+		// a third-party MCP tool, an unconfined read -- is one a single injected
+		// instruction turns into exfiltration. Auto-approve handles the local,
+		// reviewable, reversible work; this it always asks about, whatever else
+		// is on. (2026-11-30 red-team F2, owner's scope.)
+		return "it runs with access that is not confined to this project"
 	}
 	return ""
 }
