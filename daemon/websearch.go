@@ -84,8 +84,20 @@ func scrubbedQuery(q string, scrubDisabled bool) (cleaned string, kinds []string
 	if len(q) > maxWebQueryChars {
 		q = clipUTF8(q, maxWebQueryChars)
 	}
-	cleaned, redactions := scrub(q, scrubDisabled)
-	return cleaned, redactionKinds(redactions)
+	var redactions []Redaction
+	cleaned, redactions = scrub(q, scrubDisabled)
+	kinds = redactionKinds(redactions)
+	// The name rule (mcpargscrub.go): a `password=...`/`api_key: ...` value has
+	// no structural shape, so scrub() misses it. A search leaves the machine for
+	// a third-party engine, so it gets the same redaction the outbound URL and
+	// Lane B arguments get (F1, 2026-11-30 red-team). Redacted in place, not
+	// refused -- a search is scrubbed, as it always has been, not blocked.
+	if !scrubDisabled {
+		var named []string
+		cleaned, named = redactNamedAssignments(cleaned)
+		kinds = append(kinds, named...)
+	}
+	return cleaned, kinds
 }
 
 // PARSING SOMEBODY ELSE'S MARKUP, WITHOUT PRETENDING IT IS STABLE.
