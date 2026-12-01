@@ -52,9 +52,20 @@ on:
   # this comment describes never happened once. The `go` job now runs on
   # same-repo PRs; lint, fuzz, cross, govulncheck and extension still skip,
   # because their answers do not change under a merge. See the `go` job.
+  #
+  # NO paths-ignore ON THIS TRIGGER, since 2026-12-01. The comment at the top of
+  # this file said a skipped workflow could not leave a required check pending
+  # "because this repo has no required checks". That stopped being true: the
+  # repo is public, and main's ruleset (updated 2026-10-29) requires
+  # `go (daemon, race 1/2)`, `go (daemon, race 2/2)` and `go (daemon, coverage)`
+  # from this workflow. GitHub leaves a required check pending when path
+  # filtering skips its workflow, so a markdown-only pull request could never
+  # merge. Every PR to main now runs the `go` jobs; the others still skip on a
+  # same-repo PR. Standard runners are not billed on a public repository, so the
+  # quota reason of 2026-08-31 does not apply here. The push trigger keeps its
+  # paths-ignore.
   pull_request:
     branches: [main]
-    paths-ignore: ["**.md"]
   # The eval job below is schedule/dispatch-only; these triggers exist so it has
   # something to hang off. Everything else runs per-push; on a same-repo PR only
   # `go` and `proxy-image` re-run (see above).
@@ -132,6 +143,8 @@ jobs:
     # 2026-07-30). Until the repo goes public or onto Pro, a red run is a signal
     # someone has to read, not a merge that cannot happen. Making it enforceable
     # is tracked in BACKLOG.md.
+    # CORRECTED 2026-12-01: it does block now. The repo is public, and main's
+    # ruleset requires the three daemon jobs below (race 1/2, race 2/2, coverage).
     name: go (${{ matrix.module }}${{ matrix.part && format(', {0}', matrix.part) || '' }})
     # NO same-repo PR skip on this job, deliberately, and it is the only job
     # without one.
