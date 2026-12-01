@@ -75,6 +75,16 @@ func modeWithholdsLaneB(mode string) bool {
 	return isPlanMode(mode) || isSpecMode(mode) || isCheckMode(mode)
 }
 
+// withheldInMode is everything a mode keeps from a turn, built-in or
+// third-party, written once so that the menu and dispatch ask the same
+// question. They used to ask it separately: dispatch checked both rules above,
+// the menu checked neither, and builtinTools filtered only the built-ins. So in
+// the long-task modes a remote MCP server's tools, which reach the network,
+// were offered and then refused at every call (found 2026-12-01).
+func withheldInMode(mode string, t mcp.Tool) bool {
+	return modeWithholds(mode, t) || (modeWithholdsLaneB(mode) && t.Lane != protocol.LaneFirstParty)
+}
+
 // specsDir is the one folder specs live in, and the only place spec mode can
 // write.
 const specsDir = "specs"

@@ -119,7 +119,7 @@ func (s *Server) prodMenuFirstRequest(ctx context.Context, prompt string, now ti
 	// agentloop.go, runAgentLoop before its first call: the menu, find_tools
 	// when the cap left anything out, then the web rules (when no web tool is
 	// offered) and the date note (turnContext).
-	tools, _, listErrs := s.advertisedToolSpecsFor(ctx, registry, nil, menuQuery(messages))
+	tools, _, listErrs := s.advertisedToolSpecsFor(ctx, registry, nil, menuQuery(messages), "")
 	if len(listErrs) > 0 {
 		return req, fmt.Errorf("listing tools: %v", listErrs)
 	}

@@ -3,6 +3,7 @@ package main
 import (
 	"fmt"
 	"net"
+	"reflect"
 	"regexp"
 	"slices"
 	"sort"
@@ -715,16 +716,44 @@ const (
 	maxTaskExecSeconds      = 900
 )
 
+// THE KNOWN KEYS ARE READ OFF THE STRUCTS THE LOADER DECODES INTO (2026-12-01).
+//
+// They used to be lists typed by hand beside those structs, and the two
+// drifted: mcp.web, a server's env_optional and icon, and the budget's
+// max_turn_tokens, provider_patience_seconds and spend were all decoded and
+// used, and all warned "unknown key". A key now counts as known exactly when
+// encoding/json reads it, so a field added to a struct is known the moment it
+// exists.
 var (
-	knownMCPKeys        = []string{"enabled", "builtin", "servers", "budget", "pipeline", "no_working_copy", "correction"}
-	knownMCPBuiltinKeys = []string{"disabled", "tools", "extra_programs"}
-	knownMCPServerKeys  = []string{"command", "args", "env", "env_map", "tools", "acknowledged_unconfined", "disabled", "cwd", "connect_timeout_seconds", "type", "url", "headers"}
-	knownMCPBudgetKeys  = []string{"max_iterations", "turn_timeout_seconds", "max_tool_result_bytes",
-		"max_total_tool_bytes", "max_advertised_tools", "max_message_bytes",
-		"connect_timeout_seconds", "max_turn_iterations", "task"}
-	knownMCPTaskBudgetKeys = []string{"max_minutes", "max_usd", "max_calls", "segment_calls", "exec_seconds"}
-	knownMCPCorrectionKeys = []string{"mode", "attempts", "escalate_to"}
+	knownMCPKeys           = jsonKeysOf(MCPConfig{})
+	knownMCPBuiltinKeys    = jsonKeysOf(MCPBuiltinConfig{})
+	knownMCPServerKeys     = jsonKeysOf(MCPServerConfig{})
+	knownMCPBudgetKeys     = jsonKeysOf(MCPBudgetConfig{})
+	knownMCPTaskBudgetKeys = jsonKeysOf(MCPTaskBudgetConfig{})
+	knownMCPCorrectionKeys = jsonKeysOf(MCPCorrectionConfig{})
 )
+
+// jsonKeysOf is every key encoding/json reads at the top level of v's struct
+// type: each exported field's json name, or its Go name when it has none, and
+// nothing for a field tagged "-". It does not look inside an embedded struct;
+// none of the config structs embeds one, and TestTheConfigStructsEmbedNothing
+// fails the day one does.
+func jsonKeysOf(v any) []string {
+	t := reflect.TypeOf(v)
+	keys := make([]string, 0, t.NumField())
+	for i := range t.NumField() {
+		f := t.Field(i)
+		name, _, _ := strings.Cut(f.Tag.Get("json"), ",")
+		if !f.IsExported() || name == "-" {
+			continue
+		}
+		if name == "" {
+			name = f.Name
+		}
+		keys = append(keys, name)
+	}
+	return keys
+}
 
 // The resolved* accessors apply the "0 means default" convention. All are
 // value receivers and safe on a zero Config a test may build directly.
