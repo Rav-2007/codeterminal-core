@@ -55,7 +55,7 @@ decisions frame how Mochiii pursues it:
 |---|---|---|---|
 | 1 | Completes multi-step tasks with many tools | **Met.** Long tasks and the finish gate; the task-success eval's Stage B passed 50/56 on the default model ([`AGENT_WORKFLOW_EVAL.md`](AGENT_WORKFLOW_EVAL.md)) | — |
 | 2 | Discovers and selects capabilities | **Mostly met.** `find_tools`, a 24-tool menu ranked by relevance | the long-task menu fix (P1) |
-| 3 | Keeps useful context across sessions | **Partial.** Saved rules; VS Code's reloaded history; summaries instead of cuts | project instructions (P0); `recall` over task ledgers (P2) |
+| 3 | Keeps useful context across sessions | **Partial.** Saved rules; project instructions (`MOCHIII.md`, 2026-12-01); VS Code's reloaded history; summaries instead of cuts | `recall` over task ledgers (P2) |
 | 4 | Creates, tests and reuses skills | **Absent** | user commands, then Skills v1, then proposals from finished tasks |
 | 5 | Delegates to specialist agents | **Partial.** `/team`, `investigate` | measured only; no build planned yet |
 | 6 | Works through several interfaces | **Partial.** Terminal, VS Code | headless runs (P1); channels last (P4) |
@@ -72,8 +72,8 @@ the owner's go before it starts.
 | Priority | Item | Why here | Measured by |
 |---|---|---|---|
 | **P0** | These four documents, and corrections to the ones that had drifted from the code | the ground truth the rest is planned from | the docs gates; the eval's advisory cost, reported |
-| **P0** | **Project instructions**: `MOCHIII.md`, `/instructions`, and a trust decision asked once per project (designed and approved 2026-11-27) | memory a project carries, and the trust gate commands and skills reuse | tests that fail when each guard is removed; a live run in a scratch home; an instruction-following check on the owner's model, asked first |
-| P1 | **Fix:** in long-task modes, a remote MCP tool that reaches the network is offered and then refused; three real budget keys warn "unknown key" | wasted calls in `/fix` and the other task modes; a false warning | a failing test first, for each |
+| **P0** | **Built 2026-12-01.** **Project instructions**: `MOCHIII.md`, `/instructions`, and a trust decision asked once per project (designed and approved 2026-11-27) | memory a project carries, and the trust gate commands and skills reuse | tests that fail when each guard is removed; a live run in a scratch home; an instruction-following check on the owner's model, asked first |
+| P1 | **Fixed 2026-12-01 (#148).** In long-task modes, a remote MCP tool that reaches the network was offered and then refused; keys the loader reads warned "unknown key" | wasted calls in `/fix` and the other task modes; a false warning | a failing test first, for each |
 | P1 | **User commands** from `.mochiii/commands/*.md` (approved 2026-11-27) | the loader and trust that skills reuse | the approved design's tests |
 | P1 | **Headless runs** with rules for unattended use (approved 2026-11-27): an allow-list from flags, a never-list the daemon enforces | interfaces beyond the chat, and the base for scheduling | the approved design's tests; one CI run on a throwaway branch, asked first |
 | P1 | **Skills v1**: SKILL.md files from `~/.mochiii/skills/` and the project's `.mochiii/skills/`, an index in the system message, a `read_skill` tool to open one; a skill can only narrow | reusable procedure, the core of milestone 4 | offline tests; then a pre-registered comparison on the task-success eval, paid, asked first |

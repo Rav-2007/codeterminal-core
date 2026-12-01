@@ -99,6 +99,8 @@ func machineReach(offered func(tool string) bool, mode string, programs []string
 	case isSpecMode(mode):
 		b.WriteString("\n- CREATE and EDIT files under specs/ only, in this mode. Nothing is written " +
 			"until the user accepts the change.")
+	case isInstructionsMode(mode):
+		b.WriteString(instructionsModeReach) // projectinstructions.go
 	default:
 		b.WriteString("\n- CREATE and EDIT files in the project and ANYWHERE IN THE USER'S HOME FOLDER " +
 			"(~/Desktop, ~/Documents, ...): give propose_edit a ~/ path; folders are created as needed. " +

@@ -358,8 +358,11 @@ var notYetPorted = map[string]string{
 	// (daemon/userrules.go). What VS Code lacks is the three commands that
 	// change them (2026-10-13), held back while its 0.2.0 overhaul settles.
 	"remember": "the daemon applies saved rules to every client; the commands that change them come to VS Code after its 0.2.0 overhaul",
-	"rules":    "ported together with /remember",
-	"forget":   "ported together with /remember",
+	// MOCHIII.md (2026-12-01): the daemon uses a file the user trusted for every
+	// client's turns; asking, showing a change and /instructions are terminal-first.
+	"instructions": "a trusted MOCHIII.md reaches every client's turns; asking whether to use it, the change notice and /instructions come to VS Code next",
+	"rules":        "ported together with /remember",
+	"forget":       "ported together with /remember",
 	// GitHub (protocol/github.go) is client-neutral in the daemon, as the rules
 	// are; the terminal has the commands first (owner's plan, 2026-10-15).
 	"github": "the daemon keeps the token for every client; the extension gets the commands after its 0.2.0 overhaul",
@@ -719,7 +722,7 @@ func TestUnknownCommandRuleAgreesAcrossClients(t *testing.T) {
 // because this exact line drifted between the clients: the TUI's was corrected
 // when the vector was fixed and the VS Code copy went on recommending it.
 func TestInitChecklistDoesNotRecommendARelativeConfig(t *testing.T) {
-	text := formatInitChecklist("/some/workspace")
+	text := formatInitChecklist("/some/workspace", "Project instructions: none")
 	if strings.Contains(text, "--config ./") || strings.Contains(text, "--config .\\") {
 		t.Fatalf("/init tells the user to pass a relative --config, which resolves against "+
 			"whatever directory they happen to be in, and `mcp list` STARTS the servers a "+

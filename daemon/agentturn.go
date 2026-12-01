@@ -330,7 +330,7 @@ func (s *Server) runAgentTurn(
 	// The spec modes withhold text edits the same way: /spec writes only its
 	// spec, and /spec check writes nothing but the spec's ticks (already in
 	// filed, from finish).
-	if isSpecMode(promptReq.Mode) || isCheckMode(promptReq.Mode) {
+	if isDocMode(promptReq.Mode) || isCheckMode(promptReq.Mode) {
 		blocks, rejections = specModeWithholdEdits(promptReq.Mode, filed, textBlocks, rejections)
 	}
 	// Persisted as ONE user + ONE assistant turn, with a compact note of which

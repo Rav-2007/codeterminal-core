@@ -109,17 +109,18 @@ stated. *Absent*: nothing in the code.
   bounded only by the turn's deadline (600 s by default).
 - Arguments are not validated against the schema at run time. Each handler decodes into
   its own struct, after `daemon/argcoerce.go` repairs top-level type mismatches.
-- Two defects, both in [`ROADMAP.md`](ROADMAP.md) at P1: in a long-task mode, a remote
-  third-party tool that reaches the network is offered and then refused
-  (`advertisedToolSpecsFor` does not apply `modeWithholds`, which dispatch does); and
-  `knownMCPBudgetKeys` (`daemon/mcpconfig.go`) leaves out `max_turn_tokens`,
-  `provider_patience_seconds` and `spend`, so setting any of them warns "unknown key"
-  although the value is used.
+- Fixed 2026-12-01 (#148): in a long-task mode, a remote third-party tool that reaches
+  the network was offered and then refused; the menu and dispatch now ask the same
+  question (`withheldInMode`, `daemon/spec.go`). And six keys the loader reads, among
+  them `mcp.web`, which the shipped `models.json` sets, warned "unknown key"; the known
+  keys are now read off the structs (`jsonKeysOf`, `daemon/mcpconfig.go`).
 
 ## C. Skills — Absent
 
-- There is no SKILL.md loader, no user-defined command, and no project instruction file:
-  `MOCHIII.md`, `AGENTS.md` and `CLAUDE.md` are never read. Slash commands are a
+- There is no SKILL.md loader and no user-defined command. A project instruction file
+  exists since 2026-12-01: `MOCHIII.md`, used after the user says yes (see D). Another
+  tool's file (`AGENTS.md`, `CLAUDE.md`) is read only when the user asks `/instructions`
+  to start from it, and never into a turn. Slash commands are a
   compiled-in catalogue (`clients/tui/slash.go`, `clients/vscode/src/slashCommands.ts`),
   and so are the long-task methods (`daemon/taskmodes.go`) and the `/team` roles
   (`daemon/roles.go`).
@@ -127,8 +128,8 @@ stated. *Absent*: nothing in the code.
   built, then deleted on 2026-08-12 by decision D8 ([`DECISION_PACK.md`](DECISION_PACK.md))
   because nothing called it. D8 said a capture loop would be "rewritten against
   whatever that design turns out to need".
-- **Planned** in [`ROADMAP.md`](ROADMAP.md): project instructions and user commands
-  first, then SKILL.md skills on their loader and their trust decision.
+- **Planned** in [`ROADMAP.md`](ROADMAP.md): user commands next, then SKILL.md skills on
+  their loader and on the project trust decision `MOCHIII.md` introduced.
 
 ## D. Memory — Partial
 
@@ -146,6 +147,15 @@ stated. *Absent*: nothing in the code.
   the system message and beside the question (`withUserRules`,
   `withRulesBesideTheQuestion`, `daemon/userrules.go`). Tests:
   `TestRulesBelongToOneProject`, `TestSomethingThatLooksLikeASecretIsNotSavedAsARule`.
+- **Project instructions** (2026-12-01): `MOCHIII.md` at the project root, which a team
+  commits. It is used only after the user says yes, once per project; the answer is kept
+  in the state directory (`daemon/projectinstructions.go`). Then it is fenced into every
+  turn's system message before the saved rules, with a pointer beside the question, and
+  a change made outside Mochiii is used and announced once. `/instructions` writes,
+  drafts (a read-only turn that may propose `MOCHIII.md` alone), imports and shows it
+  (`clients/tui/instructions.go`). Tests: `TestTrustedInstructionsReachEveryRequestOfAnAgentTurn`,
+  `TestTheDraftTurnWritesOnlyMOCHIIImd`, `TestTheFirstQuestionWaitsForTheAnswerAboutMOCHIIImd`,
+  `TestAutoApproveStopsAtAnEditToMOCHIIImd`.
 - **The code index**: 40-line chunks, local ONNX embeddings plus an FTS5 keyword index,
   fused and reranked (`daemon/chunker.go`, `daemon/vectorstore.go`,
   `daemon/lexicalstore.go`, `daemon/rerank.go`).

@@ -410,7 +410,7 @@ func streamPromptWith(ctx context.Context, clientName, workspace, prompt, prompt
 		defer st.finish(ctx)
 	}
 	st.dialStart()
-	sess, err := connectWithPolicy(clientName, withFoldCap(promptCapabilities())) // localmodels.go, fold.go
+	sess, err := connectWithPolicy(clientName, withInstructionsCap(withFoldCap(promptCapabilities()))) // localmodels.go, fold.go, instructions.go
 	st.dialDone(err)
 	if err != nil {
 		if ctx.Err() != nil {
@@ -439,6 +439,12 @@ func streamPromptWith(ctx context.Context, clientName, workspace, prompt, prompt
 	if len(task.attached) > 0 && !hasFeature(sess.handshake, protocol.FeatureAttachedOutput) {
 		deliver(ctx, ch, attachedNotSentMsg{commands: attachedNames(task.attached)})
 		task.attached = nil
+	}
+
+	// This project's MOCHIII.md as this question finds it: said once when it
+	// changed (instructions.go).
+	if hs := sess.handshake.Instructions; hs != nil {
+		deliver(ctx, ch, instructionsTurnMsg{state: *hs})
 	}
 
 	st.requestSent()

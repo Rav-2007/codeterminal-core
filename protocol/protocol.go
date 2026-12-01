@@ -192,7 +192,7 @@ type HandshakeResponse struct {
 	Error            string `json:"error,omitempty"`
 	DaemonVersion    string `json:"daemon_version,omitempty"`
 	PersistedHistory []Turn `json:"persisted_history,omitempty"`
-
+	HandshakeExtras         // extras.go
 	// NeedsAPIKey reports that a prompt sent now would go out with no credential
 	// and be refused by the provider. A client should ask for a key at the moment
 	// a question is submitted rather than when it starts up: opening a client is

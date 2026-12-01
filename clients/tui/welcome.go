@@ -44,7 +44,7 @@ var (
 // nothing has been said since it opened, waiting at the prompt.
 func (m chatModel) welcoming() bool {
 	return m.inline.on && m.inline.welcome && len(m.turns) == m.inline.welcomeTurns &&
-		m.ready && m.state == stateIdle && !m.setupActive() && m.mcpPanel == nil
+		m.ready && m.state == stateIdle && !m.setupActive() && m.mcpPanel == nil && !m.instr.open()
 }
 
 // welcomeWidth is how wide the first screen's prompt is: welcomeMaxWidth, or

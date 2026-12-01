@@ -682,7 +682,7 @@ func lineHunks(a, b []string) []lineHunk {
 // writes one new Markdown file, reviewed as a proposal), and a config that
 // switched it off.
 func (s *Server) workingCopySource(mode string) string {
-	if isPlanMode(mode) || isSpecMode(mode) || s.cfg == nil || s.cfg.MCP.NoWorkingCopy {
+	if isPlanMode(mode) || isDocMode(mode) || s.cfg == nil || s.cfg.MCP.NoWorkingCopy {
 		return ""
 	}
 	root, err := s.realWorkspaceRoot()
@@ -704,7 +704,7 @@ func (s *Server) newTurnSink(mode string, spec *activeSpec, messages []chatMessa
 	sink := &proposalSink{
 		stageFrom: s.workingCopySource(mode),
 		spec:      spec,
-		specOnly:  isSpecMode(mode),
+		docMode:   docModeOf(mode),
 		checking:  isCheckMode(mode),
 		building:  isBuildMode(mode),
 	}

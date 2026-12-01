@@ -313,7 +313,7 @@ func restoreFromTrash(workspace, id string) (trashEntry, error) {
 // THE TOOLS.
 
 func (s *Server) fileOpTools(proposals *proposalSink, mode string) []mcp.Builtin {
-	if isPlanMode(mode) || isCheckMode(mode) || isSpecMode(mode) {
+	if isPlanMode(mode) || isCheckMode(mode) || isDocMode(mode) {
 		return nil
 	}
 	return []mcp.Builtin{

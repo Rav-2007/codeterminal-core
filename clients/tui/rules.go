@@ -99,6 +99,8 @@ func (m chatModel) handleExtraSlash(name, args string) (tea.Model, tea.Cmd) {
 		return m.openCopyView() // copyview.go
 	case "auto":
 		return m.autoCommand(args) // autoapprove.go
+	case "instructions":
+		return m.instructionsCommand(args) // instructions.go
 	case "forget":
 		n, err := strconv.Atoi(args)
 		if err != nil || n < 1 {

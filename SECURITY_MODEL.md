@@ -1168,6 +1168,46 @@ the servers a repository is meant to be worked with — is now read
   a name the user already uses keeps the user's server. VS Code offers Approve
   only in a trusted folder.
 
+## A project's instructions: MOCHIII.md (2026-12-01)
+
+A repository can carry `MOCHIII.md`, standing instructions that every turn in
+the project is given (`daemon/projectinstructions.go`). That is text from
+whoever can push, in front of the model every turn: exactly what the saved
+rules were placed outside the project to avoid. What holds:
+
+- **Used only after the user says yes, once per project.** The answer is kept in
+  the user's state folder (`trust/<workspace key>.json`, owner-only), which no
+  workspace can write; a repository cannot pre-answer it. Until then the file is
+  read only to ask the question, and a request is byte for byte what it was with
+  no file. A file the user writes through `/instructions` (or a draft the user
+  applies from review) is trusted in the same step.
+- **A change after a yes is used, and said once** (`Changed` in the handshake,
+  cleared when the client reports it shown). It is not asked about again: that
+  was the owner's choice (2026-11-27), so a pull that rewrites the file takes
+  effect on the next turn with one line of notice.
+- **Read like any file of the project, fenced like any text from outside it**:
+  `ResolveSafeTargetPath` (a link out of the project is refused), a regular file
+  only (a named pipe would hold the read, and with it every handshake), at most
+  32 KB cut at a line, scrubbed, neutralised, then wrapped in a registered
+  `<project_instructions>` fence (`protectedTagFamilies`).
+- **It narrows, never widens.** Nothing reads the file for a setting; the note
+  above it tells the model it does not change tools, approvals, reach or limits,
+  and that the user's rules and words win a conflict. Approvals are decided by
+  `resolveExecutable` as before.
+- **The agent cannot rewrite it behind the user.** In the terminal client,
+  auto-approve never applies an edit to `MOCHIII.md` and never answers a call
+  whose arguments name it (decoded, so an escape does not hide it); the review
+  marks such an edit. The draft mode (`/instructions draft`) is a doc mode like
+  `/spec`: read and search tools and `propose_edit` held to `MOCHIII.md`
+  (`docModeRefuses`); no command, no network, no third-party tool, no delete or
+  move, enforced at the menu and at dispatch.
+
+**Not claimed.** A trusted file can still ask the model for things the user did
+not ask for, as any text the model reads can; the fence and the note lower that,
+and the approvals still stand in front of anything that acts. The change line is
+a notice, not a question. VS Code uses a trusted file but does not yet show the
+change line or ask.
+
 ## Deleting and moving files (2026-10-14)
 
 `delete_path` and `move_path` (`daemon/fileops.go`) change the user's real files
@@ -1394,6 +1434,7 @@ saved. What it does and does not change:
 | A read outside the workspace | **still asked**: the row under the prompt says why |
 | A command that would run in the project itself (no working copy) | **still asked** |
 | An edit offered for review | applied as `y` applies it, backups kept; the summary names each file; `edits undo` restores |
+| An edit to `MOCHIII.md`, or a call whose arguments name it (2026-12-01) | **still asked**: the project's instructions are the person's to change |
 
 The two still asked are the two an instruction planted in a web page would most
 want answered for it, now that web calls under `allow` are not asked about: a

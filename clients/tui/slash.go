@@ -99,6 +99,7 @@ var slashCatalog = []slashDef{
 	{Name: "remember", Kind: slashLocal, Summary: "keep a fact or an instruction for every later chat in this project (/remember <text>)", NeedsArgs: true},
 	{Name: "rules", Kind: slashLocal, Summary: "the rules saved for this project, numbered"},
 	{Name: "forget", Kind: slashLocal, Summary: "remove a saved rule (/forget <number>)", NeedsArgs: true},
+	{Name: "instructions", Kind: slashLocal, Summary: "this project's MOCHIII.md, for everyone who clones it: show, write, draft or import it (/instructions add <text>, draft, view, on, off)"},
 	{Name: "github", Kind: slashLocal, Summary: "Mochiii on GitHub: who it is, and this project's repository (/github connect, use, disconnect)"},
 	{Name: "issue", Kind: slashLocal, Summary: "a GitHub issue and its comments, attached to your next question (/issue <number>)", NeedsArgs: true},
 	{Name: "issues", Kind: slashLocal, Summary: "the open GitHub issues (/issues <label> narrows them)"},
@@ -394,12 +395,13 @@ func runGitStatus(workspace string) string {
 	return s
 }
 
-func formatInitChecklist(workspace string) string {
+func formatInitChecklist(workspace, instructions string) string {
 	return strings.TrimSpace(fmt.Sprintf(`workspace init checklist:
   workspace: %s
   1. Daemon running (it finds models.json beside its own binary)
   2. A provider key: /provider (any major provider), or MOCHIII_API_KEY, or run-proxy.sh
   3. Optional: ./daemon/mochiii-daemon index %s
   4. /model to pick a model; /account to see what is connected; /mcp-server for agent tools
-  5. /help for all slash commands`, workspace, workspace))
+  5. %s
+  6. /help for all slash commands`, workspace, workspace, instructions))
 }

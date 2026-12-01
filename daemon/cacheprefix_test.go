@@ -107,6 +107,36 @@ func TestPlainRequestsStartTheSameInEveryTurn(t *testing.T) {
 	sameHeads(t, headsOf(t, *bodies), false)
 }
 
+// A TRUSTED MOCHIII.md (projectinstructions.go) is in the system message, so it
+// must be the same bytes in every step and every turn: it is read afresh each
+// turn, and nothing of the turn may be written into it.
+func TestTrustedInstructionsKeepTheRequestStartTheSame(t *testing.T) {
+	instructionsStateHome(t)
+	base, _, bodies := agentUpstream(t,
+		toolCallSSE("c1", "builtin__read_file", `{"path":"inside.txt"}`),
+		textSSE("it says HELLO"),
+		textSSE("second answer"),
+	)
+	sockAddr, _, srv := agentSocketServerWith(t, base, MCPConfig{
+		Enabled: true,
+		Builtin: MCPBuiltinConfig{Tools: map[string]string{"read_file": PolicyAllow}},
+	}, discardLogger(), defaultSystemPrompt)
+	trustedFileIn(t, srv)
+	caps := []string{protocol.CapToolApproval}
+	finalMessage(t, sockAddr, "what is in inside.txt?", caps)
+	time.Sleep(5 * time.Millisecond)
+	finalMessage(t, sockAddr, "and then?", caps)
+
+	if len(*bodies) != 3 {
+		t.Fatalf("model calls = %d, want 3 (two steps, then the second turn)", len(*bodies))
+	}
+	heads := headsOf(t, *bodies)
+	if !strings.Contains(heads[0].system, instructionsMarker) {
+		t.Fatal("the system message does not carry the file; this test would check nothing")
+	}
+	sameHeads(t, heads, true)
+}
+
 // ONE LOG LINE PER CALL, with the host and its cached tokens: /usage shows a
 // turn's sum, and only this says which call missed the cache.
 //

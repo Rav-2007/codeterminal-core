@@ -52,7 +52,7 @@ const (
 )
 
 func (s *Server) runCommandTools(mode string, proposals *proposalSink) []mcp.Builtin {
-	if isPlanMode(mode) || isCheckMode(mode) || isSpecMode(mode) || isLongTaskMode(mode) {
+	if isPlanMode(mode) || isCheckMode(mode) || isDocMode(mode) || isLongTaskMode(mode) {
 		return nil
 	}
 	return []mcp.Builtin{{

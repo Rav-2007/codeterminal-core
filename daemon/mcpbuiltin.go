@@ -92,11 +92,11 @@ type proposalSink struct {
 	// Every command this turn ran, for record_criterion's evidence check.
 	checks []ranCheck
 
-	// The active spec (spec.go), when the turn has one. specOnly limits
-	// propose_edit to files under specs/ (/spec); checking marks a /spec check
-	// turn, whose working copy is thrown away and whose verdicts are reported.
+	// The active spec (spec.go), when the turn has one. docMode limits
+	// propose_edit to one document (docModeRefuses); checking marks a /spec
+	// check turn, whose working copy is thrown away and verdicts reported.
 	spec     *activeSpec
-	specOnly bool
+	docMode  string
 	checking bool
 	building bool
 	verdicts map[string]specVerdict
@@ -581,7 +581,7 @@ func (s *Server) builtinTools(proposals *proposalSink, mode string) []mcp.Builti
 	}
 
 	// propose_edit in every mode that edits: not plan, not check. In spec mode
-	// it is limited to specs/ by the handler (proposalSink.specOnly).
+	// it is limited to specs/ by the handler (proposalSink.docMode).
 	if !isPlanMode(mode) && !isCheckMode(mode) {
 		tools = append(tools, mcp.Builtin{
 			Tool: mcp.Tool{
@@ -667,7 +667,7 @@ func (s *Server) builtinTools(proposals *proposalSink, mode string) []mcp.Builti
 	// then refused, every time the model reaches for it. MEASURED on the real
 	// binary: a menu of 12 hid this by cutting the web tools off its
 	// alphabetical end; raised to 16, they were advertised and refused.
-	if isPlanMode(mode) || isSpecMode(mode) || isCheckMode(mode) || isLongTaskMode(mode) {
+	if isPlanMode(mode) || isDocMode(mode) || isCheckMode(mode) || isLongTaskMode(mode) {
 		kept := tools[:0]
 		for _, b := range tools {
 			if modeWithholds(mode, b.Tool) {
@@ -675,7 +675,7 @@ func (s *Server) builtinTools(proposals *proposalSink, mode string) []mcp.Builti
 			}
 			// A spec is written with propose_edit alone; a symbol-level edit
 			// has no business in a Markdown file.
-			if isSpecMode(mode) && b.Tool.Name == "propose_ast_edit" {
+			if isDocMode(mode) && b.Tool.Name == "propose_ast_edit" {
 				continue
 			}
 			// A long task's menu is chosen, not just capped (longTaskOmits).
@@ -1082,12 +1082,12 @@ func (s *Server) builtinProposeEdit(_ context.Context, raw json.RawMessage, prop
 		return toolError("no path was supplied")
 	}
 
-	// /spec writes a spec and nothing else. The only control that matters is
-	// this one: the handler is the only way propose_edit writes.
-	if proposals != nil && proposals.specOnly {
-		if _, ok := specRelPath(args.Path); !ok {
-			return toolError("in /spec mode the only file you can write is the spec itself, a .md file "+
-				"under %s/; %s is not one", specsDir, args.Path)
+	// /spec writes a spec and nothing else, /instructions draft MOCHIII.md and
+	// nothing else. The only control that matters is this one: the handler is
+	// the only way propose_edit writes.
+	if proposals != nil && proposals.docMode != "" {
+		if why := docModeRefuses(proposals.docMode, args.Path); why != "" {
+			return toolError("%s", why)
 		}
 	}
 

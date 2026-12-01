@@ -144,6 +144,14 @@ pick it up later.
 `/remember tests here run with make check` saves a rule for the project, and
 every later chat follows it.
 
+### Instructions that come with the project
+
+Put `MOCHIII.md` at the root of a repository (how to build and test it, its
+conventions, what not to touch) and commit it. Mochiii asks once per project
+whether to use it; from then on every question there is answered with it.
+`/instructions` writes one, drafts one from the code for you to review, or
+starts from a `CLAUDE.md` or `AGENTS.md` you already have.
+
 ### Long chats keep what you said
 
 When a chat outgrows what is sent to the model, its older messages are
@@ -229,6 +237,7 @@ Type `/` in the chat to see them all.
 | `/team` | A researcher and a coder work on your question together |
 | `/review` · `/test` · `/explain` · `/doc` | Quick one-off jobs |
 | `/remember` · `/rules` · `/forget` | Rules for this project |
+| `/instructions` | This project's `MOCHIII.md`: write, draft, show, use or not |
 | `/github` · `/issue` · `/pr` | Your project's GitHub repository |
 | `/mcp` · `/mcp-server` | Add, fix, pause or remove MCP servers in a panel, or by command |
 | `/save` · `/resume` · `/history` | Keep and reopen chats |
