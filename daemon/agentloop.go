@@ -533,7 +533,7 @@ func (s *Server) runAgentLoop(
 	// The request picks which tools make the menu when not all of them fit
 	// (mcp/relevance.go): the question and, for a short follow-up such as "yes,
 	// do that", the one before it.
-	tools, excludedThirdParty, listErrs := s.advertisedToolSpecsFor(ctx, registry, offer, menuQuery(messages))
+	tools, excludedThirdParty, listErrs := s.advertisedToolSpecsFor(ctx, registry, offer, menuQuery(messages), mode)
 	for _, err := range listErrs {
 		s.logger.Printf("agent: %v", err)
 	}
@@ -1573,7 +1573,7 @@ func (s *Server) resolveExecutable(
 	// and was read in exactly one place, to stamp the audit record: the daemon
 	// recorded which mode a tool ran under without ever letting the mode decide
 	// whether it could.
-	if modeWithholds(turn.mode, spec) || (modeWithholdsLaneB(turn.mode) && spec.Lane != protocol.LaneFirstParty) {
+	if withheldInMode(turn.mode, spec) { // spec.go: the menu asks the same question (advertisedToolSpecsFor)
 		return toolDecision{
 			tool:   spec,
 			policy: mcp.PolicyDeny,
@@ -1854,16 +1854,16 @@ func askApproval(ctx context.Context, appr approver, req protocol.ToolApprovalRe
 // configuration quietly not applying. It is nil for the unorchestrated agent,
 // which excludes nothing.
 func (s *Server) advertisedToolSpecs(ctx context.Context, registry *mcp.Registry, role *agentRole) (specs []toolSpec, excludedThirdParty []string, errs []error) {
-	return s.advertisedToolSpecsFor(ctx, registry, role, "")
+	return s.advertisedToolSpecsFor(ctx, registry, role, "", "")
 }
 
 // advertisedToolSpecsFor is advertisedToolSpecs for one request: when the cap
-// bites, the tools kept are the ones that best match query (mcp/relevance.go).
-func (s *Server) advertisedToolSpecsFor(ctx context.Context, registry *mcp.Registry, role *agentRole, query string) (specs []toolSpec, excludedThirdParty []string, errs []error) {
+// bites, the tools kept are the ones that best match query (mcp/relevance.go). Nothing mode withholds is offered.
+func (s *Server) advertisedToolSpecsFor(ctx context.Context, registry *mcp.Registry, role *agentRole, query, mode string) (specs []toolSpec, excludedThirdParty []string, errs []error) {
 	tools, errs := registry.AdvertisedFor(ctx, query)
 	specs = make([]toolSpec, 0, len(tools))
 	for _, tool := range tools {
-		if !role.allowsTool(tool) || dropsForTurn(ctx, tool) {
+		if !role.allowsTool(tool) || dropsForTurn(ctx, tool) || withheldInMode(mode, tool) {
 			if role != nil && tool.Lane != protocol.LaneFirstParty {
 				excludedThirdParty = append(excludedThirdParty, tool.QualifiedName())
 			}
