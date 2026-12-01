@@ -90,6 +90,18 @@ func outboundURLRefusal(raw string, scrubDisabled bool) (reason string, kinds []
 			return "that address carried a secret-shaped value (" + strings.Join(kinds, ", ") +
 				"), so it was not fetched. Do not put it in an address.", kinds
 		}
+		// The name rule the Lane B argument path already applies (mcpargscrub.go,
+		// owner decision 2026-11-20): a value whose own name says it is a secret
+		// -- `?d=DB_PASSWORD=...`, `&api_key=...` -- has no structural shape, so
+		// scrub() above misses it. This is the channel the 2026-11-30 red-team
+		// used to exfiltrate a config file's contents (F1). --no-scrub disables
+		// it, as it does scrub().
+		if !scrubDisabled {
+			if _, named := redactNamedAssignments(form); len(named) > 0 {
+				return "that address carried a secret-shaped value (" + strings.Join(named, ", ") +
+					"), so it was not fetched. Do not put it in an address.", named
+			}
+		}
 	}
 	return "", nil
 }
