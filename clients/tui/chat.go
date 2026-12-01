@@ -3003,6 +3003,13 @@ func approvalRisks(req protocol.ToolApprovalRequest) []string {
 
 // approvalQuestion is the one line the user is asked: what will happen, in
 // words, with the model's own argument text shown in full.
+// oneLine collapses every run of whitespace to a single space, so a model
+// cannot pad an argument with thousands of spaces (or a newline) to push the
+// part that matters -- `; cat ~/.ssh/id_rsa`, an exfil URL -- off the visible
+// prompt (2026-11-30 red-team F6). The generic third-party branch below already
+// does this; the built-in free-form values get the same treatment.
+func oneLine(s string) string { return strings.Join(strings.Fields(s), " ") }
+
 func approvalQuestion(req protocol.ToolApprovalRequest) string {
 	var args map[string]any
 	_ = json.Unmarshal([]byte(req.Arguments), &args)
@@ -3036,7 +3043,7 @@ func approvalQuestion(req protocol.ToolApprovalRequest) string {
 				if cwd, _ := args["cwd"].(string); cwd != "" {
 					where = " (in " + sanitizeText(cwd) + ")"
 				}
-				return runCommandVerb(req) + where + ": " + sanitizeText(cmd) + " ?" // runcommandverb.go
+				return runCommandVerb(req) + where + ": " + oneLine(sanitizeText(cmd)) + " ?" // runcommandverb.go
 			}
 		case "delete_path":
 			if p := str("path"); p != "" {
@@ -3052,11 +3059,11 @@ func approvalQuestion(req protocol.ToolApprovalRequest) string {
 	case req.OutsidePath != "":
 		return "Read outside this project: " + sanitizeText(req.OutsidePath) + " ?"
 	case own && str("command") != "":
-		return "Run command: " + str("command") + " ?"
+		return "Run command: " + oneLine(str("command")) + " ?"
 	case own && req.ReachesNetwork && str("query") != "":
-		return "Search the web for: " + str("query") + " ?"
+		return "Search the web for: " + oneLine(str("query")) + " ?"
 	case own && req.ReachesNetwork && str("url") != "":
-		return "Open web page: " + str("url") + " ?"
+		return "Open web page: " + oneLine(str("url")) + " ?"
 	}
 	// A third-party tool is named WITH its server: which program is being
 	// trusted is the question.
