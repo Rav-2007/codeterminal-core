@@ -26,11 +26,17 @@ const CapInstructions = "instructions"
 // InstructionsFile is the file's name at the project root.
 const InstructionsFile = "MOCHIII.md"
 
+// ProjectCommandsDir is where a project keeps its own slash commands, one .md
+// file each (clients/tui/usercommands.go). The answer about MOCHIII.md covers
+// them too: a project with commands and no MOCHIII.md is asked the same way.
+const ProjectCommandsDir = ".mochiii/commands"
+
 // What an InstructionsRequest asks for.
 const (
 	// InstructionsActionState reports InstructionsState. Also what empty means.
 	InstructionsActionState = "state"
-	// InstructionsActionTrust uses this project's file from now on.
+	// InstructionsActionTrust uses this project's file, and offers its
+	// commands, from now on. Refused when the project has neither.
 	InstructionsActionTrust = "trust"
 	// InstructionsActionDistrust stops using it here.
 	InstructionsActionDistrust = "distrust"

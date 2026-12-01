@@ -3146,7 +3146,7 @@ func (m chatModel) slashMatches() []slashDef {
 	}
 	prefix := strings.ToLower(val[1:])
 	var matches []slashDef
-	for _, d := range slashCatalog {
+	for _, d := range allSlashDefs() { // usercommands.go: the catalog, then your own commands
 		if strings.HasPrefix(d.Name, prefix) {
 			matches = append(matches, d)
 		}

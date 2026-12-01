@@ -114,6 +114,12 @@ var fileKindSites = map[string]struct {
 	// that changing an existing test is told and shown. A test-or-not axis, like
 	// fileclass.go's, deliberately not a language: it routes nothing.
 	"daemon/turnevidence.go": {separateAxis, 2},
+	// A slash command is a Markdown file (2026-12-01): hasProjectCommands asks
+	// whether .mochiii/commands holds one, and the client's loader reads them,
+	// taking the .md ending off for the command's name. A document format, as a
+	// spec is; it routes nothing to a language server.
+	"daemon/projectinstructions.go": {nonSourceFormat, 1},
+	"tui/usercommands.go":           {nonSourceFormat, 4},
 }
 
 // scanRoots are the module directories whose production code could route on a

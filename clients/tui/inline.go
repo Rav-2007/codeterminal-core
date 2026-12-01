@@ -184,6 +184,7 @@ func (m *chatModel) afterUpdate(wasWelcoming bool, rowsBefore int, cmd *tea.Cmd)
 	changed := m.autoApplyEdits(cmd)                    // while auto-approve is on (autoapprove.go)
 	changed = m.watchInstructionsReview(cmd) || changed // an applied edit to MOCHIII.md (instructions.go)
 	changed = m.sizeInstructionsEditor() || changed     // its write box follows the window
+	m.refreshUserCommands()                             // usercommands.go: the commands a / offers
 	if m.promptRows() != rowsBefore {
 		// A long prompt grew or shrank a row (promptinput.go): the chat above it
 		// gets the rows it gave up, or gives up the ones it took. ITS HEIGHT

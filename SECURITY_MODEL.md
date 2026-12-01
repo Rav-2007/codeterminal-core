@@ -1208,6 +1208,18 @@ and the approvals still stand in front of anything that acts. The change line is
 a notice, not a question. VS Code uses a trusted file but does not yet show the
 change line or ask.
 
+**A project's commands** (`.mochiii/commands/*.md`, 2026-12-01) share that
+answer: the terminal client offers them only after the yes, and a project with
+commands and no `MOCHIII.md` is asked the same question. A command is text the
+user sends by typing its name, never added to a turn by itself; its front matter
+can ask only for plan mode or the reasoning tier, and the client refuses any
+other mode when it reads the file. The files are read by the client inside an
+`os.Root`, so a link cannot pull one in from outside. The agent cannot read,
+list or write them (`ProtectedDirNames` keeps `.mochiii/` from every tool), so a
+planted instruction cannot leave a command behind. A command changed by a pull
+is not announced: the next time the user types its name, the changed text is
+what is sent.
+
 ## Deleting and moving files (2026-10-14)
 
 `delete_path` and `move_path` (`daemon/fileops.go`) change the user's real files

@@ -628,6 +628,7 @@ commands send a mode the daemon enforces ([Long tasks](#long-tasks)).
 /rules                 # (TUI) the saved rules, numbered, and the file they are kept in
 /forget 2              # (TUI) remove rule 2
 /instructions          # (TUI) this project's MOCHIII.md, or a way to write one
+/commands              # (TUI) your own commands from .md files, and this project's
 /github                # (TUI) Mochiii's GitHub account and this project's repository; /github connect
 /issue 104             # (TUI) an issue and its comments, attached to your next question
 /pr 31 log             # (TUI) why a pull request's CI failed, attached to your next question
@@ -1646,6 +1647,53 @@ box from the project's `CLAUDE.md`, `AGENTS.md`, `.cursorrules` or
 A trusted `MOCHIII.md` applies to the VS Code panel's turns too, because the
 daemon adds it; asking, the change line and `/instructions` are in the terminal
 only for now.
+
+### Your own commands
+
+A command is a Markdown file whose body is the prompt it sends. A project's
+live in `.mochiii/commands/`, and yours in `~/.mochiii/commands/` (every
+project). The file's name is the command's: `fix-lint.md` is `/fix-lint`, and a
+folder is a prefix (`db/migrate.md` is `/db:migrate`). Names use `a-z`, `0-9`,
+`-` and `_`.
+
+```text
+---
+description: Fix the lint errors in a package
+argument-hint: <package>
+mode: plan
+---
+Fix the lint errors in $1, and only there. The whole request was: $ARGUMENTS
+```
+
+- **`$ARGUMENTS`** is everything typed after the name; **`$1` … `$9`** are its
+  words, a `"quoted stretch"` counting as one. A body with neither gets what was
+  typed after it, on its own line.
+- **Front matter** may say what the command is for (`description`,
+  `argument-hint`: both shown in the `/` menu and `/help`), ask for plan mode
+  (`mode: plan`, read-only) or for the reasoning tier (`kind: reason`). A command
+  can narrow what a turn may do and never widen it: any other mode is refused
+  when the file is read. Claude Code's `allowed-tools` and `model` are reported
+  and ignored, and a ``!`command` `` in the body is sent as text, never run.
+- **A project's commands come with a clone**, so they wait for the same answer
+  as its `MOCHIII.md`: hidden until you say yes, once per project (a project with
+  commands and no `MOCHIII.md` is asked about them). Yours are always offered.
+  A built-in keeps its name, and one of yours keeps a name a project's also uses.
+- **The agent cannot read, list or write them**: they are under `.mochiii/`, so a
+  planted instruction cannot leave a command behind for later.
+- At most 64 commands in a folder, 16 KB each. `/commands` lists them all, says
+  which files are not commands and why, and which `.gitignore` line hides a
+  project's commands from git.
+
+```text
+/commands                  # yours and this project's, and what was skipped
+/commands new fix-lint     # a project command to fill in (--mine: one of yours)
+/commands share            # let git see .mochiii/commands/ (the rest of .mochiii/ stays ignored)
+/commands import           # copy this project's .claude/commands/ here, to read and keep
+```
+
+`index` ignores `.mochiii/` in `.gitignore`. `/commands new`, `share` and
+`import` change only that line, to `.mochiii/*` and `!.mochiii/commands/`, so
+the commands can be committed while the index, backups and logs stay out.
 
 ### GitHub
 

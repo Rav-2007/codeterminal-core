@@ -51,7 +51,6 @@ const (
 	// daemon's bound on the file is 32 KB, and it says so when a text is over.
 	instructionsEditorMax = 32 << 10
 
-	instructionsQuestionLine = "Use this project's " + protocol.InstructionsFile + "?  y yes · v view · n no"
 	instructionsQuestionHelp = "y uses it in this project from now on · v shows it first · n not here " +
 		"(/instructions on changes that) · esc puts your question back"
 
@@ -223,10 +222,42 @@ func (msg instructionsResultMsg) failure() string {
 // THE QUESTION.
 
 // instructionsToAsk reports whether a question must wait for the answer about
-// this project's file: there is one, it can be used, and nobody has answered.
+// this project's text: a usable MOCHIII.md, or commands in .mochiii/commands
+// (usercommands.go), and nobody has answered for the project.
 func (m chatModel) instructionsToAsk() bool {
+	if !m.instr.supported || m.instr.skip {
+		return false
+	}
 	st := m.instr.state
-	return m.instr.supported && !m.instr.skip && st != nil && st.Exists && !st.Decided && st.Unreadable == ""
+	if st != nil && st.Decided {
+		return false
+	}
+	return m.instructionsFileUsable() || projectCommandCount() > 0
+}
+
+// instructionsFileUsable reports whether there is a MOCHIII.md the answer is to.
+func (m chatModel) instructionsFileUsable() bool {
+	st := m.instr.state
+	return st != nil && st.Exists && st.Unreadable == ""
+}
+
+// askedAbout names what the question is about: "MOCHIII.md", "3 commands in
+// .mochiii/commands", or both.
+func (m chatModel) askedAbout() (lead, short string) {
+	n := projectCommandCount()
+	cmds := fmt.Sprintf("%d commands in %s", n, protocol.ProjectCommandsDir)
+	if n == 1 {
+		cmds = "a command in " + protocol.ProjectCommandsDir
+	}
+	switch {
+	case m.instructionsFileUsable() && n > 0:
+		return "instructions for Mochiii in " + protocol.InstructionsFile + " (" + sizeAndLines(m.instr.state.Bytes,
+			m.instr.state.Lines) + ") and " + cmds, protocol.InstructionsFile + " and commands"
+	case n > 0:
+		return cmds + " for Mochiii", "commands"
+	}
+	return "instructions for Mochiii in " + protocol.InstructionsFile + " (" + sizeAndLines(m.instr.state.Bytes,
+		m.instr.state.Lines) + ")", protocol.InstructionsFile
 }
 
 // holdQuestion holds a typed question back for what it is waiting on: a key
@@ -255,15 +286,34 @@ func (m chatModel) beginTurnWith(shown, prompt, promptKind, mode string, pipelin
 // itself where the prompt was.
 func (m chatModel) askInstructions(q instructionsQuestion) (tea.Model, tea.Cmd) {
 	m.instr.asked = &q
-	m.appendTurn(turn{role: roleAssistant, local: true, text: fmt.Sprintf("This project has instructions for "+
-		"Mochiii in %s (%s). They came with the repository: whoever can change it wrote them. Once you say yes, "+
-		"every question in this project is answered with them; until then they are not used, and your question "+
-		"waits for your answer.", protocol.InstructionsFile, sizeAndLines(m.instr.state.Bytes, m.instr.state.Lines))})
+	m.appendTurn(turn{role: roleAssistant, local: true, text: m.questionText()})
 	m.input.Blur()
 	m.noteQuestionShown()
 	m.resizeViewport()
 	m.refreshViewport()
 	return m, nil
+}
+
+// questionText is what the question says, in the chat, of what it is about.
+func (m chatModel) questionText() string {
+	lead, about := m.askedAbout()
+	switch {
+	case about == "commands" && projectCommandCount() == 1:
+		return "This project has " + lead + ". It came with the repository: whoever can change the repository " +
+			"wrote it. Once you say yes, it is offered beside your own commands; until then it is not used, and " +
+			"your question waits for your answer."
+	case about == "commands":
+		return "This project has " + lead + ". They came with the repository: whoever can change it wrote them. " +
+			"Once you say yes, they are offered beside your own commands; until then they are not used, and your " +
+			"question waits for your answer."
+	case projectCommandCount() > 0:
+		return "This project has " + lead + ". They came with the repository: whoever can change it wrote them. " +
+			"Once you say yes, every question in this project is answered with the file, and the commands are " +
+			"offered beside your own; until then they are not used, and your question waits for your answer."
+	}
+	return "This project has " + lead + ". They came with the repository: whoever can change it wrote them. " +
+		"Once you say yes, every question in this project is answered with them; until then they are not used, " +
+		"and your question waits for your answer."
 }
 
 // answerInstructionsQuestion takes a key while the question is up. Esc always
@@ -284,6 +334,13 @@ func (m chatModel) answerInstructionsQuestion(msg tea.KeyMsg) (tea.Model, tea.Cm
 	case "n", "N":
 		action = protocol.InstructionsActionDistrust
 	case "v", "V":
+		if !m.instructionsFileUsable() { // commands only: they are read here, not by the daemon
+			m.appendTurn(turn{role: roleAssistant, local: true, verbatim: true, text: projectCommandsShown()})
+			m.noteQuestionShown()
+			m.resizeViewport()
+			m.refreshViewport()
+			return m, nil
+		}
 		action = protocol.InstructionsActionView
 	default:
 		return m, nil
@@ -301,7 +358,7 @@ func (m chatModel) answeredQuestion(msg instructionsResultMsg) (tea.Model, tea.C
 		if msg.failure() != "" || msg.req.Action == protocol.InstructionsActionView {
 			return m, nil
 		}
-		return m.sayLocally(answeredLine(msg.req.Action))
+		return m.sayLocally(m.answeredLine(msg.req.Action))
 	}
 	q := *m.instr.asked
 	q.busy = false
@@ -323,19 +380,35 @@ func (m chatModel) answeredQuestion(msg instructionsResultMsg) (tea.Model, tea.C
 	}
 	switch msg.req.Action {
 	case protocol.InstructionsActionView:
-		m.appendTurn(turn{role: roleAssistant, local: true, verbatim: true, text: viewedInstructions(msg.resp)})
+		shown := viewedInstructions(msg.resp)
+		if projectCommandCount() > 0 {
+			shown += "\n\n" + projectCommandsShown()
+		}
+		m.appendTurn(turn{role: roleAssistant, local: true, verbatim: true, text: shown})
 		m.noteQuestionShown()
 		m.resizeViewport()
 		m.refreshViewport()
 		return m, nil
 	}
-	m.appendTurn(turn{role: roleAssistant, local: true, text: answeredLine(msg.req.Action)})
+	m.appendTurn(turn{role: roleAssistant, local: true, text: m.answeredLine(msg.req.Action)})
 	return m.releaseQuestion(true)
 }
 
-// answeredLine says what a y or an n kept.
-func answeredLine(action string) string {
-	if action == protocol.InstructionsActionTrust {
+// answeredLine says what a y or an n kept, of what the question was about.
+func (m chatModel) answeredLine(action string) string {
+	_, about := m.askedAbout()
+	yes := action == protocol.InstructionsActionTrust
+	switch {
+	case about == "commands" && yes:
+		return "Using this project's commands from now on. /commands lists them; /instructions off stops using them."
+	case about == "commands":
+		return "This project's commands are not used here. /instructions on uses them."
+	case about != protocol.InstructionsFile && yes:
+		return "Using " + protocol.InstructionsFile + " and this project's commands from now on. /instructions shows " +
+			"the file and /commands the commands; /instructions off stops using them."
+	case about != protocol.InstructionsFile:
+		return protocol.InstructionsFile + " and this project's commands are not used here. /instructions on uses them."
+	case yes:
 		return "Using " + protocol.InstructionsFile + " in this project from now on. /instructions shows it; " +
 			"/instructions off stops using it."
 	}
@@ -715,9 +788,10 @@ func (m chatModel) importedIntoEditor(msg instructionsResultMsg) (tea.Model, tea
 func (m chatModel) renderPanel(transcript, bottomLine, help string) (string, string, string) {
 	switch {
 	case m.instr.asked != nil:
-		line := instructionsQuestionLine
+		_, about := m.askedAbout()
+		line := "Use this project's " + about + "?  y yes · v view · n no"
 		if m.instr.asked.busy {
-			line = "Use this project's " + protocol.InstructionsFile + "?  …"
+			line = "Use this project's " + about + "?  …"
 		}
 		return transcript, m.promptBox(accentStyle.Render(line)), helpStyle.Render(instructionsQuestionHelp)
 	case m.instr.editor != nil:
