@@ -1,6 +1,6 @@
 # Documentation index
 
-**93 documents: 82 in `docs/`, 3 in `docs/ARCHIVE/`, and 8 at the repository root.**
+**97 documents: 86 in `docs/`, 3 in `docs/ARCHIVE/`, and 8 at the repository root.**
 
 **This page says which four documents you need first, and then lists every
 other one.**
@@ -59,7 +59,7 @@ and the ones it skipped are the ones that went stale.
 | # | Read | For |
 |---|---|---|
 | 1 | [`HANDOFF.md`](HANDOFF.md) | How to work on this project, what the architecture is, where the code lives. **The entry point.** |
-| 2 | [`ULTRA_MASTER_PLAN_2026-08-08.md`](ULTRA_MASTER_PLAN_2026-08-08.md) | **The current plan.** Stage 3 packaging, and the P0 that blocks it. |
+| 2 | [`ROADMAP.md`](ROADMAP.md) | **The current plan** (since 2026-12-01). The direction, the order of work and how each item is measured. It replaced the packaging plan, which shipped. |
 | 3 | [`OPEN_ITEMS.md`](OPEN_ITEMS.md) | **The bug register.** Read the Status column — this cell summarises, and summaries go stale: items 7, 10 and 12 were named here as open long after they were fixed, and then this line did it again, carrying item 22 as open after `6bbe549` closed it. It said so itself — *"docs-claims.sh checks the Status column against BACKLOG, not against this line"* — which is an accurate note about an exemption and no help at all to the reader who believed the sentence in front of it. The exemption is gone: this cell is now compared against the register on every push, the same as BACKLOG's. **open: 24, 57** |
 | 4 | [`DECISION_PACK.md`](DECISION_PACK.md) | The eight founder rulings. **All eight taken** — D4 on 2026-07-27, D1–D3 and D5–D8 on 2026-08-12 — and the P3 security gate is closed. This cell said *"Seven open, D4 taken"* for three weeks after that, which is the count as it stood on 2026-07-27; the rulings landed in `DECISION_PACK.md`'s Status column and the three places that restate it were not updated. **taken: D1 D2 D3 D4 D5 D6 D7 D8** |
 
@@ -110,7 +110,10 @@ a refactor or fails loudly; a line number silently points at something else.
 | [`HANDOFF.md`](HANDOFF.md) | Entry point. Architecture, working discipline, where things live. |
 | [`ENGINEERING_METHOD.md`](ENGINEERING_METHOD.md) | **How this codebase is made robust.** Each technique, the bug that made it necessary, and what it costs. |
 | [`PRODUCTION_READINESS_2026-09-21.md`](PRODUCTION_READINESS_2026-09-21.md) | **Is this shippable?** One verdict per surface across the gate system, the security model, the agent loop and the QA surface — plus what the gates structurally cannot see. Written at `v0.0.3`. |
-| [`ULTRA_MASTER_PLAN_2026-08-08.md`](ULTRA_MASTER_PLAN_2026-08-08.md) | **The current plan.** Packaging, with Stages 4–5 carried forward. |
+| [`ROADMAP.md`](ROADMAP.md) | **The current plan.** The direction, the order of work, why each item is where it is and how it is measured, and the owner's decisions behind them. |
+| [`IMPLEMENTATION_STATUS.md`](IMPLEMENTATION_STATUS.md) | What Mochiii can do today, area by area, read off the code with the tests that prove it and the gaps stated. The roadmap plans from it. |
+| [`ARCHITECTURE.md`](ARCHITECTURE.md) | The processes, the path of one request through the daemon, where state lives, and the rules that shape the code. |
+| [`TESTING.md`](TESTING.md) | What runs where: `make check` gate by gate, the pre-push hook, CI and what `main` requires, the evals, and testing the real program. |
 | [`VSCODE_UX_OVERHAUL_2026-10-12.md`](VSCODE_UX_OVERHAUL_2026-10-12.md) | **The 0.2.0 plan.** Why the shipped VS Code client is not usable — Windows cannot reach its daemon, there is no way to enter a key, the model never sees your code — with each claim cited to the line, and the seven stages that fix it. |
 | [`PROVIDER_MODEL_FLOW.md`](PROVIDER_MODEL_FLOW.md) | How a client connects Mochiii to a model: provider, then key, then model. The terminal's setup, VS Code's chat popup, and the daemon's connect handler, mapped to each other. |
 | [`OPEN_ITEMS.md`](OPEN_ITEMS.md) | The bug register, statuses resolved in place. |
@@ -284,6 +287,7 @@ evidence trail; the ones that are plans carry a `⛔ SUPERSEDED` banner.
 
 | Document | Kept because |
 |---|---|
+| [`ULTRA_MASTER_PLAN_2026-08-08.md`](ULTRA_MASTER_PLAN_2026-08-08.md) | ⛔ Superseded 2026-12-01 by [`ROADMAP.md`](ROADMAP.md). Its subject, packaging, shipped. |
 | [`MASTER_PLAN_2026-08-07.md`](MASTER_PLAN_2026-08-07.md) | ⛔ Superseded 2026-08-08. Its Stages 0–2 shipped. Its Stage 3 named the wrong install directory and assumed no `.vsix` existed; both are corrected in the successor's §1. |
 | [`ULTRA_MASTER_PLAN_2026-08-06.md`](ULTRA_MASTER_PLAN_2026-08-06.md) | ⛔ Superseded. Named junctions as the top unknown security risk — and was right (`c17e14c`). |
 | [`MASTER_PLAN_2026-08-05.md`](MASTER_PLAN_2026-08-05.md) | ⛔ Superseded. Its Track A found a QA campaign that recorded PASS on a sandbox that did not exist; that is why this project audits by execution. |

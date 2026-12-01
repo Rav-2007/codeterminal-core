@@ -1,0 +1,94 @@
+# Roadmap — the current plan
+
+**The current plan since 2026-12-01.** It supersedes
+[`ULTRA_MASTER_PLAN_2026-08-08.md`](ULTRA_MASTER_PLAN_2026-08-08.md), whose subject,
+packaging, has shipped (see [`RELEASE_NOTES.md`](RELEASE_NOTES.md)).
+
+**What this page owns:** the direction, the order of work, why each item is where it is,
+how each is measured, and the owner's decisions behind them. **What it does not:** each
+item's engineering detail and history ([`../BACKLOG.md`](../BACKLOG.md)), defects
+([`OPEN_ITEMS.md`](OPEN_ITEMS.md)), what exists today
+([`IMPLEMENTATION_STATUS.md`](IMPLEMENTATION_STATUS.md)), and each item's design, which is
+written and approved before the item starts. When an item ships or moves, its row here
+changes in the same pull request.
+
+---
+
+## Direction — the owner's decisions, 2026-11-30
+
+The owner set an evolution mandate: twelve capability areas (the A–L of
+[`IMPLEMENTATION_STATUS.md`](IMPLEMENTATION_STATUS.md)) and ten milestones. Three
+decisions frame how Mochiii pursues it:
+
+1. **A coding-first operator.** Autonomy, memory, skills, scheduling and verification all
+   serve one outcome: software work finished and proven by its tests. Messaging and other
+   channels come later, as thin layers over headless runs. Mochiii does not set out to be
+   a general personal assistant.
+2. **One roadmap.** The terminal plan approved on 2026-11-27 (seven pull requests; the
+   first merged as #140) is folded in. Its project instructions, user commands and
+   headless runs are the first track here, because skills and scheduling build on them.
+   Its `@file`, image and rewind pull requests stay queued and block nothing below.
+3. **Working documents in the repository, competitive strategy outside it.** This page,
+   [`ARCHITECTURE.md`](ARCHITECTURE.md), [`IMPLEMENTATION_STATUS.md`](IMPLEMENTATION_STATUS.md)
+   and [`TESTING.md`](TESTING.md) live here and link to the existing
+   [`../SECURITY_MODEL.md`](../SECURITY_MODEL.md) and [`RELEASE_NOTES.md`](RELEASE_NOTES.md)
+   rather than copying them.
+
+## The rules every item follows
+
+- **Nothing that works is replaced** without a measured reason.
+- **The daemon's deterministic decision chain stays the only authority** on what may run
+  (`resolveExecutable`). No model judges whether a command is safe.
+- **Text can narrow a turn, never widen it.** Project instructions, user commands and
+  skills follow the rule `/team` phases already follow
+  ([`ARCHITECTURE.md`](ARCHITECTURE.md), section 4).
+- **What the agent writes for its own later use is proposed, never silently live.** A
+  remembered fact or a new skill reaches the person as something to accept.
+- **"Done" means a passing check after the last edit**, as the long-task finish gate
+  already requires, not the model saying so.
+- **A default changes only after a measurement**, with its rule written down before the
+  run. A paid run needs the owner's yes first, because the owner's key pays.
+
+## The ten milestones, today
+
+| # | Milestone | Today | What closes it |
+|---|---|---|---|
+| 1 | Completes multi-step tasks with many tools | **Met.** Long tasks and the finish gate; the task-success eval's Stage B passed 50/56 on the default model ([`AGENT_WORKFLOW_EVAL.md`](AGENT_WORKFLOW_EVAL.md)) | — |
+| 2 | Discovers and selects capabilities | **Mostly met.** `find_tools`, a 24-tool menu ranked by relevance | the long-task menu fix (P1) |
+| 3 | Keeps useful context across sessions | **Partial.** Saved rules; VS Code's reloaded history; summaries instead of cuts | project instructions (P0); `recall` over task ledgers (P2) |
+| 4 | Creates, tests and reuses skills | **Absent** | user commands, then Skills v1, then proposals from finished tasks |
+| 5 | Delegates to specialist agents | **Partial.** `/team`, `investigate` | measured only; no build planned yet |
+| 6 | Works through several interfaces | **Partial.** Terminal, VS Code | headless runs (P1); channels last (P4) |
+| 7 | Runs persistent background work | **Absent** | the scheduler (P2) |
+| 8 | Recovers from failure and verifies its results | **Met for long tasks**; reported but not gated elsewhere | resume offered after a restart (P2) |
+| 9 | Operates securely, locally and remotely | **Met locally**; no remote execution, by design | rules for unattended runs (P1) |
+| 10 | Shows measurable improvement | **The measuring exists**: CI's retrieval eval on every pull request, the task-success eval | every item below names its measure |
+
+## Order of work
+
+Ordered by dependency, then by value. Every item after P0 gets its own written design and
+the owner's go before it starts.
+
+| Priority | Item | Why here | Measured by |
+|---|---|---|---|
+| **P0** | These four documents, and corrections to the ones that had drifted from the code | the ground truth the rest is planned from | the docs gates; the eval's advisory cost, reported |
+| **P0** | **Project instructions**: `MOCHIII.md`, `/instructions`, and a trust decision asked once per project (designed and approved 2026-11-27) | memory a project carries, and the trust gate commands and skills reuse | tests that fail when each guard is removed; a live run in a scratch home; an instruction-following check on the owner's model, asked first |
+| P1 | **Fix:** in long-task modes, a remote MCP tool that reaches the network is offered and then refused; three real budget keys warn "unknown key" | wasted calls in `/fix` and the other task modes; a false warning | a failing test first, for each |
+| P1 | **User commands** from `.mochiii/commands/*.md` (approved 2026-11-27) | the loader and trust that skills reuse | the approved design's tests |
+| P1 | **Headless runs** with rules for unattended use (approved 2026-11-27): an allow-list from flags, a never-list the daemon enforces | interfaces beyond the chat, and the base for scheduling | the approved design's tests; one CI run on a throwaway branch, asked first |
+| P1 | **Skills v1**: SKILL.md files from `~/.mochiii/skills/` and the project's `.mochiii/skills/`, an index in the system message, a `read_skill` tool to open one; a skill can only narrow | reusable procedure, the core of milestone 4 | offline tests; then a pre-registered comparison on the task-success eval, paid, asked first |
+| P1 | **One auto-approve rule, decided in the daemon**, for both clients | today the terminal and VS Code decide differently (IMPLEMENTATION_STATUS J); the level the mandate calls "supervised" needs one rule | after the 2026-11-30 red-team report; the owner chose today's rule, so changing it is theirs to approve |
+| P2 | **Experience**: the stop reason and the skill used added to long-task ledgers; a read-only `recall` tool over them, with provenance; skills proposed from tasks the finish gate accepted, reviewed as a diff | learning from what worked, without a background process rewriting memory | how often a skill is reused, and the pass rate with it against without |
+| P2 | **Scheduler**: jobs the user defines, run as headless turns by the operating system's own timer; a check before any model call; a ledger of runs; the agent can never create a job | background work | a real timer firing a job in a scratch home; a missing key stopping a job before it spends |
+| P2 | **Resume offered** for a long task a restart interrupted | recovery | a restart drill |
+| P3 | A fallback to another provider; a model per `/team` role; the correction judge turned on | routing and verification | each only through a pre-registered paid comparison |
+| P3 | A browser through an MCP server the user adds, nothing built in | browser work without a new dependency | a harness test |
+| P4 | Messaging channels as thin adapters over headless runs, after a threat model for them | the last interface | — |
+
+## Not planned
+
+- **A model judging whether a command is safe.** The decision stays deterministic.
+- **Memory or skills that become live without the person seeing them.**
+- **A browser engine, or any other new system dependency, inside Mochiii.**
+- **Channels before headless runs and their rules exist.** A channel is untrusted input
+  reaching the agent, and it needs the unattended rules first.

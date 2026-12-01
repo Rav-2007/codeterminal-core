@@ -985,6 +985,16 @@ subprocess. Every tool resolves to `deny`, `ask` or `allow` from the user's own
 `models.json`; anything unlisted resolves to `ask`, and `ask` suspends the turn
 until a human answers on the same socket connection the turn is streaming over.
 
+> **Corrected 2026-12-01, against the code at `a93be0b`.** Two sentences above no
+> longer hold, and the paragraph is kept as written. *Agent mode is on* in the
+> configuration Mochiii ships: `models.agent.json` sets `mcp.enabled: true`, and it
+> is the configuration built into the binary (`daemon/builtinconfig.go`); agent mode
+> is off only under a `models.json` that leaves it out. *Lane A does write*, after a
+> question each time: `delete_path`, `move_path` and `restore_deleted` change real
+> files (`daemon/fileops.go`), and `run_command` and `sandbox_exec` run commands that
+> can change files. Each control's current state is in
+> [`docs/IMPLEMENTATION_STATUS.md`](docs/IMPLEMENTATION_STATUS.md), section J.
+
 ## The claim, stated exactly
 
 **For Lane B we claim consent and audit. We do not claim containment, and we
@@ -1007,6 +1017,15 @@ What is true, and what every approval prompt says in these words:
 That is a real protection and a narrower one than "sandboxed". The distinction
 is load-bearing: a user who believes Lane B is contained will configure servers
 they would otherwise refuse.
+
+> **Corrected 2026-12-01.** "It does not run unless the user approves that specific
+> call" has two exceptions in the code. A Lane B tool that the user's config sets to
+> `allow` runs without a question (`configPolicy.PolicyFor`, `daemon/mcpruntime.go`,
+> applied in `resolveExecutable`). And with the terminal's auto-approve on
+> (ctrl+space), the terminal answers a Lane B question itself, before drawing it, so
+> the user does not see those arguments (`autoSkips`, `clients/tui/autoapprove.go`);
+> VS Code's Auto always asks for a third-party tool. "Every decision is written" holds
+> unless the write fails: the audit sink ignores a failed write (`daemon/jsonlsink.go`).
 
 ## What the approval actually binds
 
@@ -1031,6 +1050,12 @@ than errors**:
 A timeout is a denial. A closed connection is a denial. No approval channel at
 all is a denial. **Silence is never consent**, and the code has no path on which
 "we could not ask" resolves to anything but "no".
+
+> **Corrected 2026-12-01.** Since 2026-11-21 there is no timeout to deny: a question
+> waits for as long as the person takes (`idleTimeout` is zero in production,
+> `daemon/toolapproval.go`), because a five-minute limit was expiring questions people
+> were still reading. A closed connection, a shutdown, or no approval channel at all is
+> still a denial.
 
 ## Credentials cannot reach a Lane B server
 
@@ -1190,6 +1215,18 @@ What protects the user is the question, so:
   rules (never `.git` or outside the project).
 - Withheld in plan, spec and check modes and in long tasks, which run unattended.
 
+> **Corrected 2026-12-01.** Two statements above have moved. *Where it runs*: since
+> 2026-10-26, inside the project `run_command` runs in the turn's working copy, so it
+> sees the turn's edits and what it changes comes back for review; only git and package
+> installers still run in the real project, and their question says so
+> (`daemon/runplace.go`). *Keys*: the environment drops this product's key variables
+> (`runCommandEnv`), but the rest of it is the user's own; a login shell re-reads the
+> user's profile, so a key exported there is present; and the command runs as the user,
+> so it can read `~/.mochiii/credentials.json`, which the read tools refuse
+> (`refusedPlace`, `daemon/outsideread.go`) but a shell does not. The question is still
+> what protects the user, and the terminal's auto-approve answers it for a command that
+> runs in the working copy (see the Lane B correction above).
+
 ## Tool output is egress, and is treated as egress
 
 Whatever a tool returns goes to the model, which means it leaves the machine. It
@@ -1287,6 +1324,12 @@ that wants better.
 `.mochiii/logs/toolcalls.jsonl` — local file only, append-only, `O_NOFOLLOW`,
 size-rotated, `0600`. There is deliberately no `io.Writer` seam and no network
 path; it shares its substrate with the warn-mode sink for exactly that reason.
+
+> **Corrected 2026-12-01.** Rotation keeps one older file: the active file is renamed
+> to `toolcalls.jsonl.1`, replacing the previous one (`daemon/jsonlsink.go`), so
+> anything older is gone. A failed write is ignored rather than reported. Applying or
+> undoing an edit is not a dispatch decision and is not recorded here; the backups are
+> its record.
 
 **One record per dispatch decision, including calls that were never prompted**
 (policy `allow`). An audit covering only what the user already watched happen is
@@ -1393,7 +1436,9 @@ The mode is the person's to turn on, and the line above the prompt says
   immediately before each read, so a cancellation landing in a few-instruction
   window is overwritten and the wait runs its full length. Losing that race costs
   a slow shutdown, never a wrong decision — an unanswered ask is a denial either
-  way.
+  way. *Corrected 2026-12-01: closed. A shutdown now latches (`readsCancelled` on
+  `limitedConn`, `daemon/server_limits.go`), and `Read` re-applies the expired
+  deadline whenever the latch is set, so a cancellation can no longer be overwritten.*
 - **Reliability is measured, not proven.** 30 real agent turns, zero
   non-termination and zero repeated calls
   (`docs/AGENT_LOOP_RELIABILITY_2026-07-31.md`). The honest claim is "no failures

@@ -1,5 +1,13 @@
 # Ultra Master Plan — 2026-08-08: Packaging
 
+> # ⛔ SUPERSEDED — HISTORICAL RECORD, DO NOT ACT ON
+>
+> Superseded on 2026-12-01 by **[`ROADMAP.md`](ROADMAP.md) — the current plan. Start
+> there.** This plan's subject, packaging, shipped: one binary on GitHub and npm, through
+> the releases in [`RELEASE_NOTES.md`](RELEASE_NOTES.md). Its status block below also says
+> GitHub Actions refuses to start any job; that stopped being true long ago, and CI now
+> runs on every push. The body is kept as written.
+
 **Supersedes** [`MASTER_PLAN_2026-08-07.md`](MASTER_PLAN_2026-08-07.md), whose
 Stages 0–2 are done and whose Stages 4–5 are carried forward unchanged in §7.
 Roles: CTO · System Designer · Security Designer.
