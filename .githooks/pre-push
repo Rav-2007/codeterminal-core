@@ -146,7 +146,15 @@ for module in "${MODULES[@]}"; do
 
   # -race, not a bare `go test`: this repo's concurrency work (the Gate 6
   # apply/undo locking in particular) is only defended by the race detector.
-  if ! out="$(cd "$dir" && go test -race ./... 2>&1)"; then
+  #
+  # -timeout 30m, because the default 10 minutes now stops a passing run.
+  # Under -race the daemon package takes 417-651s on CI's runners, which is
+  # why build.yml gives it -timeout 20m. This hook never got the same change:
+  # on 2026-12-01 a push of an unchanged daemon was refused with "panic: test
+  # timed out after 10m0s" and no failing test. A laptop is slower than a
+  # runner, so the limit here is longer. A timeout only bounds a hang; a
+  # failing test still fails.
+  if ! out="$(cd "$dir" && go test -race -timeout 30m ./... 2>&1)"; then
     echo "pre-push: TESTS failed in $module" >&2
     echo "$out" >&2
     status=1
