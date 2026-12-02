@@ -471,6 +471,15 @@ func (m chatModel) refreshUserCommands() {
 	loadUserCommands(root)
 }
 
+// fitBoxAndCommands is afterUpdate's step for the MOCHIII.md write box
+// (instructions.go) and the commands a / offers: one call, so inline.go keeps
+// its lines (the retrieval eval reads it in fixed windows; a line added there
+// cost a question, 2026-12-01). It reports whether it changed m.
+func (m *chatModel) fitBoxAndCommands() bool {
+	m.refreshUserCommands()
+	return m.sizeInstructionsEditor()
+}
+
 // commandFolderPrint is readUserCommands' fingerprint without reading a file.
 func commandFolderPrint(projectRoot string) string {
 	type folder struct{ base, dir string }
@@ -611,22 +620,25 @@ func ignoredCommandFiles(projectRoot string, cmds []userCommand) string {
 	if projectRoot == "" || len(cmds) == 0 {
 		return ""
 	}
-	args := []string{"check-ignore", "-v", "--"}
+	// Paths relative to the project (git runs in it, safeGitArgs), given and
+	// answered NUL-separated (-z --stdin), so nothing is quoted. Without -z,
+	// Windows' git quoted the path and escaped its backslashes (CI, 2026-12-01).
+	var paths strings.Builder
 	for _, c := range cmds {
-		args = append(args, filepath.Join(projectRoot, filepath.FromSlash(c.file)))
+		paths.WriteString(c.file + "\x00")
 	}
-	cmd := exec.Command("git", safeGitArgs(projectRoot, args...)...)
+	cmd := exec.Command("git", safeGitArgs(projectRoot, "check-ignore", "-v", "-z", "--stdin")...)
+	cmd.Stdin = strings.NewReader(paths.String())
 	out, err := cmd.Output()
 	if err != nil || len(bytes.TrimSpace(out)) == 0 {
 		return "" // exit 1: nothing is ignored; or no git, or not a repository
 	}
-	first, _, _ := strings.Cut(strings.TrimSpace(string(out)), "\n")
-	source, file, _ := strings.Cut(first, "\t")
-	rel, err := filepath.Rel(projectRoot, file)
-	if err != nil {
-		rel = file
+	// source NUL line NUL pattern NUL path NUL, for each ignored path.
+	f := strings.Split(string(out), "\x00")
+	if len(f) < 4 {
+		return ""
 	}
-	return sanitizeText(filepath.ToSlash(rel)) + " (" + sanitizeText(source) + ")"
+	return sanitizeText(filepath.ToSlash(f[3])) + " (" + sanitizeText(f[0]+":"+f[1]+":"+f[2]) + ")"
 }
 
 // newUserCommand writes a command to fill in: in the project, or with --mine
