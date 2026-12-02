@@ -99,7 +99,7 @@ func TestRunGitStatus(t *testing.T) {
 }
 
 func TestFormatInitChecklist(t *testing.T) {
-	out := formatInitChecklist("/tmp/workspace")
+	out := formatInitChecklist("/tmp/workspace", "Project instructions: none")
 	if !strings.Contains(out, "/tmp/workspace") {
 		t.Fatalf("expected workspace path in output, got: %s", out)
 	}

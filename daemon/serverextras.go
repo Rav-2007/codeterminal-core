@@ -125,6 +125,18 @@ func (s *Server) handleConnectOrMCP(ctx context.Context, enc *json.Encoder, raw 
 		s.handleRules(enc, rulesReq)
 		return
 	}
+	// A project's MOCHIII.md (projectinstructions.go), for the rules' reason:
+	// a write carries the user's own words, which are not logged.
+	if isInstructionsRequest(raw) {
+		var instructionsReq protocol.InstructionsRequest
+		if err := json.Unmarshal(raw, &instructionsReq); err != nil {
+			s.count(func(c *counters) { c.malformed.Add(1) })
+			s.logger.Print("instructions request decode error")
+			return
+		}
+		s.handleInstructions(enc, instructionsReq)
+		return
+	}
 	if !isMCPRequest(raw) {
 		s.handleConnect(ctx, enc, connectReq)
 		return

@@ -84,8 +84,36 @@ func compactTurnMessages(ctx context.Context, messages []chatMessage) []chatMess
 		return messages
 	}
 	out := append([]chatMessage(nil), messages...)
-	out[0].Content = compactAgentPrompt
+	out[0].Content = compactAgentPrompt + compactInstructions(messages[0].Content)
 	return out
+}
+
+// compactInstructions is the project's instructions block from a full system
+// message, cut to fit a compact agent's small window, "" when there is none.
+// The compact prompt replaces everything else in that message, and the line
+// beside the question tells the model the instructions are in it
+// (projectinstructions.go), so they must survive the swap.
+//
+// The block's text was neutralised before it was wrapped, so the first closing
+// tag after the opening one is the block's own.
+func compactInstructions(system string) string {
+	start := strings.Index(system, projectInstructionsNote)
+	if start < 0 {
+		return ""
+	}
+	end := strings.Index(system[start:], projectInstructionsCloseTag)
+	if end < 0 {
+		return ""
+	}
+	block := system[start : start+end]
+	if len(block) > maxCompactInstructionsBytes {
+		block = block[:maxCompactInstructionsBytes]
+		if cut := strings.LastIndexByte(block, '\n'); cut > 0 {
+			block = block[:cut+1]
+		}
+		block = strings.ToValidUTF8(block, "") + "(cut short to fit this model)\n"
+	}
+	return "\n\n" + block + projectInstructionsCloseTag
 }
 
 // toolRefusalPhrases are how local servers refuse a request because the model

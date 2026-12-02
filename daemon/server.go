@@ -469,7 +469,7 @@ func (s *Server) serveConn(conn net.Conn) {
 		PersistedHistory: persisted,
 		NeedsAPIKey:      s.needsAPIKey(),
 		Features:         s.features(),
-		ChatRevision:     chatRev,
+		ChatRevision:     chatRev, HandshakeExtras: s.instructionsHandshake(hsReq), // projectinstructions.go
 	}); err != nil {
 		s.logger.Printf("handshake write error: %v", err)
 		return
@@ -541,7 +541,7 @@ func (s *Server) serveConn(conn net.Conn) {
 	// Before the prompt path like the rest, and deliberately NOT logged with its
 	// payload: a ConnectRequest carries a provider key, and the one thing that
 	// must never happen to it is being written down. See connect_handler.go.
-	if isConnectRequest(raw) || isMCPRequest(raw) || isRulesRequest(raw) || isGitHubRequest(raw) || isLocalRequest(raw) { // handleConnectOrMCP
+	if isConnectRequest(raw) || isMCPRequest(raw) || isRulesRequest(raw) || isGitHubRequest(raw) || isLocalRequest(raw) || isInstructionsRequest(raw) { // handleConnectOrMCP
 		var connectReq protocol.ConnectRequest
 		if err := json.Unmarshal(raw, &connectReq); err != nil {
 			s.count(func(c *counters) { c.malformed.Add(1) })
@@ -942,12 +942,12 @@ func (s *Server) serveConn(conn net.Conn) {
 	// Writing and checking specs are agent work: /spec needs propose_edit held
 	// to specs/, and /spec check needs record_criterion. Without agent mode
 	// neither exists, and a plain answer would look like one that worked.
-	if (isSpecMode(promptReq.Mode) || needsSpec(promptReq.Mode)) && !s.agentModeEngaged(hsReq) {
+	if (isDocMode(promptReq.Mode) || needsSpec(promptReq.Mode)) && !s.agentModeEngaged(hsReq) {
 		traceRefused(ctx, ClassInvalidRequest) // TRACE D2
 		_ = enc.Encode(protocol.TokenResponse{
 			ProtocolVersion: protocol.ProtocolVersion,
 			Done:            true,
-			Error: "writing and checking specs needs agent mode (tools); start the daemon with " +
+			Error: docModeWork(promptReq.Mode) + " needs agent mode (tools); start the daemon with " +
 				"models.agent.json, as ./run-tui.sh does",
 			ErrorClass: string(ClassInvalidRequest),
 		})

@@ -184,6 +184,11 @@ func TestRawByteStructuresHaveNoNewReaders(t *testing.T) {
 		// checks the two only for nil, to know whether a question stands where
 		// the prompt is. Draws nothing.
 		"inputShown": true,
+		// Reviewed 2026-12-01 (MOCHIII.md, instructions.go): reads the edit
+		// under review only to compare its resolved path with the project's
+		// MOCHIII.md, and keeps its FilePath only to compare again. Draws
+		// nothing; what it sends the daemon is a fixed request.
+		"watchInstructionsReview": true,
 	}
 	fset, files := parsePackageSource(t)
 	seen := map[string]string{}

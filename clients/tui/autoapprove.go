@@ -60,6 +60,9 @@ var (
 // autoSkips is why auto-approve leaves this question to the person, "" when it
 // answers it.
 func autoSkips(req protocol.ToolApprovalRequest) string {
+	if namesInstructions(req.Arguments) { // instructions.go: the agent's own instructions are the user's to change
+		return "it touches this project's instructions (" + protocol.InstructionsFile + ")"
+	}
 	switch {
 	case req.OutsidePath != "":
 		return "it reads outside this project"
@@ -140,7 +143,8 @@ func (m chatModel) answerAuto() (tea.Model, tea.Cmd) {
 // not change as it was, inline.go).
 func (m *chatModel) autoApplyEdits(cmd *tea.Cmd) bool {
 	applied := false
-	for m.autoApprove && m.state == stateEditReview && m.reviewPrepared != nil {
+	// An edit to MOCHIII.md stops it: it waits for the user's y (instructions.go).
+	for m.autoApprove && m.state == stateEditReview && m.reviewPrepared != nil && !editsInstructions(m.workspaceRoot, m.reviewPrepared) {
 		next, c := m.applyCurrentReviewEdit()
 		*m, *cmd, applied = next.(chatModel), tea.Batch(*cmd, c), true
 	}

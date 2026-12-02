@@ -197,7 +197,7 @@ func TestReviewPanelIsFilteredButTheEditIsNot(t *testing.T) {
 		MatchNote:  hostile,
 		SyntaxNote: hostile,
 	}
-	if v := sanEscapeViolation(renderReviewPanel(0, 1, p)); v != "" {
+	if v := sanEscapeViolation(renderReviewPanel("", 0, 1, p)); v != "" {
 		t.Fatalf("review panel: %s", v)
 	}
 	if p.Block.Replace != hostile {

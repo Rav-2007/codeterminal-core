@@ -604,7 +604,7 @@ func (m chatModel) update(msg tea.Msg) (tea.Model, tea.Cmd) { // Update (inline.
 	case setupTiersMsg:
 		return m.handleSetupTiers(msg)
 
-	case modelChoiceMsg, connInfoMsg, accountMsg, rulesResultMsg, githubResultMsg, localServersMsg, localFitMsg, localCheckMsg, rateWaitTickMsg, approvalLostMsg, copyViewMsg, foldMsg:
+	case modelChoiceMsg, connInfoMsg, accountMsg, rulesResultMsg, githubResultMsg, localServersMsg, localFitMsg, localCheckMsg, rateWaitTickMsg, approvalLostMsg, copyViewMsg, foldMsg, instructionsResultMsg, instructionsTurnMsg:
 		return m.handleSideAnswer(msg)
 
 	case mcpResultMsg:
@@ -771,8 +771,8 @@ func (m chatModel) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	}
 	// The panel takes its keys, except while the box below it is answering
 	// one of its questions: a hidden value, or a server's name to agree to.
-	if m.mcpPanel != nil && m.pendingMCPAdd == nil {
-		if next, cmd, done := m.handleMCPPanelKey(msg); done {
+	if (m.mcpPanel != nil || m.instr.open()) && m.pendingMCPAdd == nil {
+		if next, cmd, done := m.handlePanelKey(msg); done { // instructions.go, then mcppanel.go
 			return next, cmd
 		}
 	}
@@ -1539,9 +1539,9 @@ func (m chatModel) startTurn() (tea.Model, tea.Cmd) {
 	// A QUESTION IS THE MOMENT A KEY IS ACTUALLY NEEDED -- and this is below the
 	// slash handling deliberately, so /connect, /help and everything else still
 	// work on a client that has no credential yet. Only a real prompt is held.
-	if m.needsAPIKey {
+	if m.needsAPIKey || m.instructionsToAsk() {
 		m.input.SetValue("")
-		return m.beginConnectForPrompt(raw)
+		return m.holdQuestion(raw) // connect.go's key, or instructions.go's question about MOCHIII.md
 	}
 	pipeline, prompt, isTeam := parseTeamCommand(raw)
 	promptKind := ""
@@ -1655,7 +1655,7 @@ func (m chatModel) beginTaskTurn(shown, prompt, mode string, task taskFields) (t
 	return m.beginTurnWith(shown, prompt, "", mode, nil, task)
 }
 
-func (m chatModel) beginTurnWith(shown, prompt, promptKind, mode string, pipeline []string, task taskFields) (tea.Model, tea.Cmd) {
+func (m chatModel) beginTurnNow(shown, prompt, promptKind, mode string, pipeline []string, task taskFields) (tea.Model, tea.Cmd) {
 	m.catchUpNow() // see startTurn
 	history := m.historyToSend()
 	m.appendTurn(turn{role: roleUser, text: sanitizeText(shown)})
@@ -1749,7 +1749,7 @@ func (m chatModel) handleLocalSlash(name, args string) (tea.Model, tea.Cmd) {
 		} else {
 			g = "(none this turn)"
 		}
-		reply = fmt.Sprintf("workspace: %s\nmodel tier: %s\ngrounding: %s", m.workspace, tier, g)
+		reply = fmt.Sprintf("workspace: %s\nmodel tier: %s\ngrounding: %s", m.workspace, tier, g) + m.instructionsContextLine()
 		if mem := m.historyLabel(); mem != "" {
 			reply += "\nmemory: " + strings.TrimPrefix(ansi.Strip(mem), "mem: ") + m.foldSummaryText() // fold.go
 		}
@@ -1771,7 +1771,7 @@ func (m chatModel) handleLocalSlash(name, args string) (tea.Model, tea.Cmd) {
 		if ws == "" {
 			ws = m.workspaceRoot
 		}
-		reply = formatInitChecklist(ws)
+		reply = formatInitChecklist(ws, m.instructionsInitLine())
 	case "mcp-server":
 		// THE RUNNING DAEMON IS ASKED, over its socket; this client runs nothing.
 		// It used to execute `mochiii-daemon mcp list` and print what that second
@@ -2704,7 +2704,7 @@ func (m *chatModel) refreshViewport() {
 		content += "\n\n" + renderTaskMeter(*m.taskStatus)
 	}
 	if m.state == stateEditReview && m.reviewPrepared != nil {
-		content += "\n\n" + renderReviewPanel(m.reviewIndex, len(m.reviewBlocks), m.reviewPrepared)
+		content += "\n\n" + renderReviewPanel(m.workspaceRoot, m.reviewIndex, len(m.reviewBlocks), m.reviewPrepared)
 	}
 	if m.state == stateToolApproval && m.pendingApproval != nil {
 		content += "\n\n" + renderApprovalPanel(*m.pendingApproval)
@@ -2897,12 +2897,12 @@ func severedRail(width int) (dense, sparse string) {
 // cleaning the block on the way in would silently corrupt the edit it is
 // about to apply. The block therefore stays byte-exact for the writer, and
 // only the copy going to the screen is filtered.
-func renderReviewPanel(index, total int, p *editapply.PreparedEdit) string {
+func renderReviewPanel(root string, index, total int, p *editapply.PreparedEdit) string {
 	var b strings.Builder
 	b.WriteString(brandStyle.Render(fmt.Sprintf("--- edit %d/%d: %s (lines %d-%d) ---", index+1, total, sanitizeText(p.Block.FilePath), p.StartLine, p.EndLine)))
-	// The one kind of edit that leaves the project says so before the diff.
-	if p.OutsideRoot != "" {
-		b.WriteString("\n" + diffRemovedStyle.Render("WRITES OUTSIDE THIS PROJECT: "+sanitizeText(p.Block.FilePath)))
+	// An edit that leaves the project, or changes its MOCHIII.md, says so before the diff.
+	if warn := reviewWarning(root, p); warn != "" { // instructions.go
+		b.WriteString("\n" + diffRemovedStyle.Render(warn))
 	}
 	for _, l := range strings.Split(sanitizeText(p.Block.Search), "\n") {
 		b.WriteString("\n" + diffRemovedStyle.Render("- "+l))
@@ -3140,8 +3140,8 @@ func (m chatModel) view() string { // View (inline.go) draws nothing once quitti
 	}
 
 	transcript := m.viewport.View()
-	if m.mcpPanel != nil {
-		transcript = m.renderMCPPanel(m.viewport.Width, m.viewport.Height)
+	if m.mcpPanel != nil || m.instr.open() {
+		transcript, bottomLine, help = m.renderPanel(transcript, bottomLine, help) // instructions.go, mcppanel.go
 	}
 	return m.orCopyView(m.composeScreen(header, transcript, bottomLine, m.withStatusLine(help)))
 }
@@ -3494,10 +3494,10 @@ func (m chatModel) pasteNoticeShown() bool {
 // pasteLimit is the most the prompt box can keep of one paste: its own
 // CharLimit, or 4000 for an input with none (boundPaste's rule).
 func (m chatModel) pasteLimit() int {
-	if m.input.CharLimit > 0 {
+	if m.input.CharLimit > 0 && m.instr.editor == nil { // instructions.go: the write box takes a whole file
 		return m.input.CharLimit
 	}
-	return 4000
+	return max(4000, m.instr.editorRoom())
 }
 
 // COALESCED REPAINTS.

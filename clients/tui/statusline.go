@@ -81,6 +81,9 @@ type chatExtras struct {
 	// the question is waiting for takes in (fold.go, 2026-11-27).
 	fold        *foldPoint
 	foldPending int
+	// instr is this project's MOCHIII.md: whether to use it, the question that
+	// asks, and /instructions' panel and box (instructions.go, 2026-12-01).
+	instr instructionsUI
 }
 
 // connInfo is what the daemon last said it is sending to.
@@ -230,6 +233,10 @@ func (m chatModel) handleSideAnswer(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m.handleCopyView(msg)
 	case foldMsg: // the daemon folded the conversation's older part (fold.go)
 		return m.handleFold(msg)
+	case instructionsResultMsg: // an answer about this project's MOCHIII.md (instructions.go)
+		return m.handleInstructionsResult(msg)
+	case instructionsTurnMsg: // the file's state, as a question's handshake found it
+		return m.handleInstructionsTurn(msg)
 	}
 	return m, nil
 }

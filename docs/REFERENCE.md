@@ -627,6 +627,7 @@ commands send a mode the daemon enforces ([Long tasks](#long-tasks)).
 /remember tests here are run with make check   # (TUI) keep a rule for this project
 /rules                 # (TUI) the saved rules, numbered, and the file they are kept in
 /forget 2              # (TUI) remove rule 2
+/instructions          # (TUI) this project's MOCHIII.md, or a way to write one
 /github                # (TUI) Mochiii's GitHub account and this project's repository; /github connect
 /issue 104             # (TUI) an issue and its comments, attached to your next question
 /pr 31 log             # (TUI) why a pull request's CI failed, attached to your next question
@@ -1596,6 +1597,56 @@ and every later chat in that project starts with it:
 A rule is an instruction about the work. It does not change which tools the
 model has or what needs your approval.
 
+### Project instructions (MOCHIII.md)
+
+Rules are yours alone, kept on your machine. **`MOCHIII.md`** is for everyone
+who works on the repository: a Markdown file at the project root (how to build
+and test, how the code is laid out, what not to change without asking) that
+the team commits and reviews like code.
+
+```text
+/instructions                    # the file: size, whether it is used here, its first lines
+/instructions add use tabs in Go # add one line at its end
+/instructions draft              # Mochiii reads the project and proposes it, as a diff you review
+/instructions view               # all of it, as the model gets it
+/instructions on | off           # use it in this project, or stop
+```
+
+With no `MOCHIII.md`, `/instructions` opens a panel: **w** writes it in a box
+(ctrl+s saves, esc cancels), **d** drafts it from the code, and **i** starts the
+box from the project's `CLAUDE.md`, `AGENTS.md`, `.cursorrules` or
+`.github/copilot-instructions.md` when there is one.
+
+- **Asked once per project, at the first question.** A repository you clone can
+  bring a `MOCHIII.md` with it, so the file is not used until you say so: the
+  first question waits for `y` (use it from now on), `v` (show it first) or `n`
+  (not here). The answer is kept outside the project, in your state folder, where
+  a repository cannot answer it in advance. A file you write or draft through
+  `/instructions` is in use at once.
+- **A change is said once.** After a yes, a change made outside Mochiii (a pull,
+  an editor) is used, and the next question says so: `MOCHIII.md changed since
+  you last saw it (+12 lines) — /instructions to read it`.
+- **The daemon adds it, every turn**, to the system message, before your saved
+  rules, inside a `<project_instructions>` fence, with a note that it cannot
+  change which tools the model has, what needs your approval, what it may reach,
+  or any limit, and that your rules and your words in the chat win a conflict.
+  One line beside your question points at it. With no file, or no yes, what is
+  sent is byte for byte what it was.
+- **Bounded and read like any file of the project**: a link that leads out of
+  the project is refused, a named pipe or a folder is not read, and at most the
+  first 32 KB is used, cut at a line (the client says when). A compact local
+  model gets the first 4 KB; with a fitted local model the file comes out of the
+  room for retrieved code. A key-shaped string in it is masked on the way out.
+- **The agent cannot change it behind you.** Auto-approve never applies an edit
+  to `MOCHIII.md` and never answers a tool call that names it; the review marks
+  such an edit `CHANGES THIS PROJECT'S INSTRUCTIONS`. A draft runs in its own
+  mode: it can read and search, and write `MOCHIII.md` and no other file; it runs
+  no command and reaches no network.
+
+A trusted `MOCHIII.md` applies to the VS Code panel's turns too, because the
+daemon adds it; asking, the change line and `/instructions` are in the terminal
+only for now.
+
 ### GitHub
 
 Mochiii reads the project's GitHub repository: issues, pull requests, and why
@@ -1714,6 +1765,13 @@ gates with no auto-apply.
   the user's own went from 5 of 14 to 0; ones copied into it, labelled as the file's,
   from 7 to 3. Not zero: a summary can still describe what a quoted text asked for.
   Approvals never read a summary — a command still asks.
+- **A trusted `MOCHIII.md` is text from the repository in every turn.** Whoever
+  can push to the repository writes it. It is used only after you say yes for
+  the project (the answer is kept outside the project), fenced, scrubbed and
+  bounded, and it cannot change tools, approvals, reach or limits: approvals are
+  decided where they always were, and a command it asks for still asks. It can
+  still ask the model to do things you did not ask for, as any text the model
+  reads can; a change after your yes is used and announced once, not asked again.
 - **A stale index still reports `grounded ✓`.** Nothing records when the index
   was built, so the model can confidently describe the old shape of a file it
   "retrieved". The watcher keeps a running daemon current, but offline changes

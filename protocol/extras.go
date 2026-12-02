@@ -38,3 +38,11 @@ type HistoryRequestExtras struct {
 	// otherwise. Additive.
 	Folded []Turn `json:"folded,omitempty"`
 }
+
+// HandshakeExtras is embedded in HandshakeResponse.
+type HandshakeExtras struct {
+	// Instructions is this project's MOCHIII.md as the daemon sees it
+	// (instructions.go), sent only to a client that declared CapInstructions,
+	// and only when there is a file or an answer to report. Additive.
+	Instructions *InstructionsState `json:"instructions,omitempty"`
+}
