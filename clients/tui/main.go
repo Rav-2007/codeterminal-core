@@ -134,6 +134,7 @@ func runChat(workspace string, launch launchOptions) {
 	// with no memory, or one older than revisions (see chatsync.go).
 	chatRev := preflight.handshake.ChatRevision
 	instructions := instructionsUIFrom(preflight.handshake) // instructions.go
+	loadUserCommands(workspaceRoot)                         // usercommands.go: before the first question, which may ask about them
 	// Ignored deliberately, and it is the same reasoning at all five close
 	// sites in this client -- see the note on daemonSession.Close.
 	_ = preflight.Close()

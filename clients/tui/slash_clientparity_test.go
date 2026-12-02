@@ -361,8 +361,11 @@ var notYetPorted = map[string]string{
 	// MOCHIII.md (2026-12-01): the daemon uses a file the user trusted for every
 	// client's turns; asking, showing a change and /instructions are terminal-first.
 	"instructions": "a trusted MOCHIII.md reaches every client's turns; asking whether to use it, the change notice and /instructions come to VS Code next",
-	"rules":        "ported together with /remember",
-	"forget":       "ported together with /remember",
+	// Your own commands from .md files (2026-12-01): read and run by the
+	// terminal client; the extension reads them after its 0.2.0 overhaul.
+	"commands": "user commands from .md files are read by the terminal client; the extension gets them next",
+	"rules":    "ported together with /remember",
+	"forget":   "ported together with /remember",
 	// GitHub (protocol/github.go) is client-neutral in the daemon, as the rules
 	// are; the terminal has the commands first (owner's plan, 2026-10-15).
 	"github": "the daemon keeps the token for every client; the extension gets the commands after its 0.2.0 overhaul",

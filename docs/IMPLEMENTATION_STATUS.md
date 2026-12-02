@@ -117,8 +117,12 @@ stated. *Absent*: nothing in the code.
 
 ## C. Skills — Absent
 
-- There is no SKILL.md loader and no user-defined command. A project instruction file
-  exists since 2026-12-01: `MOCHIII.md`, used after the user says yes (see D). Another
+- There is no SKILL.md loader. User commands exist since 2026-12-01: a Markdown file in
+  `.mochiii/commands/` (the project's, offered after the same yes as `MOCHIII.md`) or
+  `~/.mochiii/commands/` (the user's) is a slash command whose body is the prompt; its
+  front matter may only narrow a turn (`clients/tui/usercommands.go`). A project
+  instruction file exists since the same day: `MOCHIII.md`, used after the user says yes
+  (see D). Another
   tool's file (`AGENTS.md`, `CLAUDE.md`) is read only when the user asks `/instructions`
   to start from it, and never into a turn. Slash commands are a
   compiled-in catalogue (`clients/tui/slash.go`, `clients/vscode/src/slashCommands.ts`),
@@ -128,8 +132,8 @@ stated. *Absent*: nothing in the code.
   built, then deleted on 2026-08-12 by decision D8 ([`DECISION_PACK.md`](DECISION_PACK.md))
   because nothing called it. D8 said a capture loop would be "rewritten against
   whatever that design turns out to need".
-- **Planned** in [`ROADMAP.md`](ROADMAP.md): user commands next, then SKILL.md skills on
-  their loader and on the project trust decision `MOCHIII.md` introduced.
+- **Planned** in [`ROADMAP.md`](ROADMAP.md): SKILL.md skills next, on the commands'
+  loader and the project trust decision `MOCHIII.md` introduced.
 
 ## D. Memory — Partial
 

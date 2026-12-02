@@ -152,6 +152,13 @@ whether to use it; from then on every question there is answered with it.
 `/instructions` writes one, drafts one from the code for you to review, or
 starts from a `CLAUDE.md` or `AGENTS.md` you already have.
 
+### Your own commands
+
+A Markdown file is a command: `.mochiii/commands/fix-lint.md` in a project is
+`/fix-lint` there, and `~/.mochiii/commands/standup.md` is `/standup`
+everywhere. `$ARGUMENTS` in it is what you type after the name.
+`/commands new <name>` writes one to fill in.
+
 ### Long chats keep what you said
 
 When a chat outgrows what is sent to the model, its older messages are
@@ -238,6 +245,7 @@ Type `/` in the chat to see them all.
 | `/review` · `/test` · `/explain` · `/doc` | Quick one-off jobs |
 | `/remember` · `/rules` · `/forget` | Rules for this project |
 | `/instructions` | This project's `MOCHIII.md`: write, draft, show, use or not |
+| `/commands` | Your own commands from `.md` files, and this project's |
 | `/github` · `/issue` · `/pr` | Your project's GitHub repository |
 | `/mcp` · `/mcp-server` | Add, fix, pause or remove MCP servers in a panel, or by command |
 | `/save` · `/resume` · `/history` | Keep and reopen chats |

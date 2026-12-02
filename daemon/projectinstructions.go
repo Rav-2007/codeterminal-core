@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -438,16 +439,18 @@ func (s *Server) instructionsAnswer(req protocol.InstructionsRequest) protocol.I
 		}
 		text, source = shownInstructionsText(data, s.noScrub()), name
 	case protocol.InstructionsActionTrust, protocol.InstructionsActionDistrust, protocol.InstructionsActionSeen:
-		_, pi, t, readErr := s.instructionsNow()
+		realRoot, pi, t, readErr := s.instructionsNow()
 		if readErr != nil {
 			return fail("%v", readErr)
 		}
 		switch req.Action {
 		case protocol.InstructionsActionTrust:
-			// A yes is to a file the user can read. One given before there was a
-			// file would be a yes to whatever a later pull put there, unread.
-			if pi == nil {
-				return fail("there is no %s in this project yet; /instructions writes one", protocol.InstructionsFile)
+			// A yes is to text the user can read: the file, or the project's
+			// commands. One given before there was either would be a yes to
+			// whatever a later pull put there, unread.
+			if pi == nil && !hasProjectCommands(realRoot) {
+				return fail("there is no %s in this project yet, and no command in %s; /instructions writes one",
+					protocol.InstructionsFile, protocol.ProjectCommandsDir)
 			}
 			t.Decision = trustYes
 		case protocol.InstructionsActionDistrust:
@@ -491,6 +494,37 @@ func (s *Server) instructionsAnswer(req protocol.InstructionsRequest) protocol.I
 	}
 	return resp
 }
+
+// hasProjectCommands reports whether the project has at least one command file
+// (protocol.ProjectCommandsDir, any depth, *.md), which is what a yes is to when
+// there is no MOCHIII.md. Walked inside an os.Root, without following links,
+// and bounded: a folder of thousands of entries is not walked to its end.
+func hasProjectCommands(realRoot string) bool {
+	if realRoot == "" {
+		return false
+	}
+	root, err := os.OpenRoot(realRoot)
+	if err != nil {
+		return false
+	}
+	defer func() { _ = root.Close() }()
+	found, seen := false, 0
+	_ = fs.WalkDir(root.FS(), protocol.ProjectCommandsDir, func(_ string, d fs.DirEntry, err error) error {
+		seen++
+		switch {
+		case err != nil || seen > maxCommandEntriesWalked:
+			return fs.SkipAll
+		case d.Type().IsRegular() && strings.EqualFold(filepath.Ext(d.Name()), ".md"):
+			found = true
+			return fs.SkipAll
+		}
+		return nil
+	})
+	return found
+}
+
+// maxCommandEntriesWalked bounds hasProjectCommands' walk.
+const maxCommandEntriesWalked = 512
 
 // shownInstructionsText is a file's text as the user is shown it: scrubbed, as
 // the model would be given it, and without control characters, which a
