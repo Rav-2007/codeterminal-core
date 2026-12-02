@@ -48,6 +48,8 @@ type approvalDecision struct {
 	// would punish exactly the care this prompt is asking them to take.
 	Waited time.Duration
 	Auto   bool // a plain yes the client's auto-approve mode gave (answeredByAutoApprove)
+	// Headless marks an answer an unattended run's flags gave (headless.go).
+	Headless bool
 }
 
 func (d approvalDecision) approved() bool {

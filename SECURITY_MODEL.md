@@ -1220,6 +1220,37 @@ planted instruction cannot leave a command behind. A command changed by a pull
 is not announced: the next time the user types its name, the changed text is
 what is sent.
 
+## Unattended runs (2026-12-01)
+
+`mochiii -p ... --allow ...` runs with nobody to answer a question
+([`docs/HEADLESS.md`](docs/HEADLESS.md)). The client answers every question from
+its flags at once; the daemon holds the line the flags cannot move. A connection
+that declares `CapUnattended` (`daemon/headless.go`):
+
+- **is never offered, and is refused at dispatch,** `run_command`, code
+  execution the daemon cannot confine, and every third-party server the run did
+  not name (`allow_mcp:<server>`). Both the menu and `lookupForTurn` ask
+  `dropsForTurn`, so a model that names one anyway gets nothing;
+- **is refused before anyone is asked** a read outside the project and a
+  command in the project itself rather than a working copy;
+- gets no network tools unless the client declares the web allowed (the
+  existing `CapNoNetworkTools`, which a headless client sends by default);
+- uses the project's `MOCHIII.md` only with `CapTrustProject`, whatever the
+  user answered in the chat;
+- is not stored as a chat with `CapNoPersist` (the default without `--save`).
+
+Every yes the client gives is audited as `headless_allow` and every no as
+`headless_deny`, beside `user_approve` and `auto_approve`: the log never says a
+person approved, or refused, what no person saw. The client writes proposed edits only with `--allow edit`, never
+outside the project, with a backup `edits undo` restores. A daemon older than
+`FeatureUnattended` is refused by the client, since it would ignore all of this.
+
+**Not claimed.** What the run's own build runs (`go test`, `npm test`) is the
+project's code, confined by `sandbox_exec` but run. In CI, the provider key is in
+the job's environment, which `sandbox_exec` does not pass on. A run triggered by
+a fork's pull request must not be given `--allow edit,run` with a token that can
+write; that rule is the workflow author's to keep.
+
 ## Deleting and moving files (2026-10-14)
 
 `delete_path` and `move_path` (`daemon/fileops.go`) change the user's real files

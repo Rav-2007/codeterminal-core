@@ -1,0 +1,557 @@
+package tui
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os"
+	"os/signal"
+	"strings"
+	"sync"
+	"syscall"
+	"time"
+
+	"mochiii/editapply"
+	"mochiii/protocol"
+)
+
+// HEADLESS RUNS, FOR SCRIPTS AND CI (2026-12-01; the approved plan's PR 7).
+//
+//	mochiii -p "fix the failing test in pkg/a" --allow edit,run --output json
+//
+// Nobody is there to answer a question, so what the run may do is said before
+// it starts, by --allow, and every question the daemon asks is answered from it
+// at once: a CI job never waits on an answer nobody will give. THE DAEMON HOLDS
+// THE LINE THE FLAGS CANNOT MOVE (daemon/headless.go): an unattended connection
+// is never offered run_command, code it cannot confine, or a third-party
+// server it was not given, and never reads outside the project or runs a
+// command in the project itself.
+//
+//   - always: reading, searching, listing, the repo map, compiler queries, and
+//     proposing edits (a proposal writes nothing);
+//   - --allow edit: the proposed edits are written to the checkout at the end,
+//     with a backup (`edits undo` takes a run back); without it they are
+//     reported as diffs and nothing is written;
+//   - --allow run: sandbox_exec, which the daemon offers only where it confines it;
+//   - --allow web: web search and fetch, off unattended by default;
+//   - --allow mcp:<server>: that server's tools.
+//
+// `--prompt` with none of these flags is the one-shot path it always was
+// (oneshot.go), byte for byte.
+
+// The exit codes of a headless run, besides the daemon's own.
+const (
+	exitDone        = 0
+	exitError       = 1
+	exitUsage       = 2
+	exitNeededAllow = 4 // it asked for something --allow did not give; the output names the flag
+	exitLimit       = 5 // --max-calls or --timeout stopped it
+	exitInterrupted = 130
+)
+
+// headlessSchema is the json output's version. Fields are only ever added
+// within one number (docs/REFERENCE.md says so to scripts).
+const headlessSchema = 1
+
+// headlessOptions are an unattended run's flags.
+type headlessOptions struct {
+	allowEdit, allowRun, allowWeb bool
+	allowMCP                      []string
+	output                        string // "text" or "json"
+	maxCalls                      int
+	timeout                       time.Duration
+	model                         string
+	trustProject                  bool
+	save                          string
+	task                          string // "", "fix", "debug", "refactor", "hunt"
+	plan                          bool
+}
+
+// headlessFlags is what main.go read, before it is checked.
+type headlessFlags struct {
+	allow, output, model, save, task string
+	maxCalls                         int
+	timeout                          time.Duration
+	trustProject, plan               bool
+}
+
+// any reports whether any headless flag was given: only then is a run headless.
+func (f headlessFlags) any() bool {
+	return f.allow != "" || f.output != "" || f.model != "" || f.save != "" || f.task != "" ||
+		f.maxCalls != 0 || f.timeout != 0 || f.trustProject || f.plan
+}
+
+// parseHeadlessFlags checks the flags; an error is a usage error (exit 2).
+func parseHeadlessFlags(f headlessFlags) (headlessOptions, error) {
+	o := headlessOptions{output: "text", maxCalls: f.maxCalls, timeout: f.timeout, model: f.model,
+		trustProject: f.trustProject, save: f.save, plan: f.plan}
+	for _, item := range strings.Split(f.allow, ",") {
+		item = strings.TrimSpace(strings.ToLower(item))
+		switch {
+		case item == "":
+		case item == "edit":
+			o.allowEdit = true
+		case item == "run":
+			o.allowRun = true
+		case item == "web":
+			o.allowWeb = true
+		case strings.HasPrefix(item, "mcp:") && len(item) > len("mcp:"):
+			o.allowMCP = append(o.allowMCP, strings.TrimPrefix(item, "mcp:"))
+		default:
+			return o, fmt.Errorf("--allow takes edit, run, web and mcp:<server>, comma-separated; %q is none of them", item)
+		}
+	}
+	switch f.output {
+	case "", "text":
+	case "json":
+		o.output = "json"
+	default:
+		return o, fmt.Errorf("--output is text or json, not %q", f.output)
+	}
+	switch f.task {
+	case "":
+	case modeFix, modeDebug, modeRefactor, modeHunt:
+		o.task = f.task
+	default:
+		return o, fmt.Errorf("--task is fix, debug, refactor or hunt, not %q", f.task)
+	}
+	switch {
+	case o.task != "" && o.plan:
+		return o, errors.New("--task and --plan cannot be used together")
+	case f.maxCalls < 0:
+		return o, errors.New("--max-calls must be 0 (no limit) or more")
+	case f.timeout < 0:
+		return o, errors.New("--timeout must be 0 (no limit) or more")
+	}
+	return o, nil
+}
+
+// capabilities are what the run declares: unattended, and what it was allowed.
+func (o headlessOptions) capabilities() []string {
+	caps := []string{protocol.CapToolApproval, protocol.CapUnattended}
+	if !o.allowWeb {
+		caps = append(caps, protocol.CapNoNetworkTools)
+	}
+	if o.trustProject {
+		caps = append(caps, protocol.CapTrustProject)
+	}
+	if o.save == "" {
+		caps = append(caps, protocol.CapNoPersist)
+	}
+	for _, s := range o.allowMCP {
+		caps = append(caps, protocol.CapAllowMCPPrefix+s)
+	}
+	return caps
+}
+
+// mode is the request's mode: a long task, plan, or none.
+func (o headlessOptions) mode() string {
+	switch {
+	case o.task != "":
+		return o.task
+	case o.plan:
+		return modePlan
+	}
+	return ""
+}
+
+// answerFor is the run's answer to one question, and the flag that would have
+// changed a no ("" for a yes).
+func (o headlessOptions) answerFor(req protocol.ToolApprovalRequest) (decision, needs string) {
+	switch {
+	case req.Lane != protocol.LaneFirstParty:
+		for _, s := range o.allowMCP {
+			if s == req.Server {
+				return protocol.ApprovalApprove, ""
+			}
+		}
+		return protocol.ApprovalDeny, "--allow mcp:" + req.Server
+	case strings.HasPrefix(req.Tool, "propose_") || req.Tool == "rename_symbol":
+		// A proposal writes nothing: --allow edit decides at the end whether
+		// the proposals are written.
+		return protocol.ApprovalApprove, ""
+	case req.Tool == "sandbox_exec":
+		if o.allowRun && req.Confined {
+			return protocol.ApprovalApprove, ""
+		}
+		return protocol.ApprovalDeny, "--allow run"
+	case req.ReachesNetwork:
+		if o.allowWeb {
+			return protocol.ApprovalApprove, ""
+		}
+		return protocol.ApprovalDeny, "--allow web"
+	}
+	// Deleting, moving, a program the call would start: nothing --allow gives.
+	return protocol.ApprovalDeny, "a person: an unattended run does not " + headlessVerb(req.Tool)
+}
+
+func headlessVerb(tool string) string {
+	switch tool {
+	case "delete_path":
+		return "delete files"
+	case "move_path":
+		return "move files"
+	}
+	return "run " + tool
+}
+
+// headlessResult is the json output (schema 1).
+type headlessResult struct {
+	Schema       int                  `json:"schema"`
+	Result       string               `json:"result"`
+	Stop         string               `json:"stop"` // "done", "incomplete:<reason>", "error:<class>"
+	Edits        []headlessEdit       `json:"edits"`
+	Denied       []headlessDenial     `json:"denied"`
+	Tools        []headlessTool       `json:"tools"`
+	Usage        headlessUsage        `json:"usage"`
+	Model        string               `json:"model,omitempty"`
+	Instructions headlessInstrUse     `json:"instructions"`
+	DurationMS   int64                `json:"duration_ms"`
+	Error        string               `json:"error,omitempty"`
+	BackupDir    string               `json:"backup_dir,omitempty"`
+	Saved        string               `json:"saved,omitempty"`
+	Task         *protocol.TaskStatus `json:"task,omitempty"`
+}
+
+type headlessEdit struct {
+	File    string `json:"file"`
+	Applied bool   `json:"applied"`
+	Diff    string `json:"diff"`
+	Refused string `json:"refused,omitempty"`
+}
+
+type headlessDenial struct {
+	Tool  string `json:"tool"`
+	Needs string `json:"needs"`
+}
+
+type headlessTool struct {
+	Tool    string `json:"tool"`
+	Target  string `json:"target,omitempty"`
+	Outcome string `json:"outcome"`
+}
+
+type headlessUsage struct {
+	Calls            int     `json:"calls"`
+	PromptTokens     int     `json:"prompt_tokens"`
+	CompletionTokens int     `json:"completion_tokens"`
+	CostUSD          float64 `json:"cost_usd"`
+}
+
+type headlessInstrUse struct {
+	File string `json:"file"`
+	Used bool   `json:"used"`
+}
+
+// runHeadless runs one unattended question and returns the process's exit code.
+func runHeadless(prompt string, o headlessOptions, workspaceRoot string, env oneShotIO) int {
+	started := time.Now()
+	setDaemonWindowID(newWindowID()) // its own chat: never the terminal's
+	res := headlessResult{Schema: headlessSchema, Stop: "done", Edits: []headlessEdit{}, Denied: []headlessDenial{},
+		Tools: []headlessTool{}, Instructions: headlessInstrUse{File: protocol.InstructionsFile}}
+	code := exitDone
+	finish := func() int {
+		res.DurationMS = time.Since(started).Milliseconds()
+		if o.output == "json" {
+			data, _ := json.MarshalIndent(res, "", "  ")
+			say(env.out, "%s\n", data)
+		}
+		return code
+	}
+	fail := func(stop, msg string, c int) int {
+		res.Stop, res.Error, code = stop, msg, c
+		if o.output != "json" {
+			say(env.err, "error: %s\n", msg)
+		}
+		return finish()
+	}
+
+	sess, err := connectToDaemon("mochiii-headless", o.capabilities()...)
+	if err != nil {
+		return fail("error:connect", err.Error(), exitError)
+	}
+	if !hasFeature(sess.handshake, protocol.FeatureUnattended) {
+		_ = sess.Close()
+		return fail("error:daemon", "the running daemon is older than this client and cannot run unattended "+
+			"-- restart it: ./run-tui.sh --stop && ./run-tui.sh", exitError)
+	}
+	res.Instructions.Used = o.trustProject && headlessInstructionsExist(workspaceRoot)
+
+	// A limit or an interrupt closes the connection under the read below, which
+	// is what unblocks it; why is kept so the result can say.
+	var (
+		stopMu  sync.Mutex
+		stopWhy string
+	)
+	stop := func(why string) {
+		stopMu.Lock()
+		if stopWhy == "" {
+			stopWhy = why
+		}
+		stopMu.Unlock()
+		_ = sess.Close()
+	}
+	stopped := func() string {
+		stopMu.Lock()
+		defer stopMu.Unlock()
+		return stopWhy
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	if o.timeout > 0 {
+		timer := time.AfterFunc(o.timeout, func() { stop("timeout") })
+		defer timer.Stop()
+	}
+	interrupts := make(chan os.Signal, 1)
+	signal.Notify(interrupts, os.Interrupt, syscall.SIGTERM)
+	defer signal.Stop(interrupts)
+	go func() {
+		select {
+		case <-interrupts:
+			stop("interrupted")
+		case <-ctx.Done():
+		}
+	}()
+	defer func() { _ = sess.Close() }()
+
+	if err := sess.enc.Encode(protocol.PromptRequest{
+		ProtocolVersion: protocol.ProtocolVersion,
+		Prompt:          prompt,
+		Mode:            o.mode(),
+		Tier:            o.model,
+		Session:         clientSession,
+	}); err != nil {
+		return fail("error:send", "sending the question: "+err.Error(), exitError)
+	}
+
+	restoreSIGPIPE := ignoreSIGPIPE()
+	defer restoreSIGPIPE()
+	stdout := &brokenPipeWriter{w: env.out}
+	var answer strings.Builder
+	var sani escSanitizer
+	calls := 0
+	var final protocol.TokenResponse
+	for {
+		var tok protocol.TokenResponse
+		if err := sess.dec.Decode(&tok); err != nil {
+			switch why := stopped(); {
+			case why == "interrupted":
+				res.Result = answer.String()
+				return fail("incomplete:interrupted", "interrupted", exitInterrupted)
+			case why != "":
+				res.Result = answer.String()
+				return fail("incomplete:"+why, "stopped by --"+why, exitLimit)
+			}
+			return fail("error:stream", "the daemon closed the connection before the answer ended", exitError)
+		}
+		if tok.Error != "" {
+			res.Result = answer.String()
+			class := tok.ErrorClass
+			if class == "" {
+				class = "daemon"
+			}
+			return fail("error:"+class, sanitizeText(tok.Error), exitError)
+		}
+		if a := tok.ToolActivity; a != nil {
+			if a.Phase == protocol.ToolPhaseRunning {
+				calls++
+				if o.maxCalls > 0 && calls > o.maxCalls {
+					stop("max-calls")
+				}
+			}
+			if outcome := headlessOutcome(a.Phase); outcome != "" {
+				res.Tools = append(res.Tools, headlessTool{Tool: a.Tool, Target: sanitizeText(a.Target), Outcome: outcome})
+			}
+			if o.output != "json" {
+				if line := oneShotActivityLine(*a); line != "" {
+					say(env.err, "%s\n", sanitizeText(line))
+				}
+			}
+		}
+		if req := tok.ToolApproval; req != nil {
+			decision, needs := o.answerFor(*req)
+			if needs != "" {
+				res.Denied = append(res.Denied, headlessDenial{Tool: req.Tool, Needs: needs})
+				if o.output != "json" {
+					say(env.err, "denied %s: it needs %s\n", req.Tool, needs)
+				}
+			}
+			if err := sess.enc.Encode(protocol.ToolApprovalResponse{
+				ProtocolVersion: protocol.ProtocolVersion,
+				Approval:        decision == protocol.ApprovalApprove,
+				CallID:          req.CallID,
+				ArgumentsSHA256: req.ArgumentsSHA256,
+				Decision:        decision,
+			}); err != nil {
+				return fail("error:approval", "answering a question: "+err.Error(), exitError)
+			}
+		}
+		if tok.Token != "" {
+			answer.WriteString(tok.Token)
+			if o.output != "json" {
+				say(stdout, "%s", sani.Write(tok.Token))
+			}
+		}
+		if tok.Done {
+			final = tok
+			break
+		}
+	}
+	if o.output != "json" {
+		say(stdout, "%s\n", sani.Flush())
+	}
+	res.Result = answer.String()
+	if final.Incomplete != nil {
+		res.Stop = "incomplete:" + final.Incomplete.Reason
+	}
+	if u := final.Usage; u != nil {
+		res.Usage = headlessUsage{Calls: u.Calls, PromptTokens: u.PromptTokens, CompletionTokens: u.CompletionTokens, CostUSD: u.CostUSD}
+		res.Model = u.Model
+	}
+	res.Task = final.TaskStatus
+
+	res.Edits, res.BackupDir = headlessEdits(workspaceRoot, final.EditProposals, o.allowEdit)
+	if o.output != "json" {
+		for _, e := range res.Edits {
+			switch {
+			case e.Applied:
+				say(env.err, "edited %s\n", e.File)
+			case e.Refused != "":
+				say(env.err, "not written %s: %s\n", e.File, e.Refused)
+			default:
+				say(env.err, "proposed %s (not written: --allow edit writes it)\n%s\n", e.File, e.Diff)
+			}
+		}
+		if res.BackupDir != "" {
+			say(env.err, "backup: %s (restore with: mochiii edits undo)\n", res.BackupDir)
+		}
+	}
+	if o.save != "" {
+		if err := saveHeadlessChat(o.save); err != nil {
+			say(env.err, "warning: the run was not saved: %v\n", err)
+		} else {
+			res.Saved = o.save
+		}
+	}
+	if len(res.Denied) > 0 {
+		code = exitNeededAllow
+	}
+	return finish()
+}
+
+// headlessOutcome is a tool phase as the json reports it, "" for none.
+func headlessOutcome(phase string) string {
+	switch phase {
+	case protocol.ToolPhaseSucceeded:
+		return "ok"
+	case protocol.ToolPhaseFailed:
+		return "failed"
+	case protocol.ToolPhaseDenied:
+		return "denied"
+	}
+	return ""
+}
+
+// headlessInstructionsExist reports whether the project has a MOCHIII.md,
+// for the json's instructions.used.
+func headlessInstructionsExist(root string) bool {
+	if root == "" {
+		return false
+	}
+	fi, err := os.Stat(root + string(os.PathSeparator) + protocol.InstructionsFile)
+	return err == nil && fi.Mode().IsRegular()
+}
+
+// headlessEdits writes the proposals when write is set, with one backup for
+// the run, and describes every one. A proposal outside the project is never
+// written by an unattended run.
+func headlessEdits(root string, proposals []protocol.EditBlockWire, write bool) ([]headlessEdit, string) {
+	out := []headlessEdit{}
+	backup := ""
+	for _, block := range blocksFromWire(proposals) {
+		e := headlessEdit{File: sanitizeText(block.FilePath), Diff: headlessDiff(block)}
+		prepared, err := editapply.PrepareEditAnywhere(root, block)
+		switch {
+		case err != nil:
+			e.Refused = sanitizeText(err.Error())
+		case prepared.OutsideRoot != "":
+			e.Refused = "it is outside the project, which an unattended run never writes"
+		case write:
+			if backup == "" {
+				dir, err := editapply.NewBackupSessionDir(root)
+				if err != nil {
+					e.Refused = "no backup could be made: " + sanitizeText(err.Error())
+					break
+				}
+				backup = dir
+			}
+			if err := editapply.Apply(root, prepared, backup); err != nil {
+				e.Refused = sanitizeText(err.Error())
+				break
+			}
+			e.Applied = true
+		}
+		out = append(out, e)
+	}
+	return out, backup
+}
+
+// headlessDiff is a proposal as - and + lines.
+func headlessDiff(b editapply.EditBlock) string {
+	var lines []string
+	if b.Search != "" {
+		for _, l := range strings.Split(strings.TrimSuffix(b.Search, "\n"), "\n") {
+			lines = append(lines, "- "+l)
+		}
+	}
+	for _, l := range strings.Split(strings.TrimSuffix(b.Replace, "\n"), "\n") {
+		lines = append(lines, "+ "+l)
+	}
+	return sanitizeText(strings.Join(lines, "\n"))
+}
+
+// saveHeadlessChat keeps this run's chat under name, as /save would.
+func saveHeadlessChat(name string) error {
+	sess, err := connectToDaemon("mochiii-headless")
+	if err != nil {
+		return err
+	}
+	defer func() { _ = sess.Close() }()
+	if err := sess.enc.Encode(protocol.HistoryRequest{ProtocolVersion: protocol.ProtocolVersion, Chats: true,
+		Action: protocol.HistorySave, Name: name}); err != nil {
+		return err
+	}
+	var resp protocol.HistoryResponse
+	if err := sess.dec.Decode(&resp); err != nil {
+		return err
+	}
+	if resp.Error != "" {
+		return errors.New(resp.Error)
+	}
+	return nil
+}
+
+// runHeadlessFromFlags is main's way in: the flags checked, the daemon for the
+// folder found or started, then the run.
+func runHeadlessFromFlags(promptFlag string, hf headlessFlags, workspace string, launch launchOptions) int {
+	o, err := parseHeadlessFlags(hf)
+	if err != nil {
+		say(os.Stderr, "error: %v\n", err)
+		return exitUsage
+	}
+	prompt := strings.TrimSpace(promptFlag)
+	if prompt == "" {
+		say(os.Stderr, "error: an unattended run needs its question: -p \"...\"\n")
+		return exitUsage
+	}
+	root, err := editapply.ResolveRealWorkspaceRoot(workspace)
+	if err != nil {
+		say(os.Stderr, "error: %v\n", err)
+		return exitUsage
+	}
+	setDaemonWorkspaceRoot(root)
+	launch.noIndex = true // exact search and grep need no model download: a CI job starts in seconds
+	prepareDaemon(root, launch, false)
+	return runHeadless(prompt, o, root, oneShotIO{in: os.Stdin, out: os.Stdout, err: os.Stderr})
+}

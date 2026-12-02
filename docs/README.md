@@ -1,6 +1,6 @@
 # Documentation index
 
-**97 documents: 86 in `docs/`, 3 in `docs/ARCHIVE/`, and 8 at the repository root.**
+**98 documents: 87 in `docs/`, 3 in `docs/ARCHIVE/`, and 8 at the repository root.**
 
 **This page says which four documents you need first, and then lists every
 other one.**
@@ -114,6 +114,7 @@ a refactor or fails loudly; a line number silently points at something else.
 | [`IMPLEMENTATION_STATUS.md`](IMPLEMENTATION_STATUS.md) | What Mochiii can do today, area by area, read off the code with the tests that prove it and the gaps stated. The roadmap plans from it. |
 | [`ARCHITECTURE.md`](ARCHITECTURE.md) | The processes, the path of one request through the daemon, where state lives, and the rules that shape the code. |
 | [`TESTING.md`](TESTING.md) | What runs where: `make check` gate by gate, the pre-push hook, CI and what `main` requires, the evals, and testing the real program. |
+| [`HEADLESS.md`](HEADLESS.md) | Running Mochiii from a script or CI: `mochiii -p ... --allow ...`, what a run may and may never do, the JSON, the exit codes, and a GitHub Actions sample with the fork rule. |
 | [`VSCODE_UX_OVERHAUL_2026-10-12.md`](VSCODE_UX_OVERHAUL_2026-10-12.md) | **The 0.2.0 plan.** Why the shipped VS Code client is not usable — Windows cannot reach its daemon, there is no way to enter a key, the model never sees your code — with each claim cited to the line, and the seven stages that fix it. |
 | [`PROVIDER_MODEL_FLOW.md`](PROVIDER_MODEL_FLOW.md) | How a client connects Mochiii to a model: provider, then key, then model. The terminal's setup, VS Code's chat popup, and the daemon's connect handler, mapped to each other. |
 | [`OPEN_ITEMS.md`](OPEN_ITEMS.md) | The bug register, statuses resolved in place. |

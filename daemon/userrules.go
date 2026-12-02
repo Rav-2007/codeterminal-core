@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -338,7 +339,17 @@ func userRulesList(rules []string, scrubDisabled bool) string {
 // after the repository's. Every caller that gives a turn its rules gives it
 // those instructions too, and no caller had to change to do it.
 func (s *Server) withUserRules(systemPrompt string) string {
-	systemPrompt = s.withInstructions(systemPrompt)
+	return s.withUserRulesAs(useAnswer, systemPrompt)
+}
+
+// withUserRulesFor is withUserRules for the connection hs opened: an unattended
+// one takes MOCHIII.md only when it said --trust-project (headless.go).
+func (s *Server) withUserRulesFor(hs protocol.HandshakeRequest, systemPrompt string) string {
+	return s.withUserRulesAs(instructionsUseFor(hs), systemPrompt)
+}
+
+func (s *Server) withUserRulesAs(use instructionsUse, systemPrompt string) string {
+	systemPrompt = s.withInstructionsAs(use, systemPrompt)
 	block := userRulesBlock(s.savedRules(), s.noScrub())
 	if block == "" || systemPrompt == "" {
 		return systemPrompt + block
@@ -386,12 +397,26 @@ const userRulesReminderLead = "The rules the user saved for this project, which 
 //
 // A copy: the caller's list is reused across a pipeline's phases.
 func (s *Server) withRulesBesideTheQuestion(messages []chatMessage) []chatMessage {
+	return s.withRulesBesideTheQuestionAs(useAnswer, messages)
+}
+
+// withRulesBesideTheQuestionFor and ...In are withRulesBesideTheQuestion for a
+// connection: by its handshake, or by the context it was read into.
+func (s *Server) withRulesBesideTheQuestionFor(hs protocol.HandshakeRequest, messages []chatMessage) []chatMessage {
+	return s.withRulesBesideTheQuestionAs(instructionsUseFor(hs), messages)
+}
+
+func (s *Server) withRulesBesideTheQuestionIn(ctx context.Context, messages []chatMessage) []chatMessage {
+	return s.withRulesBesideTheQuestionAs(instructionsUseOf(connFlagsOf(ctx)), messages)
+}
+
+func (s *Server) withRulesBesideTheQuestionAs(use instructionsUse, messages []chatMessage) []chatMessage {
 	last := len(messages) - 1
 	if last < 0 || messages[last].Role != "user" {
 		return messages
 	}
 	rules := s.savedRules()
-	pointer := s.instructionsPointerNow() // projectinstructions.go: one line when MOCHIII.md is in use
+	pointer := s.instructionsPointerAs(use) // projectinstructions.go: one line when MOCHIII.md is in use
 	if len(rules) == 0 && pointer == "" {
 		return messages
 	}

@@ -174,6 +174,17 @@ stated. *Absent*: nothing in the code.
 - The terminal erases its stored chat at launch (`clients/tui/freshchat.go`). VS Code
   reloads the last 12 turns.
 
+## Headless runs (since 2026-12-01)
+
+`mochiii -p ... --allow ... --output json` runs one question unattended
+(`clients/tui/headless.go`): questions answered from `--allow` at once, exit codes
+0/1/2/4/5/130, a JSON result (schema 1). The daemon enforces what such a run may
+never do: `run_command`, unconfined code, unnamed third-party servers, outside
+reads and in-place commands (`daemon/headless.go`), and audits its answers as
+`headless_allow`. Tests: `TestAnUnattendedRunsMenuAndDispatchLeaveThemOut`,
+`TestAnUnattendedRunNeverReadsOutside`, `TestAHeadlessRunWritesWhatItWasAllowed`.
+Not yet: `stream-json`, `--max-usd`, `--keep-daemon`, stdin with `-p`.
+
 ## E. Multi-agent — Partial
 
 - **`/team`** runs a sequential pipeline of roles: planner, researcher, coder, tester
