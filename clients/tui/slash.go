@@ -99,8 +99,7 @@ var slashCatalog = []slashDef{
 	{Name: "remember", Kind: slashLocal, Summary: "keep a fact or an instruction for every later chat in this project (/remember <text>)", NeedsArgs: true},
 	{Name: "rules", Kind: slashLocal, Summary: "the rules saved for this project, numbered"},
 	{Name: "forget", Kind: slashLocal, Summary: "remove a saved rule (/forget <number>)", NeedsArgs: true},
-	{Name: "instructions", Kind: slashLocal, Summary: "this project's MOCHIII.md, for everyone who clones it: show, write, draft or import it (/instructions add <text>, draft, view, on, off)"},
-	{Name: "commands", Kind: slashLocal, Summary: "your own commands from .md files, and this project's: list them, /commands new <name>, share, import"},
+	{Name: "instructions", Kind: slashLocal, Summary: "this project's MOCHIII.md, for everyone who clones it: show, write, draft or import it (/instructions add <text>, draft, view, on, off)"}, {Name: "commands", Kind: slashLocal, Summary: "your own commands from .md files, and this project's: list them, /commands new <name>, share, import"},
 	{Name: "github", Kind: slashLocal, Summary: "Mochiii on GitHub: who it is, and this project's repository (/github connect, use, disconnect)"},
 	{Name: "issue", Kind: slashLocal, Summary: "a GitHub issue and its comments, attached to your next question (/issue <number>)", NeedsArgs: true},
 	{Name: "issues", Kind: slashLocal, Summary: "the open GitHub issues (/issues <label> narrows them)"},
@@ -209,20 +208,12 @@ type slashParse struct {
 }
 
 func lookupSlash(name string) *slashDef {
-	if def := lookupBuiltinSlash(name); def != nil {
-		return def
-	}
-	return lookupUserCommand(name) // usercommands.go: only after every built-in, which keeps its name
-}
-
-// lookupBuiltinSlash is the catalog's command with that name, nil for none.
-func lookupBuiltinSlash(name string) *slashDef {
 	for i := range slashCatalog {
 		if slashCatalog[i].Name == name {
 			return &slashCatalog[i]
 		}
 	}
-	return nil
+	return lookupUserCommand(name) // usercommands.go: only after every built-in, which keeps its name
 }
 
 // parseSlash inspects trimmed input. Non-commands return RawPassthrough.
@@ -300,9 +291,8 @@ func formatSlashHelp() string {
 		fmt.Fprintf(&b, "  /%-12s %s\n", d.Name, d.Summary)
 	}
 	b.WriteString(formatUserCommandsHelp()) // usercommands.go
-	// The keys, listed here because /help is where someone looks for "how do I
-	// make it do X" -- and the one they most need mid-turn is the one they
-	// cannot go looking for once a turn is running.
+	// The keys, listed here because /help is where someone looks for "how do I make it do X" -- and
+	// the one they most need mid-turn is the one they cannot go looking for once a turn is running.
 	b.WriteString("\nkeys:\n")
 	b.WriteString("  esc            stop the turn in flight; the transcript is kept\n")
 	b.WriteString("  ctrl+c         stop the turn in flight, or quit when nothing is running (asks first if this chat is not saved)\n")

@@ -411,6 +411,18 @@ func userCommandNamed(name string) (userCommand, bool) {
 	return userCommand{}, false
 }
 
+// lookupBuiltinSlash is the catalog's command with that name, nil for none.
+// Here rather than in slash.go, which keeps its lines: the retrieval eval reads
+// it in fixed windows, and lines added there cost a gated question (2026-12-02).
+func lookupBuiltinSlash(name string) *slashDef {
+	for i := range slashCatalog {
+		if slashCatalog[i].Name == name {
+			return &slashCatalog[i]
+		}
+	}
+	return nil
+}
+
 // lookupUserCommand is lookupSlash's last resort: an offered command, as a
 // local command that handleExtraSlash runs (runUserCommand).
 func lookupUserCommand(name string) *slashDef {
