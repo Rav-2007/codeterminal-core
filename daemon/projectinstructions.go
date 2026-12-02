@@ -305,12 +305,22 @@ func (s *Server) instructionsNow() (realRoot string, pi *projectInstructions, t 
 // trustedInstructions is the file when this turn uses it: it exists, it can be
 // read, and the user said yes.
 func (s *Server) trustedInstructions() *projectInstructions {
+	return s.instructionsFor(useAnswer)
+}
+
+// instructionsFor is the file when a turn of this use takes it: on the user's
+// answer, as above; whenever there is one, for an unattended run started with
+// --trust-project; never, for any other unattended run (headless.go).
+func (s *Server) instructionsFor(use instructionsUse) *projectInstructions {
+	if use == useNone {
+		return nil
+	}
 	_, pi, t, err := s.instructionsNow()
 	if err != nil {
 		s.logger.Printf("instructions not used this turn: %v", err)
 		return nil
 	}
-	if pi == nil || !t.trusted() {
+	if pi == nil || (use == useAnswer && !t.trusted()) {
 		return nil
 	}
 	return pi
@@ -319,7 +329,12 @@ func (s *Server) trustedInstructions() *projectInstructions {
 // withInstructions is systemPrompt with the project's instructions after it,
 // and systemPrompt itself when this turn does not use them.
 func (s *Server) withInstructions(systemPrompt string) string {
-	pi := s.trustedInstructions()
+	return s.withInstructionsAs(useAnswer, systemPrompt)
+}
+
+// withInstructionsAs is withInstructions for a turn of this use.
+func (s *Server) withInstructionsAs(use instructionsUse, systemPrompt string) string {
+	pi := s.instructionsFor(use)
 	if pi == nil {
 		return systemPrompt
 	}
@@ -330,10 +345,10 @@ func (s *Server) withInstructions(systemPrompt string) string {
 	return systemPrompt + "\n\n" + block
 }
 
-// instructionsPointerNow is the line beside the question when the file is in
-// use, "" when it is not.
-func (s *Server) instructionsPointerNow() string {
-	if s.trustedInstructions() == nil {
+// instructionsPointerAs is the line beside the question when a turn of this use
+// takes the file, "" when it does not.
+func (s *Server) instructionsPointerAs(use instructionsUse) string {
+	if s.instructionsFor(use) == nil {
 		return ""
 	}
 	return instructionsPointer

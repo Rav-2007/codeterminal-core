@@ -152,6 +152,13 @@ whether to use it; from then on every question there is answered with it.
 `/instructions` writes one, drafts one from the code for you to review, or
 starts from a `CLAUDE.md` or `AGENTS.md` you already have.
 
+### From a script or CI
+
+`mochiii -p "fix the failing test" --task fix --allow edit,run --output json`
+runs one question with nobody at the terminal: what it may do is said by
+`--allow`, the rest is refused by the daemon, and the exit code says how it
+ended. See [docs/HEADLESS.md](docs/HEADLESS.md).
+
 ### Your own commands
 
 A Markdown file is a command: `.mochiii/commands/fix-lint.md` in a project is

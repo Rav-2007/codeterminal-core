@@ -188,9 +188,10 @@ test:
 	@for m in $(MODULES); do (cd $$m && go test -count=1 ./...) || exit 1; done
 
 # -race, not a bare `go test`: the Gate 6 apply/undo locking is only defended by
-# the race detector.
+# the race detector. -timeout 30m, as the pre-push hook has: the raced daemon
+# suite now runs past go test's default 10 minutes on a laptop (2026-12-01).
 race:
-	@for m in $(MODULES); do (cd $$m && go test -race -count=1 ./...) || exit 1; done
+	@for m in $(MODULES); do (cd $$m && go test -race -timeout 30m -count=1 ./...) || exit 1; done
 
 lint:
 	@./scripts/lint.sh

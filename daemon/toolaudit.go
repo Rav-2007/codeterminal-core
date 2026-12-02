@@ -189,6 +189,9 @@ func auditFor(iteration int, mode string, qualified string, tool mcp.Tool, polic
 func auditSourceFor(d approvalDecision) (source, outcome string) {
 	switch d.Decision {
 	case protocol.ApprovalApprove:
+		if d.Headless {
+			return auditHeadlessAllow, auditOutcomeOK
+		}
 		if d.Auto {
 			return auditAutoApprove, auditOutcomeOK
 		}
@@ -199,6 +202,9 @@ func auditSourceFor(d approvalDecision) (source, outcome string) {
 		return auditUserForSpec, auditOutcomeOK
 	case protocol.ApprovalCancelTurn:
 		return auditDeniedUser, auditOutcomeCancel
+	}
+	if d.Cause == denyByUser && d.Headless {
+		return auditHeadlessDeny, auditOutcomeRefused
 	}
 	if d.Cause == denyByUser {
 		return auditDeniedUser, auditOutcomeRefused

@@ -1634,7 +1634,7 @@ func (s *Server) resolveExecutable(
 	// asked, because a yes there is exactly what an injected instruction wants.
 	spelt, outside := s.outsideReadTarget(spec, arguments)
 	if outside != "" {
-		if why := outsideReadRefusal(spelt); why != "" {
+		if why := outsideReadRefusalIn(ctx, spelt); why != "" { // headless.go: every one, unattended
 			return toolDecision{
 				tool:   spec,
 				policy: mcp.PolicyDeny,
@@ -1652,7 +1652,7 @@ func (s *Server) resolveExecutable(
 	// was written about a private copy, and in the project what a command writes
 	// (.git/hooks included) is not reviewed. The copy is made here if it can be,
 	// and a call its tool refuses is refused before anyone is asked (mcp.Builtin.Place).
-	inPlace, refused := registry.Placement(qualified, json.RawMessage(arguments))
+	inPlace, refused := placementIn(ctx, spec)(registry.Placement(qualified, json.RawMessage(arguments))) // headless.go
 	if inPlace = inPlace && spec.ExecutesCode; refused != "" {
 		return toolDecision{tool: spec, policy: policy, source: auditRefusedByTool, cause: denyByTool, reason: refused}
 	}

@@ -41,7 +41,22 @@ func Main(args []string) {
 	noIndexFlag := fs.Bool("no-index", false, "do not offer to index this folder (also MOCHIII_NO_INDEX=1)")
 	stopFlag := fs.Bool("stop", false, "stop Mochiii's background service for this folder, then exit")
 	fullscreenFlag := fs.Bool("fullscreen", false, "draw the chat on the terminal's full screen, with no scrollback (also MOCHIII_FULLSCREEN=1)")
+	// A HEADLESS RUN (headless.go): any of these makes --prompt unattended.
+	pFlag := fs.String("p", "", "short for --prompt")
+	var hf headlessFlags
+	fs.StringVar(&hf.allow, "allow", "", "unattended: what the run may do, comma-separated: edit, run, web, mcp:<server> (see docs/HEADLESS.md)")
+	fs.StringVar(&hf.output, "output", "", "unattended: text (the answer on stdout) or json (one object at the end)")
+	fs.IntVar(&hf.maxCalls, "max-calls", 0, "unattended: stop after this many tool calls (exit 5)")
+	fs.DurationVar(&hf.timeout, "timeout", 0, "unattended: stop after this long, e.g. 10m (exit 5)")
+	fs.StringVar(&hf.model, "model", "", "unattended: the model tier from models.json to ask")
+	fs.BoolVar(&hf.trustProject, "trust-project", false, "unattended: use this project's MOCHIII.md (never used otherwise)")
+	fs.StringVar(&hf.save, "save", "", "unattended: keep the run as a saved chat with this name (not stored otherwise)")
+	fs.StringVar(&hf.task, "task", "", "unattended: run it as a long task: fix, debug, refactor or hunt")
+	fs.BoolVar(&hf.plan, "plan", false, "unattended: plan only, read-only")
 	_ = fs.Parse(args) // ExitOnError: a bad flag has already exited
+	if *promptFlag == "" {
+		*promptFlag = *pFlag
+	}
 
 	if *versionFlag {
 		fmt.Println("mochiii", Version)
@@ -53,9 +68,12 @@ func Main(args []string) {
 		os.Exit(runStop(*workspaceFlag))
 	}
 
-	if *promptFlag == "" && isatty.IsTerminal(os.Stdin.Fd()) {
+	if *promptFlag == "" && isatty.IsTerminal(os.Stdin.Fd()) && !hf.any() {
 		runChat(*workspaceFlag, launch)
 		return
+	}
+	if hf.any() {
+		os.Exit(runHeadlessFromFlags(*promptFlag, hf, *workspaceFlag, launch))
 	}
 
 	prompt := readPrompt(*promptFlag)

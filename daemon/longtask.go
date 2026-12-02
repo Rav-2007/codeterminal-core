@@ -471,7 +471,7 @@ func (s *Server) runLongTask(
 			run.judge.segment = segment
 		}
 		res, err := s.runAgentLoop(ctx, turnStart, registry, model, run.ledger.Mode,
-			s.withRulesBesideTheQuestion(run.segmentMessages(system, history, segment, closing)), routing, appr,
+			s.withRulesBesideTheQuestionIn(ctx, run.segmentMessages(system, history, segment, closing)), routing, appr,
 			onToken, onActivity, segmentProvider, onReasoning, onDegraded, nil, ledger)
 		run.shrunk = ledger.shrunk
 

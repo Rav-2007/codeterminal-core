@@ -458,7 +458,7 @@ func (s *Server) serveConn(conn net.Conn) {
 	// (chatscope.go). Set on ctx here, before anything reads a chat, so the
 	// handshake's own hydration below and every request after it see it.
 	surface := surfaceOf(hsReq.ClientName)
-	ctx = withWindow(withSurface(ctx, surface), windowFor(surface, hsReq.WindowID))
+	ctx = withConnFlags(withWindow(withSurface(ctx, surface), windowFor(surface, hsReq.WindowID)), hsReq) // headless.go
 	s.noteWindowAndSweep(ctx)
 
 	persisted, chatRev := s.loadPersistedHistoryAt(ctx)
@@ -928,7 +928,7 @@ func (s *Server) serveConn(conn net.Conn) {
 	// Without the rules about things this request does not hold (promptrules.go).
 	systemPrompt := systemPromptForTurn(s.systemPrompt,
 		holdsRetrievedContext(historyOutcome.Messages, augmentedPrompt), s.hasThirdPartyServer())
-	systemPrompt = s.withUserRules(planModeSystemPrompt(systemPrompt, promptReq.Mode)) // userrules.go
+	systemPrompt = s.withUserRulesFor(hsReq, planModeSystemPrompt(systemPrompt, promptReq.Mode)) // userrules.go
 	if spec != nil {
 		systemPrompt += "\n\n" + specAnchor(spec)
 	}
@@ -937,7 +937,7 @@ func (s *Server) serveConn(conn net.Conn) {
 	if task != nil {
 		systemPrompt += "\n\n" + longTaskDirective(task.ledger.Mode, task.budget.segmentCalls)
 	}
-	messages := s.withRulesBesideTheQuestion(buildChatMessages(systemPrompt, historyOutcome.Messages, augmentedPrompt))
+	messages := s.withRulesBesideTheQuestionFor(hsReq, buildChatMessages(systemPrompt, historyOutcome.Messages, augmentedPrompt))
 
 	// Writing and checking specs are agent work: /spec needs propose_edit held
 	// to specs/, and /spec check needs record_criterion. Without agent mode
@@ -1112,7 +1112,7 @@ func (s *Server) serveConn(conn net.Conn) {
 	// the chat rather than racing it there. After the empty-greeting check
 	// above, so what is persisted carries that incomplete reason too.
 	persist := trace.From(ctx).Begin(trace.StagePersist, trace.Tool{}, 0) // TRACE D9
-	before, after := s.persistTurn(s.scope(ctx), promptReq.Prompt, full.String(), incomplete)
+	before, after := s.persistTurnIn(ctx, s.scope(ctx), promptReq.Prompt, full.String(), incomplete)
 	persist.End(trace.StatusOK, trace.ClassNone) // TRACE D9
 	traceDone(ctx, "", incomplete)               // TRACE D9
 	done := protocol.TokenResponse{ProtocolVersion: protocol.ProtocolVersion, Done: true, EditProposals: editProposalsFromBlocks(blocks), EditRejections: rejections, Incomplete: incomplete,

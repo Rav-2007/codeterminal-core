@@ -325,6 +325,14 @@ name `mochiii-daemon`, take them too.
 | `download-model` | Fetch the pinned BGE model + onnxruntime library |
 | `helper-smoketest <text>` | Spawn the helper, embed one string, shut down |
 
+**Headless runs.** `mochiii -p "<question>"` with `--allow`, `--output`,
+`--task`, `--plan`, `--max-calls`, `--timeout`, `--model`, `--trust-project` or
+`--save` runs unattended, for scripts and CI: every question is answered from
+`--allow`, the daemon refuses what an unattended run may never do, and the exit
+code is 0 done, 1 error, 2 usage, 4 a flag was missing, 5 a limit, 130
+interrupted. [`HEADLESS.md`](HEADLESS.md) has the flags, the JSON and a GitHub
+Actions sample.
+
 **Daemon flags**
 
 | Flag | Effect |
