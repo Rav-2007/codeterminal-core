@@ -233,11 +233,15 @@ func learnedWindowFor(base, model string) int {
 // turn's Done does not report the daemon's own replace as another client's.
 func (s *Server) foldOrPrepare(ctx context.Context, enc *json.Encoder, hs protocol.HandshakeRequest,
 	req *protocol.PromptRequest, d RouteDecision, history []protocol.Turn, fromStore bool) historyOutcome {
-	outcome := prepareHistory(history, s.noScrub())
+	window := s.foldWindow(d.Slug)
+	// The budget scales with the model's window: a large-window model keeps much
+	// more of the conversation before the oldest is folded (history.go), rather
+	// than the fixed twelve-message cap that folded a million-token model after
+	// six exchanges. An unknown window keeps the fixed cap.
+	outcome := prepareHistoryWithin(history, s.noScrub(), historyTurnsBudget(window), historyBytesBudget(window))
 	if !hs.HasCapability(protocol.CapFold) || s.memory == nil || !foldEnabled() {
 		return outcome
 	}
-	window := s.foldWindow(d.Slug)
 	defer s.prefetchFoldAfter(ctx, req.Session, d, window)
 	// Summaries this chat paid for and never used (a chat that moved on before
 	// its question came) go to the client with whatever is sent next (F6).
@@ -263,7 +267,7 @@ func (s *Server) foldOrPrepare(ctx context.Context, enc *json.Encoder, hs protoc
 		req.ChatRevision = info.Revision
 		info.Usage = sumUsage(info.Usage, owed)
 		tell(info)
-		return prepareHistory(turns, s.noScrub())
+		return prepareHistoryWithin(turns, s.noScrub(), historyTurnsBudget(window), historyBytesBudget(window))
 	}
 	bill := sumUsage(unused, owed)
 	reason := foldSkipReason(err)
@@ -1036,7 +1040,7 @@ func (s *Server) prefetchFoldAfter(ctx context.Context, session string, d RouteD
 		if err != nil {
 			return
 		}
-		o := prepareHistory(protocolTurns(stored), true)
+		o := prepareHistoryWithin(protocolTurns(stored), true, historyTurnsBudget(window), historyBytesBudget(window))
 		if !o.Truncated && !overFoldBudget(o.SentBytes, window) {
 			return
 		}

@@ -30,12 +30,59 @@ const historyBlockTurns = maxHistoryTurns / 2
 // 2026-09-29, 11 KB of full-price history per turn where appending costs 1.8 KB.
 // Cut in blocks, the start stays put for three exchanges at a time, so the
 // history is re-sent at full price once per block rather than on every turn.
-func historyCut(n int) int {
-	if n <= maxHistoryTurns {
+func historyCut(n int) int { return historyCutWithin(n, maxHistoryTurns) }
+
+// historyCutWithin is historyCut against a given turn cap, so a large-window
+// model can keep more of the conversation (historyTurnsBudget) before the
+// oldest turns are folded away. The block size is unchanged, so the cached
+// prefix is as stable as before.
+func historyCutWithin(n, turnsCap int) int {
+	if n <= turnsCap {
 		return 0
 	}
-	over := n - maxHistoryTurns
+	over := n - turnsCap
 	return (over + historyBlockTurns - 1) / historyBlockTurns * historyBlockTurns
+}
+
+// foldKeepFraction is the share of a model's context window that conversation
+// history may fill before the oldest is folded into a summary. The rest of the
+// window carries the system prompt, the code retrieved for the turn, and the
+// answer. A large-window model therefore keeps far more of the conversation --
+// what the owner asked for on 2026-12-02 ("ideal size as Claude Code"), where a
+// fixed twelve-message cap folded a million-token model after six exchanges.
+// Small and mid windows are unchanged: historyBytesBudget floors at
+// maxHistoryBytes, and the tighter small-window fold budget (foldBudgetBytes,
+// fold.go) still binds first for them.
+const foldKeepFraction = 0.70
+
+// maxHistoryTurnsCeiling bounds the turn count even for a very large window, so
+// a chat of thousands of tiny turns cannot build an unbounded request; the byte
+// budget is the real limiter there. 240 is 120 exchanges.
+const maxHistoryTurnsCeiling = 240
+
+// historyBytesBudget is the content-byte cap for a model whose context window is
+// window: a share of the window, floored at maxHistoryBytes so nothing keeps
+// less than today. An unknown window (0) keeps the fixed cap.
+func historyBytesBudget(window int) int {
+	if window <= 0 {
+		return maxHistoryBytes
+	}
+	b := int(float64(window) * localCharsPerToken * foldKeepFraction)
+	if b < maxHistoryBytes {
+		return maxHistoryBytes
+	}
+	return b
+}
+
+// historyTurnsBudget is the turn cap for that window: the fixed cap for small
+// and mid windows, raised to the ceiling once the window holds more than the
+// floor of bytes -- so the byte budget, not a twelve-message count, decides when
+// a large-window chat folds.
+func historyTurnsBudget(window int) int {
+	if historyBytesBudget(window) <= maxHistoryBytes {
+		return maxHistoryTurns
+	}
+	return maxHistoryTurnsCeiling
 }
 
 // maxHistoryBytes caps the total CONTENT bytes of history sent to the model,
@@ -164,6 +211,14 @@ func validTurn(t protocol.Turn) bool {
 // single turn can be in the first place. That residual is named rather than
 // hidden — one enormous final turn can still exceed maxHistoryBytes.
 func prepareHistory(turns []protocol.Turn, scrubDisabled bool) historyOutcome {
+	return prepareHistoryWithin(turns, scrubDisabled, maxHistoryTurns, maxHistoryBytes)
+}
+
+// prepareHistoryWithin is prepareHistory against an explicit turn and byte cap,
+// so the fold path can give a large-window model a budget derived from its
+// window (historyTurnsBudget, historyBytesBudget) rather than the fixed floor.
+// prepareHistory keeps the fixed caps for every other caller.
+func prepareHistoryWithin(turns []protocol.Turn, scrubDisabled bool, turnsCap, bytesCap int) historyOutcome {
 	outcome := historyOutcome{ReceivedTurns: len(turns)}
 	if len(turns) == 0 {
 		return outcome
@@ -209,7 +264,7 @@ func prepareHistory(turns []protocol.Turn, scrubDisabled bool) historyOutcome {
 		valid = append(valid, t)
 	}
 
-	if cut := historyCut(len(valid)); cut > 0 {
+	if cut := historyCutWithin(len(valid), turnsCap); cut > 0 {
 		valid = valid[cut:]
 		outcome.Truncated = true
 	}
@@ -220,7 +275,7 @@ func prepareHistory(turns []protocol.Turn, scrubDisabled bool) historyOutcome {
 	used := 0
 	for i := len(valid) - 1; i >= 0; i-- {
 		size := len(valid[i].Content)
-		if i < len(valid)-1 && used+size > maxHistoryBytes {
+		if i < len(valid)-1 && used+size > bytesCap {
 			break
 		}
 		used += size
