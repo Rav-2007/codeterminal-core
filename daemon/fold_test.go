@@ -597,6 +597,29 @@ func TestNoteWindow_OnlyALimitOnOneRequestIsAWindow(t *testing.T) {
 	}
 }
 
+// A window one test learned must not bleed into the next through the
+// package-global caches: historyServer starts every test from a clean slate, so
+// a fold test reads window 0 (the fixed cap) however an earlier test and a
+// recycled ephemeral port left those caches. Without this, a leaked large
+// window lifts the turn budget to its ceiling and the fold tests stop folding --
+// the macOS-only failure this guards against.
+func TestHistoryServerClearsALeakedModelWindow(t *testing.T) {
+	const base, model = "http://127.0.0.1:1", "test/model"
+	noteWindow(base, model, &ModelError{Class: ClassContextTooLarge, size: sizeLimit{limit: 200000}})
+	if learnedWindowFor(base, model) != 200000 {
+		t.Fatal("the leak was not planted")
+	}
+	mem, _ := openTestMemoryStore(t)
+	srv := historyServer(t, mem)
+	srv.apiBase, srv.apiKey, srv.cfg, srv.modelOverride = base, "k", &Config{}, model
+	if w := srv.foldWindow(model); w != 0 {
+		t.Fatalf("foldWindow = %d, want 0: a leaked window survived historyServer", w)
+	}
+	if historyTurnsBudget(0) != maxHistoryTurns {
+		t.Fatalf("a clean window must keep the fixed %d-turn cap", maxHistoryTurns)
+	}
+}
+
 func TestFoldBudgetBytes(t *testing.T) {
 	if foldBudgetBytes(0) != 0 || foldBudgetBytes(1_000_000) != 0 {
 		t.Error("an unknown or huge window must leave the caps to decide")
