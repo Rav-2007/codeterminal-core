@@ -274,6 +274,10 @@ type taskFields struct {
 	// whenever MOCHIII_TRACE is not 1. It carries the id the request names its turn
 	// with and is what the stream goroutine writes its lines to.
 	trace *tuitrace.Turn
+	// skill is the skill the user ran for this question (/skills <name> ...,
+	// skills.go): the daemon puts it beside the question and narrows the turn
+	// to its allowed-tools.
+	skill string
 }
 
 // askForApproval hands the request to the UI and waits for the user's answer,
@@ -466,6 +470,7 @@ func streamPromptWith(ctx context.Context, clientName, workspace, prompt, prompt
 		ChatRevision:    chatRev,
 		Session:         clientSession,
 		Trace:           task.trace.ID(),
+		PromptExtras:    protocol.PromptExtras{Skill: task.skill},
 	}); err != nil {
 		if ctx.Err() != nil {
 			return

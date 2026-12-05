@@ -73,6 +73,8 @@ const (
 type instructionsUI struct {
 	// supported says the daemon understands an InstructionsRequest.
 	supported bool
+	// skills says it reads skills (protocol.FeatureSkills; skills.go).
+	skills bool
 	// state is the daemon's last word on the file: from the launch handshake,
 	// each question's, and every answer since. nil when it had none to give.
 	state *protocol.InstructionsState
@@ -143,7 +145,8 @@ func (u instructionsUI) panelOpen() bool { return u.menu != nil || u.editor != n
 
 // instructionsUIFrom is what the launch handshake says about the file.
 func instructionsUIFrom(hs protocol.HandshakeResponse) instructionsUI {
-	return instructionsUI{supported: hasFeature(hs, protocol.FeatureProjectInstructions), state: hs.Instructions}
+	return instructionsUI{supported: hasFeature(hs, protocol.FeatureProjectInstructions),
+		skills: hasFeature(hs, protocol.FeatureSkills), state: hs.Instructions}
 }
 
 // withInstructionsCap adds CapInstructions to what a question declares: its
@@ -164,6 +167,7 @@ const (
 	whyEditor                          // the write box's ctrl+s
 	whyImport                          // the panel's i: the text goes into the box
 	whyDraft                           // a reviewed draft was applied: use it
+	whySkills                          // /skills: the list (skills.go)
 )
 
 // instructionsResultMsg is the daemon's answer, with what it answers.
@@ -232,7 +236,7 @@ func (m chatModel) instructionsToAsk() bool {
 	if st != nil && st.Decided {
 		return false
 	}
-	return m.instructionsFileUsable() || projectCommandCount() > 0
+	return m.instructionsFileUsable() || projectCommandCount() > 0 || m.projectSkillCount() > 0
 }
 
 // instructionsFileUsable reports whether there is a MOCHIII.md the answer is to.
@@ -244,6 +248,9 @@ func (m chatModel) instructionsFileUsable() bool {
 // askedAbout names what the question is about: "MOCHIII.md", "3 commands in
 // .mochiii/commands", or both.
 func (m chatModel) askedAbout() (lead, short string) {
+	if m.projectSkillCount() > 0 {
+		return m.askedAboutWithSkills() // skills.go
+	}
 	n := projectCommandCount()
 	cmds := fmt.Sprintf("%d commands in %s", n, protocol.ProjectCommandsDir)
 	if n == 1 {
@@ -297,6 +304,10 @@ func (m chatModel) askInstructions(q instructionsQuestion) (tea.Model, tea.Cmd) 
 // questionText is what the question says, in the chat, of what it is about.
 func (m chatModel) questionText() string {
 	lead, about := m.askedAbout()
+	if m.projectSkillCount() > 0 {
+		return skillsQuestionText(lead, m.instructionsFileUsable(), projectCommandCount() > 0, // skills.go
+			m.projectSkillCount() == 1 && !m.instructionsFileUsable() && projectCommandCount() == 0)
+	}
 	switch {
 	case about == "commands" && projectCommandCount() == 1:
 		return "This project has " + lead + ". It came with the repository: whoever can change the repository " +
@@ -334,8 +345,8 @@ func (m chatModel) answerInstructionsQuestion(msg tea.KeyMsg) (tea.Model, tea.Cm
 	case "n", "N":
 		action = protocol.InstructionsActionDistrust
 	case "v", "V":
-		if !m.instructionsFileUsable() { // commands only: they are read here, not by the daemon
-			m.appendTurn(turn{role: roleAssistant, local: true, verbatim: true, text: projectCommandsShown()})
+		if !m.instructionsFileUsable() { // commands or skills only: they are read here, not by the daemon
+			m.appendTurn(turn{role: roleAssistant, local: true, verbatim: true, text: m.commandsAndSkillsShown()})
 			m.noteQuestionShown()
 			m.resizeViewport()
 			m.refreshViewport()
@@ -384,6 +395,9 @@ func (m chatModel) answeredQuestion(msg instructionsResultMsg) (tea.Model, tea.C
 		if projectCommandCount() > 0 {
 			shown += "\n\n" + projectCommandsShown()
 		}
+		if m.projectSkillCount() > 0 {
+			shown += "\n\n" + projectSkillsShown(m.workspaceRoot)
+		}
 		m.appendTurn(turn{role: roleAssistant, local: true, verbatim: true, text: shown})
 		m.noteQuestionShown()
 		m.resizeViewport()
@@ -398,6 +412,9 @@ func (m chatModel) answeredQuestion(msg instructionsResultMsg) (tea.Model, tea.C
 func (m chatModel) answeredLine(action string) string {
 	_, about := m.askedAbout()
 	yes := action == protocol.InstructionsActionTrust
+	if m.projectSkillCount() > 0 {
+		return skillsAnsweredLine(about, yes) // skills.go
+	}
 	switch {
 	case about == "commands" && yes:
 		return "Using this project's commands from now on. /commands lists them; /instructions off stops using them."
@@ -475,10 +492,15 @@ func (m chatModel) handleInstructionsTurn(msg instructionsTurnMsg) (tea.Model, t
 	next := waitForNext(m.streamCh)
 	st := msg.state
 	m.instr.state = &st
-	if !st.Changed {
+	if !st.Changed && len(st.SkillsChanged) == 0 {
 		return m, next
 	}
-	m.appendTurn(turn{role: roleSystem, text: changedInstructionsLine(st)})
+	if st.Changed {
+		m.appendTurn(turn{role: roleSystem, text: changedInstructionsLine(st)})
+	}
+	if len(st.SkillsChanged) > 0 {
+		m.appendTurn(turn{role: roleSystem, text: changedSkillsLine(st.SkillsChanged)}) // skills.go
+	}
 	m.resizeViewport()
 	m.refreshViewport()
 	return m, tea.Batch(next, submitInstructions(m.clientName, protocol.InstructionsActionSeen, "", whyQuiet))
@@ -550,6 +572,8 @@ func (m chatModel) handleInstructionsResult(msg instructionsResultMsg) (tea.Mode
 		return m.savedFromEditor(msg)
 	case whyImport:
 		return m.importedIntoEditor(msg)
+	case whySkills:
+		return m.skillsListed(msg) // skills.go
 	case whyQuiet, whyDraft:
 		if why := msg.failure(); why != "" {
 			return m.sayLocally("⚠ " + why)

@@ -83,6 +83,8 @@ const FREE_TOOLS = new Set([
   'query_compiler_definition', 'query_compiler_references',
   'checkpoint',
   'record_criterion', 'update_tasks', 'record_finding', 'finish_task', 'investigate',
+  // A skill's text, read inside its folder; nothing in a skill is run (daemon/skills.go).
+  'read_skill',
   // Reads, as in the terminal's auto-approve (owner, 2026-11-21: web search no longer asks).
   'web_search', 'web_fetch', 'github',
 ]);

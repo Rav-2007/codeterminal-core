@@ -103,6 +103,9 @@ type instructionsTrust struct {
 	Decision   string `json:"decision"` // trustYes or trustNo
 	SeenSHA256 string `json:"seen_sha256,omitempty"`
 	SeenLines  int    `json:"seen_lines,omitempty"`
+	// SeenSkills is each project skill's SKILL.md hash when the user was last
+	// shown them (skills.go), so a skill added or changed later is reported.
+	SeenSkills map[string]string `json:"seen_skills,omitempty"`
 }
 
 func (t instructionsTrust) decided() bool { return t.Decision == trustYes || t.Decision == trustNo }
@@ -380,7 +383,8 @@ func (s *Server) instructionsHandshake(hs protocol.HandshakeRequest) protocol.Ha
 	}
 	_, pi, t, err := s.instructionsNow()
 	st := instructionsState(pi, t, err)
-	if !st.Exists && !st.Decided {
+	st = withSkillsState(st, s.realRootOrEmpty(), t)
+	if !st.Exists && !st.Decided && st.Skills == 0 {
 		return protocol.HandshakeExtras{}
 	}
 	return protocol.HandshakeExtras{Instructions: &st}
@@ -429,8 +433,11 @@ func (s *Server) instructionsAnswer(req protocol.InstructionsRequest) protocol.I
 	defer instructionsMu.Unlock()
 
 	var backupDir, text, source string
+	var skillList []protocol.SkillInfo
 	switch req.Action {
 	case "", protocol.InstructionsActionState:
+	case protocol.InstructionsActionSkills:
+		skillList = s.skillsInfo()
 	case protocol.InstructionsActionView:
 		_, pi, _, readErr := s.instructionsNow()
 		switch {
@@ -460,12 +467,12 @@ func (s *Server) instructionsAnswer(req protocol.InstructionsRequest) protocol.I
 		}
 		switch req.Action {
 		case protocol.InstructionsActionTrust:
-			// A yes is to text the user can read: the file, or the project's
-			// commands. One given before there was either would be a yes to
-			// whatever a later pull put there, unread.
-			if pi == nil && !hasProjectCommands(realRoot) {
-				return fail("there is no %s in this project yet, and no command in %s; /instructions writes one",
-					protocol.InstructionsFile, protocol.ProjectCommandsDir)
+			// A yes is to text the user can read: the file, the project's
+			// commands or its skills. One given before there was any would be a
+			// yes to whatever a later pull put there, unread.
+			if pi == nil && !hasProjectCommands(realRoot) && !hasProjectSkills(realRoot) {
+				return fail("there is no %s in this project yet, no command in %s and no skill in %s; /instructions writes one",
+					protocol.InstructionsFile, protocol.ProjectCommandsDir, protocol.ProjectSkillsDir)
 			}
 			t.Decision = trustYes
 		case protocol.InstructionsActionDistrust:
@@ -477,6 +484,9 @@ func (s *Server) instructionsAnswer(req protocol.InstructionsRequest) protocol.I
 		}
 		if t.trusted() && pi != nil {
 			t.SeenSHA256, t.SeenLines = pi.SHA256, pi.Lines
+		}
+		if t.trusted() {
+			t.SeenSkills = projectSkillPrints(realRoot)
 		}
 		if err := saveInstructionsTrust(path, t); err != nil {
 			return fail("%v", err)
@@ -492,7 +502,9 @@ func (s *Server) instructionsAnswer(req protocol.InstructionsRequest) protocol.I
 		if readErr != nil || pi == nil {
 			return fail("%s was written but cannot be read back", protocol.InstructionsFile)
 		}
-		if err := saveInstructionsTrust(path, instructionsTrust{Decision: trustYes, SeenSHA256: pi.SHA256, SeenLines: pi.Lines}); err != nil {
+		_, _, old, _ := s.instructionsNow()
+		if err := saveInstructionsTrust(path, instructionsTrust{Decision: trustYes, SeenSHA256: pi.SHA256, SeenLines: pi.Lines,
+			SeenSkills: old.SeenSkills}); err != nil {
 			return fail("%v", err)
 		}
 	default:
@@ -500,8 +512,8 @@ func (s *Server) instructionsAnswer(req protocol.InstructionsRequest) protocol.I
 	}
 
 	realRoot, pi, t, readErr := s.instructionsNow()
-	resp := protocol.InstructionsResponse{InstructionsState: instructionsState(pi, t, readErr), BackupDir: backupDir,
-		Text: text, Source: source}
+	resp := protocol.InstructionsResponse{InstructionsState: withSkillsState(instructionsState(pi, t, readErr), realRoot, t),
+		BackupDir: backupDir, Text: text, Source: source, SkillList: skillList}
 	if pi != nil {
 		resp.Preview = instructionsPreview(pi, s.noScrub())
 	} else if readErr == nil && realRoot != "" {
@@ -734,4 +746,15 @@ func (s *Server) writeInstructions(req protocol.InstructionsRequest) (backupDir 
 	s.logger.Printf("instructions: %s %s (backup: %s)", req.Action, protocol.InstructionsFile, backupDir)
 	s.reindexAfterApply(realRoot, block.FilePath)
 	return backupDir, nil
+}
+
+// withSkillsState is st with the project's skills: how many, and, when the
+// answer is yes, what changed since the user was last shown them.
+func withSkillsState(st protocol.InstructionsState, realRoot string, t instructionsTrust) protocol.InstructionsState {
+	prints := projectSkillPrints(realRoot)
+	st.Skills = len(prints)
+	if t.trusted() {
+		st.SkillsChanged = skillsChanged(t.SeenSkills, prints)
+	}
+	return st
 }

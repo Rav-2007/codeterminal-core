@@ -115,9 +115,18 @@ stated. *Absent*: nothing in the code.
   them `mcp.web`, which the shipped `models.json` sets, warned "unknown key"; the known
   keys are now read off the structs (`jsonKeysOf`, `daemon/mcpconfig.go`).
 
-## C. Skills — Absent
+## C. Skills — Partial
 
-- There is no SKILL.md loader. User commands exist since 2026-12-01: a Markdown file in
+- **Skills v1** (2026-12-05, [`SKILLS.md`](SKILLS.md)): a `SKILL.md` in
+  `~/.mochiii/skills/<name>/` or the project's `.mochiii/skills/<name>/` is read by
+  the daemon inside an `os.Root` (`readSkillsFolder`, `daemon/skills.go`); its index is
+  in the system message (`withSkillsAs`), the model opens one with `read_skill`
+  (`builtinReadSkill`), and `/skills <name>` runs one with its `allowed-tools` as the
+  turn's only tools (`skillWithholds`, in `dropsForTurn`). A project's skills follow
+  the `MOCHIII.md` answer (`projectSkillsInUse`). Built and tested offline; whether
+  skills raise task success is not yet measured. Left: proposals of new skills from
+  finished tasks, a VS Code manager, running a skill's scripts (decided against for v1).
+- User commands exist since 2026-12-01: a Markdown file in
   `.mochiii/commands/` (the project's, offered after the same yes as `MOCHIII.md`) or
   `~/.mochiii/commands/` (the user's) is a slash command whose body is the prompt; its
   front matter may only narrow a turn (`clients/tui/usercommands.go`). A project
@@ -128,12 +137,12 @@ stated. *Absent*: nothing in the code.
   compiled-in catalogue (`clients/tui/slash.go`, `clients/vscode/src/slashCommands.ts`),
   and so are the long-task methods (`daemon/taskmodes.go`) and the `/team` roles
   (`daemon/roles.go`).
-- **History.** A skill store (`daemon/skills.go`, with its own SQLite file and CLI) was
+- **History.** An earlier skill store (its own SQLite file and CLI) was
   built, then deleted on 2026-08-12 by decision D8 ([`DECISION_PACK.md`](DECISION_PACK.md))
   because nothing called it. D8 said a capture loop would be "rewritten against
   whatever that design turns out to need".
-- **Planned** in [`ROADMAP.md`](ROADMAP.md): SKILL.md skills next, on the commands'
-  loader and the project trust decision `MOCHIII.md` introduced.
+- **Planned** in [`ROADMAP.md`](ROADMAP.md): skills proposed from finished tasks, for
+  the user to review.
 
 ## D. Memory — Partial
 

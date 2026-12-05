@@ -104,6 +104,8 @@ func activityTarget(server, tool, arguments string) string {
 		t = str("command")
 	case "web_fetch":
 		t = str("url")
+	case builtinReadSkillName:
+		t = strings.TrimSpace(str("name") + " " + str("file"))
 	case "rename_symbol":
 		if from, to := str("symbol"), str("new_name"); from != "" && to != "" {
 			t = from + " → " + to

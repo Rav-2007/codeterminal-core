@@ -31,6 +31,15 @@ const InstructionsFile = "MOCHIII.md"
 // them too: a project with commands and no MOCHIII.md is asked the same way.
 const ProjectCommandsDir = ".mochiii/commands"
 
+// ProjectSkillsDir is where a project keeps its skills, one folder with a
+// SKILL.md each (daemon/skills.go). The same answer covers them.
+const ProjectSkillsDir = ".mochiii/skills"
+
+// FeatureSkills: the daemon reads skills, puts their index in the system
+// message, offers read_skill, takes PromptExtras.Skill, and answers
+// InstructionsActionSkills.
+const FeatureSkills = "skills"
+
 // What an InstructionsRequest asks for.
 const (
 	// InstructionsActionState reports InstructionsState. Also what empty means.
@@ -53,6 +62,9 @@ const (
 	// file in this project (CLAUDE.md, AGENTS.md, ...), for the user to start
 	// from. Nothing is written: the user reviews it and writes it.
 	InstructionsActionImport = "import"
+	// InstructionsActionSkills lists the skills, the user's own and the
+	// project's, in InstructionsResponse.SkillList.
+	InstructionsActionSkills = "skills"
 )
 
 // InstructionsDraftMode is the PromptRequest.Mode of /instructions draft: a
@@ -95,6 +107,29 @@ type InstructionsState struct {
 	LinesSeen int  `json:"lines_seen,omitempty"`
 	// Unreadable is why a file that exists cannot be used, in words for the user.
 	Unreadable string `json:"unreadable,omitempty"`
+	// Skills is how many skills the project has (ProjectSkillsDir); the answer
+	// covers them. SkillsChanged, when the answer is yes, is what changed since
+	// the user was last shown them: "+name" added, "~name" changed, "-name"
+	// removed.
+	Skills        int      `json:"skills,omitempty"`
+	SkillsChanged []string `json:"skills_changed,omitempty"`
+}
+
+// SkillInfo is one skill as /skills shows it.
+type SkillInfo struct {
+	Name string `json:"name"`
+	// Source is "yours" (~/.mochiii/skills) or "project".
+	Source       string   `json:"source"`
+	Description  string   `json:"description,omitempty"`
+	AllowedTools []string `json:"allowed_tools,omitempty"`
+	// Notes are what in its front matter is ignored or read differently.
+	Notes []string `json:"notes,omitempty"`
+	// InUse says a turn in this project takes it now: always for the user's
+	// own, after the project's yes for the project's.
+	InUse     bool `json:"in_use,omitempty"`
+	Truncated bool `json:"truncated,omitempty"`
+	// Problem is why a folder is not used at all.
+	Problem string `json:"problem,omitempty"`
 }
 
 // InstructionsResponse answers an InstructionsRequest.
@@ -114,6 +149,8 @@ type InstructionsResponse struct {
 	// BackupDir is where a write or an append kept what it replaced, so
 	// `edits undo` can take it back, as it does a reviewed edit.
 	BackupDir string `json:"backup_dir,omitempty"`
+	// SkillList answers InstructionsActionSkills.
+	SkillList []SkillInfo `json:"skill_list,omitempty"`
 	// Error is why the request was not done, in words for the user.
 	Error string `json:"error,omitempty"`
 }

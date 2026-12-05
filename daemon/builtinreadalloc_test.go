@@ -159,6 +159,9 @@ var unboundedReaders = []string{"os.ReadFile(", "os.ReadDir(", "ReadDir(-1)"}
 var builtinToolSurface = []string{
 	"mcpbuiltin.go",
 	"mcp_ast_edit.go",
+	// read_skill (2026-12-05): every read is io.LimitReader at maxSkillBytes
+	// inside an os.Root, and the folder listings are ReadDir(n) bounded.
+	"skills.go",
 	// Added 2026-09-15, after TestBuiltinToolSurfaceListIsComplete derived the
 	// set from the registry and found these three absent. Each was traced to the
 	// end of its allocation chain before being added, and each is clean -- but

@@ -90,3 +90,23 @@ func TestGitSeesTheCommandsAndNothingElse(t *testing.T) {
 		}
 	}
 }
+
+// THE SKILLS FOLDER IS SHARED THE SAME WAY, beside the commands' exception.
+//
+// Neuter check: make AllowSkillsInGitignore pass mochiiiCommandsLine.
+func TestSkillsAreSharedBesideCommands(t *testing.T) {
+	out, changed := allowIn(".mochiii/*\n!.mochiii/commands/\n", mochiiiSkillsLine)
+	if !changed || out != ".mochiii/*\n!.mochiii/skills/\n!.mochiii/commands/\n" {
+		t.Errorf("got %q (changed %v)", out, changed)
+	}
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, ".gitignore"), []byte(".mochiii/\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if changed, err := AllowSkillsInGitignore(dir); err != nil || !changed {
+		t.Fatalf("changed %v, err %v", changed, err)
+	}
+	if data, _ := os.ReadFile(filepath.Join(dir, ".gitignore")); string(data) != ".mochiii/*\n!.mochiii/skills/\n" {
+		t.Errorf(".gitignore is %q", data)
+	}
+}

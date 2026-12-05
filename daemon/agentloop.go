@@ -573,7 +573,7 @@ func (s *Server) runAgentLoop(
 	var search *toolSearch
 	if dropped := registry.DroppedTools(); len(dropped) > 0 {
 		search = newToolSearch(dropped, func(t mcp.Tool) bool {
-			return offer.allowsTool(t) && !modeWithholds(mode, t) &&
+			return offer.allowsTool(t) && !modeWithholds(mode, t) && !dropsForTurn(ctx, t) &&
 				!(modeWithholdsLaneB(mode) && t.Lane != protocol.LaneFirstParty)
 		})
 		reach := "none of them usable in this step"
