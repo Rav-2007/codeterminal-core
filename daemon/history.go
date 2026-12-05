@@ -15,27 +15,24 @@ import (
 const maxHistoryTurns = 12
 
 // historyBlockTurns is how many of the oldest turns are dropped at a time once
-// a conversation passes maxHistoryTurns. See historyCut.
+// a conversation passes maxHistoryTurns. See historyCutWithin.
 const historyBlockTurns = maxHistoryTurns / 2
 
-// historyCut is how many of n valid turns to drop from the front: none up to
-// maxHistoryTurns, then whole blocks of historyBlockTurns -- so 7 to 12 turns
-// are kept, never more than the cap.
+// historyCutWithin is how many of n valid turns to drop from the front against a
+// given turn cap: none up to turnsCap, then whole blocks of historyBlockTurns --
+// so it keeps between turnsCap-historyBlockTurns+1 and turnsCap turns, never more
+// than the cap. A large-window model passes a larger cap (historyTurnsBudget), so
+// it keeps more of the conversation before the oldest turns are folded away; the
+// block size is unchanged, so the cached prefix is as stable as before.
 //
 // IN BLOCKS, NOT ONE EXCHANGE AT A TIME, because a provider bills the cached
 // PREFIX of a request at a fraction of the price, and a prefix survives only if
-// every byte before it is unchanged. Keeping exactly the last 12 slid the window
+// every byte before it is unchanged. Keeping exactly the last N slid the window
 // by two turns per exchange, so the first history message changed on every
 // request and nothing after the system prompt was ever cached: MEASURED
 // 2026-09-29, 11 KB of full-price history per turn where appending costs 1.8 KB.
 // Cut in blocks, the start stays put for three exchanges at a time, so the
 // history is re-sent at full price once per block rather than on every turn.
-func historyCut(n int) int { return historyCutWithin(n, maxHistoryTurns) }
-
-// historyCutWithin is historyCut against a given turn cap, so a large-window
-// model can keep more of the conversation (historyTurnsBudget) before the
-// oldest turns are folded away. The block size is unchanged, so the cached
-// prefix is as stable as before.
 func historyCutWithin(n, turnsCap int) int {
 	if n <= turnsCap {
 		return 0
