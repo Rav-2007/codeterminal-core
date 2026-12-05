@@ -24,6 +24,7 @@ export const SECRET_GLOBS = [
   '.env', '.env.*', '*.pem', '*.key', 'id_rsa*', '*.p12', 'id_ed25519', 'id_ecdsa', 'id_dsa', '.npmrc', '.netrc',
   '_netrc', '.pgpass', '.htpasswd', '*kubeconfig*', '*.pfx', '*.tfstate', '*.tfstate.backup',
   '*service-account*.json', '*serviceaccount*.json', '*.kdbx', '*.keystore', '*.jks', '*.keychain', '*.pkcs12',
+  '*.env', '*.tfvars', '*.tfvars.json', '.envrc',
 ];
 export const SECRET_SUBSTRINGS = ['secret', 'credential', 'private_key', 'privatekey', 'id_token'];
 

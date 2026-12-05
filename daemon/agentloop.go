@@ -466,7 +466,7 @@ func (s *Server) runAgentLoop(
 	role *agentRole,
 	ledger *turnLedger,
 ) (agentResult, error) {
-	bud := budgetForMode(resolveBudget(s.cfg.MCP.Budget, turnStart), mode)
+	bud := s.budgetForConn(ctx, budgetForMode(resolveBudget(s.cfg.MCP.Budget, turnStart), mode)) // headless.go
 	// A role may tighten its own iteration ceiling but never loosen the turn's:
 	// a Planner that cannot call tools has no reason to loop, and a role config
 	// that could RAISE the ceiling would be a way to spend past a budget the

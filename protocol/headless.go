@@ -37,3 +37,31 @@ const CapNoPersist = "no_persist"
 // CapAllowMCPPrefix, followed by a server's name, lets an unattended run use
 // that third-party server's tools ("allow_mcp:github").
 const CapAllowMCPPrefix = "allow_mcp:"
+
+// CapProposeOnly: this run writes no edits (no --allow edit). Every edit the
+// model proposes is reported as a diff for a person to apply, so the daemon
+// tells the model so, and it does not say a file was changed (2026-12-02: a
+// real model said "I fixed the typo" over an edit that was never written).
+const CapProposeOnly = "propose_only"
+
+// FeatureUnattendedLimits: the daemon ends an unattended turn itself at the
+// limits below, with an answer from what was done and the turn's bill, instead
+// of the client hanging up on it (a hung-up turn's bill was lost, 2026-12-02).
+// A long task's segments keep their own budget; the client enforces these for
+// --task runs, and against a daemon without this feature.
+const FeatureUnattendedLimits = "unattended_limits"
+
+// CapMaxCallsPrefix and CapTimeoutMSPrefix, each followed by a positive
+// number, are the run's --max-calls (tool calls) and --timeout (milliseconds):
+// "max_calls:20", "timeout_ms:600000".
+const (
+	CapMaxCallsPrefix  = "max_calls:"
+	CapTimeoutMSPrefix = "timeout_ms:"
+)
+
+// The Incomplete reasons of a turn the daemon stopped at those limits; the
+// same words the client uses when it stops a run itself.
+const (
+	IncompleteMaxCalls = "max-calls"
+	IncompleteTimeout  = "timeout"
+)

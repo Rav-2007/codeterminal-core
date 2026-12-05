@@ -293,6 +293,61 @@ func TestALimitStopsTheRun(t *testing.T) {
 	}
 }
 
+// A RUN THAT DID NOT FINISH NEVER EXITS 0. Found live on a real model,
+// 2026-12-02: a turn the daemon cut off at its step limit, and a --task run
+// whose task ended unfinished, both exited 0 ("done"), so the documented CI
+// workflow would commit and open a pull request for a fix that never came. The
+// task's state comes in its own message just before the Done, and the json's
+// "task" was always empty.
+//
+// Neuter checks: drop the Incomplete case from unfinishedExit; drop the
+// lastTask capture in runHeadless.
+func TestAnUnfinishedRunDoesNotExitDone(t *testing.T) {
+	for _, c := range []struct {
+		name     string
+		task     *protocol.TaskStatus
+		done     protocol.TokenResponse
+		code     int
+		stop     string
+		taskWant string
+	}{
+		{"cut off by the daemon", nil, protocol.TokenResponse{Done: true, Incomplete: &protocol.IncompleteInfo{Reason: "agent_budget"}},
+			exitLimit, "incomplete:agent_budget", ""},
+		{"a task out of budget", &protocol.TaskStatus{ID: "t1", Mode: modeFix, State: protocol.TaskStateBudget}, protocol.TokenResponse{Done: true},
+			exitLimit, "incomplete:task_budget", protocol.TaskStateBudget},
+		{"a task that finished", &protocol.TaskStatus{ID: "t1", Mode: modeFix, State: protocol.TaskStateFinished}, protocol.TokenResponse{Done: true},
+			exitDone, "done", protocol.TaskStateFinished},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			root := realTempDir(t)
+			headlessDaemon(t, []string{protocol.FeatureUnattended}, func(t *testing.T, dec *json.Decoder, enc *json.Encoder) {
+				_ = enc.Encode(protocol.TokenResponse{Token: "an answer"})
+				if c.task != nil {
+					_ = enc.Encode(protocol.TokenResponse{TaskStatus: c.task})
+				}
+				_ = enc.Encode(c.done)
+			})
+			flags := headlessFlags{output: "json"}
+			if c.task != nil {
+				flags.task = "fix"
+			}
+			o, _ := parseHeadlessFlags(flags)
+			code, res, _ := runInto(t, root, o)
+			if code != c.code || res.Stop != c.stop {
+				t.Errorf("exit %d, stop %q; want %d, %q", code, res.Stop, c.code, c.stop)
+			}
+			if got := ""; res.Task != nil {
+				got = res.Task.State
+				if got != c.taskWant {
+					t.Errorf("task state %q, want %q", got, c.taskWant)
+				}
+			} else if c.taskWant != "" {
+				t.Errorf("the json's task is empty, want state %q", c.taskWant)
+			}
+		})
+	}
+}
+
 // AN OLDER DAEMON, WHICH WOULD IGNORE WHAT THE RUN DECLARED, IS REFUSED.
 //
 // Neuter check: drop the FeatureUnattended check from runHeadless.
@@ -354,5 +409,73 @@ func TestAnUnattendedRunNeverWritesOutside(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(home, "notes.txt")); !os.IsNotExist(err) {
 		t.Error("~/notes.txt was written")
+	}
+}
+
+// THE ANSWER IS THE LAST ROUND'S TEXT. What the model said before each tool
+// call is narration: on stderr with the tool lines, never in the result. Found
+// on a real model, 2026-12-02: three rounds' near-identical sentences joined.
+//
+// Neuter check: drop round.Reset() in runHeadless.
+func TestARunsAnswerIsItsLastRound(t *testing.T) {
+	script := func(t *testing.T, dec *json.Decoder, enc *json.Encoder) {
+		_ = enc.Encode(protocol.TokenResponse{Token: "Let me read a.go."})
+		_ = enc.Encode(protocol.TokenResponse{ToolActivity: &protocol.ToolActivity{CallID: "c1", Tool: "read_file", Phase: protocol.ToolPhaseRunning}})
+		_ = enc.Encode(protocol.TokenResponse{ToolActivity: &protocol.ToolActivity{CallID: "c1", Tool: "read_file", Phase: protocol.ToolPhaseSucceeded}})
+		_ = enc.Encode(protocol.TokenResponse{Token: "Hello returns "})
+		_ = enc.Encode(protocol.TokenResponse{Token: "\"helo\"."})
+		_ = enc.Encode(protocol.TokenResponse{Done: true})
+	}
+	root := realTempDir(t)
+	headlessDaemon(t, []string{protocol.FeatureUnattended}, script)
+	o, _ := parseHeadlessFlags(headlessFlags{output: "json"})
+	if _, res, _ := runInto(t, root, o); res.Result != `Hello returns "helo".` {
+		t.Errorf("the json's result is %q", res.Result)
+	}
+	headlessDaemon(t, []string{protocol.FeatureUnattended}, script)
+	o, _ = parseHeadlessFlags(headlessFlags{})
+	var out, errOut bytes.Buffer
+	runHeadless("q", o, root, oneShotIO{out: &out, err: &errOut})
+	if out.String() != "Hello returns \"helo\".\n" || !strings.Contains(errOut.String(), "Let me read a.go.") {
+		t.Errorf("stdout %q, stderr %q", out.String(), errOut.String())
+	}
+}
+
+// THE RUN DECLARES ITS LIMITS, AND THAT IT WRITES NOTHING, so the daemon can
+// stop the turn itself and tell the model.
+func TestTheRunDeclaresItsLimitsAndWhetherItWrites(t *testing.T) {
+	o, _ := parseHeadlessFlags(headlessFlags{output: "json", maxCalls: 7, timeout: 90 * time.Second})
+	caps := o.capabilities()
+	for _, want := range []string{protocol.CapProposeOnly, protocol.CapMaxCallsPrefix + "7", protocol.CapTimeoutMSPrefix + "90000"} {
+		if !slices.Contains(caps, want) {
+			t.Errorf("lacks %s: %v", want, caps)
+		}
+	}
+	o, _ = parseHeadlessFlags(headlessFlags{allow: "edit"})
+	if caps := o.capabilities(); slices.Contains(caps, protocol.CapProposeOnly) ||
+		slices.ContainsFunc(caps, func(c string) bool { return strings.HasPrefix(c, protocol.CapMaxCallsPrefix) }) {
+		t.Errorf("--allow edit, no limits: %v", caps)
+	}
+}
+
+// A DAEMON THAT STOPS THE TURN ITSELF IS NOT HUNG UP ON: the run waits for its
+// Done, which carries the bill. Found on a real model, 2026-12-02: a run the
+// client stopped at --max-calls reported usage 0.
+//
+// Neuter check: make daemonStops false in runHeadless.
+func TestADaemonThatStopsTheTurnIsNotHungUpOn(t *testing.T) {
+	root := realTempDir(t)
+	headlessDaemon(t, []string{protocol.FeatureUnattended, protocol.FeatureUnattendedLimits}, func(t *testing.T, dec *json.Decoder, enc *json.Encoder) {
+		for i := 0; i < 4; i++ { // a round that called four tools, past --max-calls 2
+			_ = enc.Encode(protocol.TokenResponse{ToolActivity: &protocol.ToolActivity{Tool: "read_file", Phase: protocol.ToolPhaseRunning}})
+		}
+		_ = enc.Encode(protocol.TokenResponse{Token: "What I found so far."})
+		_ = enc.Encode(protocol.TokenResponse{Done: true, Incomplete: &protocol.IncompleteInfo{Reason: protocol.IncompleteMaxCalls},
+			Usage: &protocol.TurnUsage{Calls: 3, PromptTokens: 1200, Model: "test/model"}})
+	})
+	o, _ := parseHeadlessFlags(headlessFlags{output: "json", maxCalls: 2})
+	code, res, _ := runInto(t, root, o)
+	if code != exitLimit || res.Stop != "incomplete:max-calls" || res.Usage.Calls != 3 || res.Result != "What I found so far." {
+		t.Errorf("exit %d, stop %q, usage %+v, result %q", code, res.Stop, res.Usage, res.Result)
 	}
 }
