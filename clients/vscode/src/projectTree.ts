@@ -20,8 +20,13 @@ export const PROTECTED_DIRS = new Set(['.git', '.hg', '.svn', '.bzr', '.mochiii'
 export const NOISE_DIRS = new Set([
   'node_modules', 'vendor', 'dist', 'build', 'target', 'out', '.next', '__pycache__', '.venv', 'venv',
 ]);
+// Kept in lockstep with editapply/secret.go's SecretFileGlobs -- the parity test
+// in test/suite/projectTree.test.ts asserts the two sets match. The 2026-11-30
+// red-team F5 widened the Go list (*.env, .envrc, *.tfvars, *.tfvars.json); those
+// are mirrored here so the VS Code tree hides the same secret files.
 export const SECRET_GLOBS = [
-  '.env', '.env.*', '*.pem', '*.key', 'id_rsa*', '*.p12', 'id_ed25519', 'id_ecdsa', 'id_dsa', '.npmrc', '.netrc',
+  '.env', '.env.*', '*.env', '.envrc', '*.tfvars', '*.tfvars.json',
+  '*.pem', '*.key', 'id_rsa*', '*.p12', 'id_ed25519', 'id_ecdsa', 'id_dsa', '.npmrc', '.netrc',
   '_netrc', '.pgpass', '.htpasswd', '*kubeconfig*', '*.pfx', '*.tfstate', '*.tfstate.backup',
   '*service-account*.json', '*serviceaccount*.json', '*.kdbx', '*.keystore', '*.jks', '*.keychain', '*.pkcs12',
 ];
