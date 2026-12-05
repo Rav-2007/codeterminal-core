@@ -605,7 +605,7 @@ func (s *Server) builtinTools(proposals *proposalSink, mode string) []mcp.Builti
 				ReadOnlyHint: true,
 			},
 			Handler: func(ctx context.Context, raw json.RawMessage) (mcp.Result, error) {
-				return s.builtinProposeEdit(ctx, raw, proposals)
+				return proposedIn(ctx)(s.builtinProposeEdit(ctx, raw, proposals)) // headless.go
 			},
 		},
 			mcp.Builtin{
@@ -631,7 +631,7 @@ func (s *Server) builtinTools(proposals *proposalSink, mode string) []mcp.Builti
 					LaunchesSubprocess: true,
 				},
 				Handler: func(ctx context.Context, raw json.RawMessage) (mcp.Result, error) {
-					return s.builtinProposeASTEdit(ctx, raw, proposals)
+					return proposedIn(ctx)(s.builtinProposeASTEdit(ctx, raw, proposals)) // headless.go
 				},
 				// The same probe as query_compiler_*: it reaches the same server.
 				Launch: s.lspLaunchPlan,

@@ -20,7 +20,7 @@ job never waits.
 | | |
 |---|---|
 | always | read, search, list, the repo map, compiler queries, and *propose* edits |
-| `--allow edit` | the proposed edits are written to the checkout at the end, with a backup (`mochiii edits undo` takes a run back). Without it they are printed as diffs and nothing is written |
+| `--allow edit` | the proposed edits are written to the checkout at the end, with a backup (`mochiii edits undo` takes a run back). Without it they are printed as diffs and nothing is written, and the model is told so, so its answer proposes rather than claims a fix |
 | `--allow run` | `sandbox_exec` (go, npm, make, cargo …), offered only where the daemon can confine it |
 | `--allow web` | web search and fetch. Off by default: an issue's text or a log is a way in, and a CI job is full of tokens |
 | `--allow mcp:<server>` | that MCP server's tools |
@@ -39,11 +39,11 @@ never says a person answered.
 |---|---|
 | `-p`, `--prompt "<text>"` | the question |
 | `--allow edit,run,web,mcp:<server>` | above |
-| `--output text\|json` | `text`: the answer on stdout, everything else on stderr. `json`: one object at the end |
+| `--output text\|json` | `text`: the answer on stdout, everything else on stderr (the tool lines, and what the model said before each tool call). `json`: one object at the end. Either way the answer is the model's last reply, printed when the run ends |
 | `--task fix\|debug\|refactor\|hunt` | run it as a long task, as `/fix` does in the chat. `--task fix` only finishes when the build or tests pass |
 | `--plan` | plan only: nothing is changed or run |
-| `--max-calls N` | stop after N tool calls |
-| `--timeout D` | stop after D (`10m`, `90s`) |
+| `--max-calls N` | stop after N tool calls. The daemon ends the turn there with an answer from what was done, and the bill is in `usage` |
+| `--timeout D` | stop after D (`10m`, `90s`), the same way. A `--task` run is stopped by the client instead, as is a run against an older daemon |
 | `--model <tier>` | a tier from `models.json` |
 | `--trust-project` | use the project's `MOCHIII.md`. Without it a run uses none, whatever was answered in the chat: a CI checkout is not the project you said yes to |
 | `--save <name>` | keep the run as a saved chat. Otherwise nothing is stored |
