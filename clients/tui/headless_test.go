@@ -293,6 +293,61 @@ func TestALimitStopsTheRun(t *testing.T) {
 	}
 }
 
+// A RUN THAT DID NOT FINISH NEVER EXITS 0. Found live on a real model,
+// 2026-12-02: a turn the daemon cut off at its step limit, and a --task run
+// whose task ended unfinished, both exited 0 ("done"), so the documented CI
+// workflow would commit and open a pull request for a fix that never came. The
+// task's state comes in its own message just before the Done, and the json's
+// "task" was always empty.
+//
+// Neuter checks: drop the Incomplete case from unfinishedExit; drop the
+// lastTask capture in runHeadless.
+func TestAnUnfinishedRunDoesNotExitDone(t *testing.T) {
+	for _, c := range []struct {
+		name     string
+		task     *protocol.TaskStatus
+		done     protocol.TokenResponse
+		code     int
+		stop     string
+		taskWant string
+	}{
+		{"cut off by the daemon", nil, protocol.TokenResponse{Done: true, Incomplete: &protocol.IncompleteInfo{Reason: "agent_budget"}},
+			exitLimit, "incomplete:agent_budget", ""},
+		{"a task out of budget", &protocol.TaskStatus{ID: "t1", Mode: modeFix, State: protocol.TaskStateBudget}, protocol.TokenResponse{Done: true},
+			exitLimit, "incomplete:task_budget", protocol.TaskStateBudget},
+		{"a task that finished", &protocol.TaskStatus{ID: "t1", Mode: modeFix, State: protocol.TaskStateFinished}, protocol.TokenResponse{Done: true},
+			exitDone, "done", protocol.TaskStateFinished},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			root := realTempDir(t)
+			headlessDaemon(t, []string{protocol.FeatureUnattended}, func(t *testing.T, dec *json.Decoder, enc *json.Encoder) {
+				_ = enc.Encode(protocol.TokenResponse{Token: "an answer"})
+				if c.task != nil {
+					_ = enc.Encode(protocol.TokenResponse{TaskStatus: c.task})
+				}
+				_ = enc.Encode(c.done)
+			})
+			flags := headlessFlags{output: "json"}
+			if c.task != nil {
+				flags.task = "fix"
+			}
+			o, _ := parseHeadlessFlags(flags)
+			code, res, _ := runInto(t, root, o)
+			if code != c.code || res.Stop != c.stop {
+				t.Errorf("exit %d, stop %q; want %d, %q", code, res.Stop, c.code, c.stop)
+			}
+			if got := ""; res.Task != nil {
+				got = res.Task.State
+				if got != c.taskWant {
+					t.Errorf("task state %q, want %q", got, c.taskWant)
+				}
+			} else if c.taskWant != "" {
+				t.Errorf("the json's task is empty, want state %q", c.taskWant)
+			}
+		})
+	}
+}
+
 // AN OLDER DAEMON, WHICH WOULD IGNORE WHAT THE RUN DECLARED, IS REFUSED.
 //
 // Neuter check: drop the FeatureUnattended check from runHeadless.

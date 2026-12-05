@@ -61,7 +61,7 @@ seconds.
 | 1 | an error (the message says which) |
 | 2 | a usage error in the flags |
 | 4 | the run asked for something `--allow` did not give. The output names the flag (`denied`) |
-| 5 | stopped by `--max-calls` or `--timeout` |
+| 5 | it did not finish: `--max-calls`, `--timeout`, the daemon's own step or time limit, or a `--task` that ended unfinished. `stop` says which |
 | 130 | interrupted |
 
 ## The JSON (`--output json`)
@@ -77,13 +77,16 @@ seconds.
   "usage": {"calls": 6, "prompt_tokens": 41200, "completion_tokens": 900, "cost_usd": 0.021},
   "model": "the model that answered",
   "instructions": {"file": "MOCHIII.md", "used": false},
+  "task": {"mode": "fix", "state": "finished", "last_check": "go test ./pkg/a", "last_check_passed": true},
   "duration_ms": 48000,
   "backup_dir": "…/.mochiii/backups/…"
 }
 ```
 
-`stop` is `done`, `incomplete:<reason>` (a limit, an interruption, a long task
-that did not finish) or `error:<class>`. **Within one `schema` number, fields are
+`stop` is `done`, `incomplete:<reason>` (a limit, an interruption, or
+`incomplete:task_<state>` for a long task that did not finish) or
+`error:<class>`. With `--task`, `task` is the task's last status: its `state` is
+`finished` only when it finished. A run whose `stop` is not `done` never exits 0. **Within one `schema` number, fields are
 only ever added**, never renamed or removed; a script that reads these names
 keeps working.
 

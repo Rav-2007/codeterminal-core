@@ -46,7 +46,7 @@ const (
 	exitError       = 1
 	exitUsage       = 2
 	exitNeededAllow = 4 // it asked for something --allow did not give; the output names the flag
-	exitLimit       = 5 // --max-calls or --timeout stopped it
+	exitLimit       = 5 // it did not finish: --max-calls, --timeout, the daemon's own limits, an unfinished --task
 	exitInterrupted = 130
 )
 
@@ -353,6 +353,9 @@ func runHeadless(prompt string, o headlessOptions, workspaceRoot string, env one
 			}
 			return fail("error:"+class, sanitizeText(tok.Error), exitError)
 		}
+		if tok.TaskStatus != nil { // a long task's state comes in its own message, just before the Done
+			res.Task = tok.TaskStatus
+		}
 		if a := tok.ToolActivity; a != nil {
 			if a.Phase == protocol.ToolPhaseRunning {
 				calls++
@@ -409,7 +412,10 @@ func runHeadless(prompt string, o headlessOptions, workspaceRoot string, env one
 		res.Usage = headlessUsage{Calls: u.Calls, PromptTokens: u.PromptTokens, CompletionTokens: u.CompletionTokens, CostUSD: u.CostUSD}
 		res.Model = u.Model
 	}
-	res.Task = final.TaskStatus
+	if final.TaskStatus != nil {
+		res.Task = final.TaskStatus
+	}
+	res.Stop, code = unfinishedExit(res.Stop, res.Task, code)
 
 	res.Edits, res.BackupDir = headlessEdits(workspaceRoot, final.EditProposals, o.allowEdit)
 	if o.output != "json" {
@@ -554,4 +560,18 @@ func runHeadlessFromFlags(promptFlag string, hf headlessFlags, workspace string,
 	launch.noIndex = true // exact search and grep need no model download: a CI job starts in seconds
 	prepareDaemon(root, launch, false)
 	return runHeadless(prompt, o, root, oneShotIO{in: os.Stdin, out: os.Stdout, err: os.Stderr})
+}
+
+// unfinishedExit is the stop and exit code of a run that ended without an
+// error: a turn the daemon cut off (stop already says incomplete:<reason>), or
+// a long task whose last state is not finished, is never exit 0. A script, and
+// the CI workflow docs/HEADLESS.md shows, takes 0 to mean the work is done.
+func unfinishedExit(stop string, task *protocol.TaskStatus, code int) (string, int) {
+	if stop == "done" && task != nil && task.State != protocol.TaskStateFinished {
+		stop = "incomplete:task_" + task.State
+	}
+	if strings.HasPrefix(stop, "incomplete:") && code == exitDone {
+		code = exitLimit
+	}
+	return stop, code
 }
