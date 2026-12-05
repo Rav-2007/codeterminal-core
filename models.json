@@ -31,6 +31,7 @@
         "list_directory": "allow",
         "search_code":    "allow",
         "repo_map":       "allow",
+        "read_skill":     "allow",
         "grep":           "allow",
         "find_files":     "allow",
         "web_search":     "deny",

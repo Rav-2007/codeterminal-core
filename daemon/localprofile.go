@@ -65,7 +65,7 @@ func turnMenuOf(ctx context.Context) turnMenu {
 // dropsForTurn reports whether tool is left off this turn's menu, and refused if
 // the model names it anyway.
 func dropsForTurn(ctx context.Context, tool mcp.Tool) bool {
-	if dropsNetworkTool(ctx, tool) || unattendedWithholds(ctx, tool) { // headless.go
+	if dropsNetworkTool(ctx, tool) || unattendedWithholds(ctx, tool) || skillWithholds(ctx, tool) { // headless.go, skills.go
 		return true
 	}
 	switch m := turnMenuOf(ctx); {

@@ -321,13 +321,12 @@ name `mochiii-daemon`, take them too.
 | `edits undo [--workspace p] [--session ts] [--force]` | Restore a backup session |
 | `mcp list [--config p]` | Show what agent mode would advertise, and its policy |
 | `mcp add <name> [--env NAME] [--in-project] -- <command> [args…]` · `mcp remove <name>` | Add or remove an MCP server of your own ([agent mode](#agent-mode)) |
-| `skills list [--limit N] [--json]` · `skills delete <id>` | Local skills store |
 | `download-model` | Fetch the pinned BGE model + onnxruntime library |
 | `helper-smoketest <text>` | Spawn the helper, embed one string, shut down |
 
 **Headless runs.** `mochiii -p "<question>"` with `--allow`, `--output`,
-`--task`, `--plan`, `--max-calls`, `--timeout`, `--model`, `--trust-project` or
-`--save` runs unattended, for scripts and CI: every question is answered from
+`--task`, `--plan`, `--max-calls`, `--timeout`, `--model`, `--trust-project`,
+`--skill` or `--save` runs unattended, for scripts and CI: every question is answered from
 `--allow`, the daemon refuses what an unattended run may never do, and the exit
 code is 0 done, 1 error, 2 usage, 4 a flag was missing, 5 not finished (a
 limit, or an unfinished `--task`), 130 interrupted. [`HEADLESS.md`](HEADLESS.md) has the flags, the JSON and a GitHub
@@ -1702,6 +1701,26 @@ Fix the lint errors in $1, and only there. The whole request was: $ARGUMENTS
 `index` ignores `.mochiii/` in `.gitignore`. `/commands new`, `share` and
 `import` change only that line, to `.mochiii/*` and `!.mochiii/commands/`, so
 the commands can be committed while the index, backups and logs stay out.
+
+### Skills
+
+A folder with a `SKILL.md` in `~/.mochiii/skills/` (yours) or the project's
+`.mochiii/skills/` is a skill: front matter with `name` and `description`
+(when to use it), then the procedure. The daemon lists every skill in the
+system message; the model opens one with the `read_skill` tool when a request
+matches, and its other files the same way, as text. `/skills <name> <request>`
+runs one: it goes beside the question, and its `allowed-tools`, if any, are the
+turn's only tools. A project's skills wait for the same answer as its
+`MOCHIII.md`; nothing in a skill folder is ever run, and no key can widen a
+turn. [`SKILLS.md`](SKILLS.md) has the format and the limits.
+
+```text
+/skills                    # yours and this project's, what each narrows to, and what was ignored
+/skills review <request>   # run one for this request
+/skills new review         # a project skill to fill in (--mine: one of yours)
+/skills import             # copy this project's .claude/skills/ here (--mine: into yours)
+/skills share              # let git see .mochiii/skills/
+```
 
 ### GitHub
 

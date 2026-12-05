@@ -349,7 +349,7 @@ func (s *Server) withUserRulesFor(hs protocol.HandshakeRequest, systemPrompt str
 }
 
 func (s *Server) withUserRulesAs(use instructionsUse, systemPrompt string) string {
-	systemPrompt = s.withInstructionsAs(use, systemPrompt)
+	systemPrompt = s.withSkillsAs(use, s.withInstructionsAs(use, systemPrompt)) // skills.go: the index after MOCHIII.md
 	block := userRulesBlock(s.savedRules(), s.noScrub())
 	if block == "" || systemPrompt == "" {
 		return systemPrompt + block

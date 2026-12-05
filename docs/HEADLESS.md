@@ -45,7 +45,8 @@ never says a person answered.
 | `--max-calls N` | stop after N tool calls. The daemon ends the turn there with an answer from what was done, and the bill is in `usage` |
 | `--timeout D` | stop after D (`10m`, `90s`), the same way. A `--task` run is stopped by the client instead, as is a run against an older daemon |
 | `--model <tier>` | a tier from `models.json` |
-| `--trust-project` | use the project's `MOCHIII.md`. Without it a run uses none, whatever was answered in the chat: a CI checkout is not the project you said yes to |
+| `--trust-project` | use the project's `MOCHIII.md` and skills. Without it a run uses neither, whatever was answered in the chat: a CI checkout is not the project you said yes to. Your own skills (`~/.mochiii/skills`) are always used |
+| `--skill <name>` | run that skill for the question: it goes beside the question, and its `allowed-tools`, if any, are the run's only tools ([SKILLS.md](SKILLS.md)). Not with `--task` |
 | `--save <name>` | keep the run as a saved chat. Otherwise nothing is stored |
 
 The provider's key comes from the environment (`MOCHIII_API_KEY`,

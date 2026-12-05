@@ -518,6 +518,28 @@ func (s *Server) builtinTools(proposals *proposalSink, mode string) []mcp.Builti
 		},
 	})
 
+	// read_skill opens a skill the user or the project wrote (skills.go). Always
+	// registered, and on a turn's menu only when the turn has skills
+	// (skillWithholds), so a turn without one is unchanged.
+	tools = append(tools, mcp.Builtin{
+		Tool: mcp.Tool{
+			Name:        builtinReadSkillName,
+			Description: readSkillDescription,
+			Schema: schema(`{
+				"type":"object",
+				"properties":{
+					"name":{"type":"string","description":"The skill's name, as the SKILLS list names it. Omit it to list every skill."},
+					"file":{"type":"string","description":"One of the skill's other files, as read_skill named them, to open as text."}
+				},
+				"additionalProperties":false
+			}`),
+			ReadOnlyHint: true,
+		},
+		Handler: func(ctx context.Context, raw json.RawMessage) (mcp.Result, error) {
+			return s.builtinReadSkill(ctx, raw)
+		},
+	})
+
 	if isCheckMode(mode) || isBuildMode(mode) {
 		tools = append(tools, s.recordCriterionTool(proposals))
 	}

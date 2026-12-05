@@ -1220,6 +1220,23 @@ planted instruction cannot leave a command behind. A command changed by a pull
 is not announced: the next time the user types its name, the changed text is
 what is sent.
 
+**Skills** (`daemon/skills.go`, 2026-12-05) are read by the daemon, inside an
+`os.Root`, plain files only, bounded. A project's (`.mochiii/skills/`) follow
+the same answer, and in an unattended run only `--trust-project`; one added or
+changed after the yes is said once (`SkillsChanged`, from the hashes kept in the
+trust record). The index in the system message and every skill `read_skill`
+returns are scrubbed, neutralised and fenced (the `skill` tag family). A skill
+can only narrow: every front-matter key but `name`, `description` and
+`allowed-tools` is ignored, and `allowed-tools` removes tools, through
+`dropsForTurn` (menu and dispatch alike), only in a turn the user ran the skill
+for. `find_tools` now asks `dropsForTurn` too, so a tool taken away is not found
+again. Nothing in a skill folder is ever run, and `read_skill` reads only inside
+the skill's own folder; every other tool still cannot reach `.mochiii/`.
+
+**Not claimed.** A skill the user trusted can still ask the model for things the
+user did not ask for, as `MOCHIII.md` can; the approvals stand in front of
+anything that acts.
+
 ## Unattended runs (2026-12-01)
 
 `mochiii -p ... --allow ...` runs with nobody to answer a question

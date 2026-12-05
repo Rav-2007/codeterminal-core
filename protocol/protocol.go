@@ -355,8 +355,8 @@ type PromptRequest struct {
 	Mode       string `json:"mode,omitempty"`
 
 	// Attached is command output sent with this one question (attached.go).
-	Attached []AttachedOutput `json:"attached,omitempty"`
-
+	Attached     []AttachedOutput `json:"attached,omitempty"`
+	PromptExtras                  // fields added after 2026-12-05 (extras.go): this struct keeps its lines
 	// ReasoningEffort asks the model to think before it answers, for THIS TURN
 	// ONLY: "low", "medium" or "high". Absent means the tier's own setting, which
 	// is what every existing client sends. Any other value is ignored (and
