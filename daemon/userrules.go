@@ -345,7 +345,7 @@ func (s *Server) withUserRules(systemPrompt string) string {
 // withUserRulesFor is withUserRules for the connection hs opened: an unattended
 // one takes MOCHIII.md only when it said --trust-project (headless.go).
 func (s *Server) withUserRulesFor(hs protocol.HandshakeRequest, systemPrompt string) string {
-	return s.withUserRulesAs(instructionsUseFor(hs), systemPrompt)
+	return s.withUserRulesAs(instructionsUseFor(hs), systemPrompt) + proposeOnlyNote(hs) // headless.go
 }
 
 func (s *Server) withUserRulesAs(use instructionsUse, systemPrompt string) string {

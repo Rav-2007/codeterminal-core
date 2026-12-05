@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"mochiii/daemon/mcp"
 	"mochiii/protocol"
@@ -247,4 +248,89 @@ func TestTheDaemonSaysItTakesUnattendedRuns(t *testing.T) {
 		}
 	}
 	t.Errorf("features %v lack %q", s.features(), protocol.FeatureUnattended)
+}
+
+// AN UNATTENDED RUN'S LIMITS STOP THE TURN IN THE DAEMON, so it ends with an
+// answer and its bill rather than a hang-up: --max-calls counts the tool calls
+// dispatched (lookupForTurn), --timeout runs from the turn's start. An
+// attended connection, and one that declared no limits, get no check.
+//
+// Neuter checks: drop countedCall from lookupForTurn; make budgetForConn
+// return bud unchanged.
+func TestAnUnattendedRunsLimitsStopTheTurn(t *testing.T) {
+	s, _ := stageProject(t, map[string]string{"a.go": "package a\n"})
+	s.cfg = &Config{MCP: MCPConfig{Enabled: true}}
+	registry, _ := s.buildRegistry(context.Background(), quietLogger(), &proposalSink{}, "")
+	t.Cleanup(func() { _ = registry.Close() })
+
+	ctx := unattendedCtx(protocol.CapMaxCallsPrefix + "2")
+	bud := s.budgetForConn(ctx, budget{})
+	if bud.taskCheck == nil || bud.taskCheck(0) != nil {
+		t.Fatal("no check, or a stop before any call")
+	}
+	for i := 0; i < 2; i++ {
+		if _, _, err := lookupForTurn(ctx, registry, "builtin"+mcp.QualifiedNameSeparator+"read_file"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if stop := bud.taskCheck(0); stop == nil || stop.Reason != protocol.IncompleteMaxCalls {
+		t.Errorf("after 2 calls with --max-calls 2: %+v", stop)
+	}
+
+	ctx = unattendedCtx(protocol.CapTimeoutMSPrefix + "1")
+	bud = s.budgetForConn(ctx, budget{})
+	time.Sleep(5 * time.Millisecond)
+	if stop := bud.taskCheck(0); stop == nil || stop.Reason != protocol.IncompleteTimeout {
+		t.Errorf("past --timeout 1ms: %+v", stop)
+	}
+
+	inner := &protocol.IncompleteInfo{Reason: "task"}
+	if stop := s.budgetForConn(unattendedCtx(protocol.CapMaxCallsPrefix+"9"), budget{taskCheck: func(int) *protocol.IncompleteInfo { return inner }}).taskCheck(0); stop != inner {
+		t.Errorf("the turn's own check was not asked first: %+v", stop)
+	}
+	for _, c := range []context.Context{unattendedCtx(), withConnFlags(context.Background(), protocol.HandshakeRequest{
+		Capabilities: []string{protocol.CapToolApproval, protocol.CapMaxCallsPrefix + "2"}})} {
+		if s.budgetForConn(c, budget{}).taskCheck != nil {
+			t.Error("a connection without unattended limits got a check")
+		}
+	}
+}
+
+// A RUN THAT WRITES NO EDITS SAYS SO TO THE MODEL, which otherwise reports a
+// fix nobody will apply ("I fixed the typo", a real model, 2026-12-02).
+//
+// Neuter check: make proposeOnlyNote return "".
+func TestARunThatWritesNothingTellsTheModel(t *testing.T) {
+	s := &Server{cfg: &Config{}, logger: quietLogger()}
+	say := func(caps ...string) bool {
+		return strings.Contains(s.withUserRulesFor(protocol.HandshakeRequest{Capabilities: caps}, "SYSTEM"), "THIS RUN WRITES NO FILES")
+	}
+	if !say(protocol.CapUnattended, protocol.CapProposeOnly) {
+		t.Error("a propose-only run was not told")
+	}
+	if say(protocol.CapUnattended) || say(protocol.CapProposeOnly) {
+		t.Error("a run that writes, or an attended one, was told it writes nothing")
+	}
+
+	// AND THE PROPOSAL'S OWN RESULT SAYS IT: on a real model the system message
+	// alone did not stop "I fixed the typo".
+	srv, _ := stageProject(t, map[string]string{"a.go": "package a\n\nconst S = \"helo\"\n"})
+	srv.cfg = &Config{MCP: MCPConfig{Enabled: true}}
+	registry, _ := srv.buildRegistry(context.Background(), quietLogger(), &proposalSink{}, "")
+	t.Cleanup(func() { _ = registry.Close() })
+	args := json.RawMessage(`{"path":"a.go","search":"\"helo\"","replace":"\"hello\""}`)
+	edit := "builtin" + mcp.QualifiedNameSeparator + "propose_edit"
+	told := func(ctx context.Context) bool {
+		res, err := registry.Call(ctx, edit, args)
+		if err != nil || res.IsError {
+			t.Fatalf("propose_edit: %v %+v", err, res)
+		}
+		return strings.Contains(res.Content, "THIS RUN WRITES NO FILES")
+	}
+	if !told(unattendedCtx(protocol.CapProposeOnly)) {
+		t.Error("a propose-only run's proposal result does not say nothing is written")
+	}
+	if told(unattendedCtx()) || told(context.Background()) {
+		t.Error("a run that writes, or an attended one, was told its proposal is not written")
+	}
 }

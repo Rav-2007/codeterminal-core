@@ -2,7 +2,12 @@ package main
 
 import (
 	"context"
+	"fmt"
+	"strconv"
 	"strings"
+	"sync"
+	"sync/atomic"
+	"time"
 
 	"mochiii/daemon/mcp"
 	"mochiii/protocol"
@@ -50,7 +55,21 @@ type connFlags struct {
 	unattended   bool
 	trustProject bool
 	noPersist    bool
+	proposeOnly  bool            // it writes no edits (protocol.CapProposeOnly)
 	mcp          map[string]bool // third-party servers an unattended run may use
+	// maxCalls and timeout are the run's own limits (protocol.CapMaxCallsPrefix,
+	// CapTimeoutMSPrefix), and limits what the connection has used of them.
+	maxCalls int
+	timeout  time.Duration
+	limits   *connLimits
+}
+
+// connLimits is what an unattended connection has used of its limits: the
+// tool calls it has dispatched, and the deadline its first turn set.
+type connLimits struct {
+	once     sync.Once
+	deadline time.Time
+	calls    atomic.Int64
 }
 
 type connFlagsKey struct{}
@@ -62,6 +81,7 @@ func withConnFlags(ctx context.Context, hs protocol.HandshakeRequest) context.Co
 		unattended:   hs.HasCapability(protocol.CapUnattended),
 		trustProject: hs.HasCapability(protocol.CapTrustProject),
 		noPersist:    hs.HasCapability(protocol.CapNoPersist),
+		proposeOnly:  hs.HasCapability(protocol.CapProposeOnly),
 	}
 	for _, c := range hs.Capabilities {
 		if name, ok := strings.CutPrefix(c, protocol.CapAllowMCPPrefix); ok && name != "" {
@@ -70,6 +90,15 @@ func withConnFlags(ctx context.Context, hs protocol.HandshakeRequest) context.Co
 			}
 			f.mcp[name] = true
 		}
+		if n, ok := positiveAfter(c, protocol.CapMaxCallsPrefix); ok {
+			f.maxCalls = n
+		}
+		if n, ok := positiveAfter(c, protocol.CapTimeoutMSPrefix); ok {
+			f.timeout = time.Duration(n) * time.Millisecond
+		}
+	}
+	if f.unattended && (f.maxCalls > 0 || f.timeout > 0) {
+		f.limits = &connLimits{}
 	}
 	return context.WithValue(ctx, connFlagsKey{}, f)
 }
@@ -179,4 +208,96 @@ func instructionsUseOf(f connFlags) instructionsUse {
 // instructionsUseFor is instructionsUseOf for a handshake.
 func instructionsUseFor(hs protocol.HandshakeRequest) instructionsUse {
 	return instructionsUseOf(connFlagsOf(withConnFlags(context.Background(), hs)))
+}
+
+// positiveAfter is the positive number after prefix in c.
+func positiveAfter(c, prefix string) (int, bool) {
+	v, ok := strings.CutPrefix(c, prefix)
+	if !ok {
+		return 0, false
+	}
+	n, err := strconv.Atoi(v)
+	return n, err == nil && n > 0
+}
+
+// AN UNATTENDED RUN'S LIMITS END ITS TURN HERE, NOT BY A HANG-UP. The client
+// used to close the connection at --max-calls or --timeout, and a turn whose
+// client hung up sends no Done: what it had billed was lost (usage 0 in the
+// json, 2026-12-02). The daemon now stops the turn at them as at any ceiling
+// (budgetStop asks taskCheck first), answers from what was done, and sends
+// the Done with the bill. Not a long task's segment, whose own check replaces
+// this one (agentloop.go): the client still enforces them for --task runs.
+
+// budgetForConn is bud with the connection's limits, if it declared any.
+func (s *Server) budgetForConn(ctx context.Context, bud budget) budget {
+	f := connFlagsOf(ctx)
+	if f.limits == nil {
+		return bud
+	}
+	f.limits.once.Do(func() {
+		if f.timeout > 0 {
+			f.limits.deadline = time.Now().Add(f.timeout)
+		}
+	})
+	reserve := min(maxWrapUpReserve, f.timeout/5) // time kept for the answer, as turnreport.go keeps it
+	inner := bud.taskCheck
+	bud.taskCheck = func(calls int) *protocol.IncompleteInfo {
+		if inner != nil {
+			if stop := inner(calls); stop != nil {
+				return stop
+			}
+		}
+		return f.limits.reached(f.maxCalls, f.timeout, reserve)
+	}
+	return bud
+}
+
+// reached is the limit the run has met, or nil.
+func (l *connLimits) reached(maxCalls int, timeout, reserve time.Duration) *protocol.IncompleteInfo {
+	if maxCalls > 0 && l.calls.Load() >= int64(maxCalls) {
+		return &protocol.IncompleteInfo{Reason: protocol.IncompleteMaxCalls,
+			Detail: fmt.Sprintf("this run reached its --max-calls of %d tool calls before finishing.", maxCalls)}
+	}
+	if !l.deadline.IsZero() && time.Now().After(l.deadline.Add(-reserve)) {
+		return &protocol.IncompleteInfo{Reason: protocol.IncompleteTimeout,
+			Detail: fmt.Sprintf("this run reached its --timeout of %s before finishing.", timeout)}
+	}
+	return nil
+}
+
+// countedCall counts a tool call dispatched on an unattended connection with
+// limits (lookupForTurn), and passes err through.
+func countedCall(ctx context.Context, err error) error {
+	if l := connFlagsOf(ctx).limits; l != nil && err == nil {
+		l.calls.Add(1)
+	}
+	return err
+}
+
+// proposeOnlyNote is what the system message adds for an unattended run that
+// writes no edits: the model is told, so its answer does not say it changed a
+// file nobody will change.
+func proposeOnlyNote(hs protocol.HandshakeRequest) string {
+	if f := connFlagsOf(withConnFlags(context.Background(), hs)); !f.unattended || !f.proposeOnly {
+		return ""
+	}
+	return "\n\nTHIS RUN WRITES NO FILES. It was started by a script without --allow edit: every edit you " +
+		"propose is reported to a person as a diff for them to apply, and nothing in the project is changed. " +
+		"In your answer, say what you propose to change and why; never say that a file was fixed or changed."
+}
+
+// proposedIn is a proposal tool's result as an unattended run that writes no
+// edits gives it to the model: "Done: changed lines ..." gains the line that
+// nobody will apply it. The system message says so too (proposeOnlyNote), and
+// on a real model that was not enough (2026-12-02): the tool's own "Done" is
+// what the answer echoes. Used as proposedIn(ctx)(handler(...)).
+func proposedIn(ctx context.Context) func(mcp.Result, error) (mcp.Result, error) {
+	return func(res mcp.Result, err error) (mcp.Result, error) {
+		if f := connFlagsOf(ctx); err == nil && !res.IsError && f.unattended && f.proposeOnly {
+			res.Content += "\n\nTHIS RUN WRITES NO FILES (it was started without --allow edit): this change is " +
+				"only reported to a person as a diff to apply. In your answer, say you propose it; do not say " +
+				"the file was fixed or changed."
+		}
+		return res, err
+	}
 }
