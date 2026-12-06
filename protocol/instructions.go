@@ -65,6 +65,10 @@ const (
 	// InstructionsActionSkills lists the skills, the user's own and the
 	// project's, in InstructionsResponse.SkillList.
 	InstructionsActionSkills = "skills"
+	// InstructionsActionSkillFetch fetches the skill at the GitHub link in Text
+	// and answers with it in InstructionsResponse.Fetched, for /skills add to
+	// show. Nothing is written: the user's yes does that, in the client.
+	InstructionsActionSkillFetch = "skill_fetch"
 )
 
 // InstructionsDraftMode is the PromptRequest.Mode of /instructions draft: a
@@ -132,6 +136,27 @@ type SkillInfo struct {
 	Problem string `json:"problem,omitempty"`
 }
 
+// SkillFetch is a skill fetched for /skills add, read by the daemon's parser.
+type SkillFetch struct {
+	// From is the link as fetched.
+	From string `json:"from"`
+	// Info is the skill as a turn would read it; Info.Problem says why it would
+	// not be used, and then nothing should be added.
+	Info SkillInfo `json:"info"`
+	// Files are the folder's files, SKILL.md first, at their paths in it.
+	Files []SkillFile `json:"files,omitempty"`
+	// Skipped says which files were left out, and why.
+	Skipped []string `json:"skipped,omitempty"`
+	// Folders, when the link holds no SKILL.md, are links to its folders.
+	Folders []string `json:"folders,omitempty"`
+}
+
+// SkillFile is one fetched file.
+type SkillFile struct {
+	Path string `json:"path"`
+	Data []byte `json:"data"`
+}
+
 // InstructionsResponse answers an InstructionsRequest.
 type InstructionsResponse struct {
 	ProtocolVersion int `json:"protocol_version"`
@@ -151,6 +176,8 @@ type InstructionsResponse struct {
 	BackupDir string `json:"backup_dir,omitempty"`
 	// SkillList answers InstructionsActionSkills.
 	SkillList []SkillInfo `json:"skill_list,omitempty"`
+	// Fetched answers InstructionsActionSkillFetch.
+	Fetched *SkillFetch `json:"fetched,omitempty"`
 	// Error is why the request was not done, in words for the user.
 	Error string `json:"error,omitempty"`
 }

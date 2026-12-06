@@ -72,9 +72,35 @@ planted instruction cannot leave a skill behind.
 /skills                          # yours and this project's, what each narrows to, and what was ignored
 /skills <name> <request>         # run one for this request
 /skills new release-notes        # a project skill to fill in (--mine: one of yours)
-/skills import                   # copy this project's .claude/skills/ here (--mine: into yours)
+/skills add <github link>        # fetch a skill, show it, add it on your yes (--mine: to yours)
+/skills import                   # copy this project's .claude/skills/ here (--mine: your ~/.claude/skills/ into yours)
 /skills share                    # let git see .mochiii/skills/ (the rest of .mochiii/ stays ignored)
 ```
+
+## Skills others wrote
+
+Skills shared on GitHub (Anthropic's, and the collections that list them) are
+in the same format, so they work here. Two ways to bring one in:
+
+- **`/skills add <link>`**, with the link of the folder that holds the
+  `SKILL.md` (`https://github.com/owner/repo/tree/main/skills/pdf`). Mochiii
+  fetches it and shows you the whole `SKILL.md`, what in its front matter is
+  ignored, its other files, and which of those are scripts. Nothing is written
+  until you say `y`, and never over a skill that is there. Without `--mine` it
+  joins the project's skills; with `--mine` it is yours, used in every project
+  without a question, so read it first. A link to a folder without a
+  `SKILL.md` (a whole collection) lists its folders to add one from. Only
+  public github.com links; GitHub allows 60 listings an hour without an
+  account, and a skill takes one per folder.
+- **`/skills import --mine`** copies the skills you already use in Claude Code
+  (`~/.claude/skills/`) into yours; `/skills import` copies a project's
+  `.claude/skills/`.
+
+**A skill built around scripts only partly works.** Mochiii never runs a
+skill's scripts (`scripts/fill.py`, …). The model can read them, and run one
+with its own tools under your approval settings, the way it would run any
+command; a skill that is instructions alone (a review checklist, a debugging
+method, release steps) works fully.
 
 ## Elsewhere
 

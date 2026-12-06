@@ -87,6 +87,9 @@ type instructionsUI struct {
 	// writes one. At most one of the two is open.
 	menu   *instructionsMenu
 	editor *instructionsEditor
+	// adding is /skills add: a skill being fetched, or fetched and asked about
+	// (skills.go).
+	adding *skillAdd
 	// review follows an edit to MOCHIII.md through a review
 	// (watchInstructionsReview).
 	review instructionsReviewWatch
@@ -130,7 +133,9 @@ type instructionsReviewWatch struct {
 }
 
 // open reports whether something of this file holds the keys.
-func (u instructionsUI) open() bool { return u.asked != nil || u.menu != nil || u.editor != nil }
+func (u instructionsUI) open() bool {
+	return u.asked != nil || u.menu != nil || u.editor != nil || u.adding.asking()
+}
 
 // editorRoom is how much of one paste the write box can take: 0 when closed.
 func (u instructionsUI) editorRoom() int {
@@ -168,6 +173,7 @@ const (
 	whyImport                          // the panel's i: the text goes into the box
 	whyDraft                           // a reviewed draft was applied: use it
 	whySkills                          // /skills: the list (skills.go)
+	whySkillAdd                        // /skills add: a fetched skill to show (skills.go)
 )
 
 // instructionsResultMsg is the daemon's answer, with what it answers.
@@ -561,6 +567,9 @@ func (m chatModel) beginInstructionsDraft() (tea.Model, tea.Cmd) {
 
 // handleInstructionsResult takes every answer of the daemon's.
 func (m chatModel) handleInstructionsResult(msg instructionsResultMsg) (tea.Model, tea.Cmd) {
+	if msg.why == whySkillAdd {
+		return m.skillFetched(msg) // skills.go: a fetch carries no state
+	}
 	if msg.failure() == "" {
 		st := msg.resp.InstructionsState
 		m.instr.state = &st
@@ -818,6 +827,8 @@ func (m chatModel) renderPanel(transcript, bottomLine, help string) (string, str
 			line = "Use this project's " + about + "?  …"
 		}
 		return transcript, m.promptBox(accentStyle.Render(line)), helpStyle.Render(instructionsQuestionHelp)
+	case m.instr.adding.asking():
+		return transcript, m.promptBox(accentStyle.Render(m.instr.adding.question())), helpStyle.Render("y adds it · n or esc does not")
 	case m.instr.editor != nil:
 		return m.renderInstructionsEditor(m.viewport.Width, m.viewport.Height),
 			m.promptBox(accentStyle.Render("writing " + protocol.InstructionsFile)), helpStyle.Render("ctrl+s saves it · esc cancels")
@@ -836,6 +847,9 @@ func (m chatModel) handlePanelKey(msg tea.KeyMsg) (tea.Model, tea.Cmd, bool) {
 	switch {
 	case m.instr.asked != nil:
 		next, cmd := m.answerInstructionsQuestion(msg)
+		return next, cmd, true
+	case m.instr.adding.asking():
+		next, cmd := m.answerSkillAdd(msg)
 		return next, cmd, true
 	case m.instr.editor != nil:
 		next, cmd := m.instructionsEditorKey(msg)

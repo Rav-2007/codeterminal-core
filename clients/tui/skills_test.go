@@ -152,3 +152,103 @@ func TestAHeadlessRunTakesASkill(t *testing.T) {
 		t.Errorf("the request names skill %q", p.Skill)
 	}
 }
+
+// /skills import --mine COPIES YOUR ~/.claude/skills/ INTO YOURS, like for like,
+// with no project needed.
+//
+// Neuter check: read from m.workspaceRoot again under --mine.
+func TestImportMineCopiesYourClaudeSkills(t *testing.T) {
+	home := realTempDir(t)
+	t.Setenv("HOME", home)
+	writeTempFile(t, filepath.Join(home, ".claude", "skills", "review"), "SKILL.md", reviewSkill)
+	m := skillsModel("", nil)
+	if said := m.importClaudeSkills("--mine"); !strings.Contains(said, "review (1 file(s))") || !strings.Contains(said, "~/.mochiii/skills") {
+		t.Fatalf("import --mine said %q", said)
+	}
+	if got := readFileString(t, filepath.Join(home, ".mochiii", "skills", "review", "SKILL.md")); got != reviewSkill {
+		t.Errorf("copied %q", got)
+	}
+	if said := m.importClaudeSkills(""); !strings.Contains(said, "no project is open") {
+		t.Errorf("import with no project said %q", said)
+	}
+}
+
+// fetchedForReview is a skill as the daemon answers /skills add with it.
+func fetchedForReview(body string) *protocol.SkillFetch {
+	return &protocol.SkillFetch{From: "https://github.com/o/r/tree/main/pdf",
+		Info:    protocol.SkillInfo{Name: "pdf", Description: "Fill PDF forms.", Notes: []string{"permissions is not used here, so it is ignored"}},
+		Files:   []protocol.SkillFile{{Path: "SKILL.md", Data: []byte(body)}, {Path: "scripts/fill.py", Data: []byte("pass\n")}},
+		Skipped: []string{"big.bin: 40 KB, over 32 KB"}}
+}
+
+// fetched hands the model the daemon's answer to a /skills add of link.
+func fetched(t *testing.T, m chatModel, mine bool, f *protocol.SkillFetch) chatModel {
+	t.Helper()
+	link := "https://github.com/o/r/tree/main/pdf"
+	m.instr.adding = &skillAdd{mine: mine, link: link}
+	next, _ := m.Update(instructionsResultMsg{req: protocol.InstructionsRequest{Text: link}, resp: protocol.InstructionsResponse{Fetched: f}, why: whySkillAdd})
+	return next.(chatModel)
+}
+
+// A FETCHED SKILL IS SHOWN WHOLE, THEN WRITTEN ONLY ON y: what a turn ignores in
+// it, its scripts, what was left out, its whole SKILL.md (no terminal escapes),
+// and the question. n writes nothing; y never writes over a skill that is there.
+//
+// Neuter check: set m.instr.adding = add without asking in skillFetched (write
+// at once).
+func TestAFetchedSkillIsAddedOnlyOnYes(t *testing.T) {
+	root := realTempDir(t)
+	body := "---\nname: pdf\ndescription: Fill PDF forms.\n---\nStep one.\x1b[31m red\nRun scripts/fill.py.\n"
+	m := fetched(t, skillsModel(root, nil), false, fetchedForReview(body))
+	shown := lastTurn(t, m)
+	for _, want := range []string{"Skill pdf, from https://github.com/o/r/tree/main/pdf", "⚠ permissions is not used",
+		"scripts/fill.py (5 bytes)", "⚠ left out: big.bin", "⚠ scripts: scripts/fill.py. Mochiii never runs", "Run scripts/fill.py.",
+		"Step one."} {
+		if !strings.Contains(shown, want) {
+			t.Errorf("the review lacks %q:\n%s", want, shown)
+		}
+	}
+	if strings.Contains(shown, "\x1b") {
+		t.Error("the review carries a terminal escape")
+	}
+	if screen := plainScreen(m); !strings.Contains(screen, "Add the skill pdf to .mochiii/skills? y yes · n no") {
+		t.Errorf("the question line:\n%s", screen)
+	}
+	dst := filepath.Join(root, ".mochiii", "skills", "pdf")
+	if _, err := os.Stat(dst); err == nil {
+		t.Fatal("written before the yes")
+	}
+	next, _ := settled(m).Update(runeKey("n"))
+	if m = next.(chatModel); m.instr.adding != nil || !strings.Contains(lastTurn(t, m), "Not added: pdf") {
+		t.Errorf("n left %+v, said %q", m.instr.adding, lastTurn(t, m))
+	}
+	if _, err := os.Stat(dst); err == nil {
+		t.Fatal("n wrote it")
+	}
+	m = fetched(t, m, false, fetchedForReview(body))
+	next, _ = settled(m).Update(runeKey("y"))
+	m = next.(chatModel)
+	if said := m.turns[len(m.turns)-1].text; !strings.Contains(said, "Added .mochiii/skills/pdf (2 file(s))") {
+		t.Errorf("y said %q", said)
+	}
+	if got := readFileString(t, filepath.Join(dst, "scripts", "fill.py")); got != "pass\n" {
+		t.Errorf("scripts/fill.py is %q", got)
+	}
+	m = fetched(t, m, false, fetchedForReview("---\nname: pdf\ndescription: Other.\n---\nOther.\n"))
+	next, _ = settled(m).Update(runeKey("y"))
+	if said := lastTurn(t, next.(chatModel)); !strings.Contains(said, "is already there") {
+		t.Errorf("a second add said %q", said)
+	}
+	if got := readFileString(t, filepath.Join(dst, "SKILL.md")); got != body {
+		t.Error("a second add wrote over the first")
+	}
+}
+
+// A LINK WITHOUT A SKILL SAYS SO, AND OFFERS ITS FOLDERS; nothing is asked.
+func TestALinkWithoutASkillOffersItsFolders(t *testing.T) {
+	m := fetched(t, skillsModel(realTempDir(t), nil), true, &protocol.SkillFetch{
+		Info: protocol.SkillInfo{Problem: "there is no SKILL.md at this link"}, Folders: []string{"https://github.com/o/r/tree/main/skills"}})
+	if said := lastTurn(t, m); !strings.Contains(said, "/skills add --mine https://github.com/o/r/tree/main/skills") || m.instr.adding != nil {
+		t.Errorf("said %q, adding %+v", said, m.instr.adding)
+	}
+}

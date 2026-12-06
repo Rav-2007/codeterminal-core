@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	tea "github.com/charmbracelet/bubbletea"
+	"github.com/charmbracelet/x/ansi"
 
 	"mochiii/editapply"
 	"mochiii/protocol"
@@ -36,7 +37,8 @@ import (
 const skillsUsage = "/skills                     your skills and this project's, and any that are not used\n" +
 	"/skills <name> <request>    run one for this request: the turn has only the tools its allowed-tools names\n" +
 	"/skills new <name>          write a project skill to fill in (/skills new --mine <name>: one of yours)\n" +
-	"/skills import              copy this project's .claude/skills/ here (--mine: into yours), to read and keep\n" +
+	"/skills add <github link>   fetch a skill, show it, and add it to the project if you say yes (--mine: to yours)\n" +
+	"/skills import              copy this project's .claude/skills/ here (--mine: your ~/.claude/skills/ into yours)\n" +
 	"/skills share               let git see .mochiii/skills/, so the project's skills can be committed"
 
 // skillTemplate is what /skills new writes; %s is the name.
@@ -236,6 +238,8 @@ func (m chatModel) skillsCommand(args string) (tea.Model, tea.Cmd) {
 		return m.sayLocally(m.newSkill(rest))
 	case "import":
 		return m.sayLocally(m.importClaudeSkills(rest))
+	case "add":
+		return m.addSkill(rest)
 	case "share":
 		return m.sayLocally(shareProjectSkills(m.workspaceRoot))
 	case "help":
@@ -348,16 +352,24 @@ func (m chatModel) newSkill(args string) string {
 	return msg
 }
 
-// importClaudeSkills is /skills import [--mine]: the project's
-// .claude/skills/<name>/ folders copied into the project's .mochiii/skills (or
-// the user's own), file by file: never over a skill that is there, links never
-// followed, bounded. Copied to be read and kept, not run.
+// importClaudeSkills is /skills import [--mine]: Claude Code's skill folders
+// copied like for like, the project's .claude/skills/<name>/ into its
+// .mochiii/skills, or with --mine the user's ~/.claude/skills/<name>/ into
+// ~/.mochiii/skills, file by file: never over a skill that is there, links
+// never followed, bounded. Copied to be read and kept, not run.
 func (m chatModel) importClaudeSkills(args string) string {
 	mine := strings.TrimSpace(args) == "--mine"
-	if m.workspaceRoot == "" {
-		return "⚠ no project is open here, so there is no .claude/skills/ to copy"
+	from, fromShown := m.workspaceRoot, "This project"
+	if mine {
+		home, err := os.UserHomeDir()
+		if err != nil {
+			return "⚠ your home folder is unknown: " + sanitizeText(err.Error())
+		}
+		from, fromShown = home, "Your home folder"
+	} else if m.workspaceRoot == "" {
+		return "⚠ no project is open here, so there is no .claude/skills/ to copy (--mine copies your ~/.claude/skills/)"
 	}
-	src, err := os.OpenRoot(m.workspaceRoot)
+	src, err := os.OpenRoot(from)
 	if err != nil {
 		return "⚠ " + sanitizeText(err.Error())
 	}
@@ -368,7 +380,7 @@ func (m chatModel) importClaudeSkills(args string) string {
 	}
 	names := skillFolders(src, claudeSkillsDir)
 	if len(names) == 0 {
-		return "This project has no skills in " + claudeSkillsDir + "/ to copy."
+		return fromShown + " has no skills in " + claudeSkillsDir + "/ to copy."
 	}
 	var copied, skipped []string
 	for i, name := range names {
@@ -472,4 +484,189 @@ func shareProjectSkills(projectRoot string) string {
 		return ".gitignore now lets git see " + protocol.ProjectSkillsDir + "/, so the project's skills can be committed."
 	}
 	return ".gitignore already lets git see " + protocol.ProjectSkillsDir + "/."
+}
+
+// /skills add.
+//
+// THE DAEMON FETCHES AND READS IT; THIS SHOWS IT AND WRITES IT ON A YES
+// (daemon/skillsadd.go). The whole SKILL.md is shown, with what a turn ignores
+// in it, its other files, and which of them are scripts Mochiii never runs.
+// Nothing is written until y, and never over a skill that is there.
+
+// untrustedText is fetched text made safe to show: every escape sequence out,
+// colours too (sanitizeText keeps those, for the model's own highlighting).
+func untrustedText(s string) string { return sanitizeText(ansi.Strip(s)) }
+
+// skillAdd is one /skills add: fetching while fetched is nil, then asked about.
+type skillAdd struct {
+	mine    bool
+	link    string
+	fetched *protocol.SkillFetch
+}
+
+// asking says the fetched skill waits for y or n.
+func (a *skillAdd) asking() bool { return a != nil && a.fetched != nil }
+
+func (a *skillAdd) question() string {
+	where := protocol.ProjectSkillsDir
+	if a.mine {
+		where = "~/" + personalSkillsRel
+	}
+	return "Add the skill " + untrustedText(a.fetched.Info.Name) + " to " + where + "?  y yes · n no"
+}
+
+// scriptExtensions are files a skill may tell the model to run. Said in the
+// review, because Mochiii never runs them as part of a skill.
+var scriptExtensions = map[string]bool{".py": true, ".sh": true, ".bash": true, ".js": true, ".mjs": true, ".ts": true,
+	".rb": true, ".pl": true, ".ps1": true, ".bat": true, ".cmd": true, ".go": true, ".php": true, ".lua": true}
+
+// addSkill is /skills add [--mine] <link>: the fetch, off the UI thread.
+func (m chatModel) addSkill(args string) (tea.Model, tea.Cmd) {
+	mine := false
+	if rest, ok := strings.CutPrefix(args, "--mine"); ok {
+		mine, args = true, strings.TrimSpace(rest)
+	}
+	link := strings.TrimSpace(args)
+	if link == "" || strings.ContainsAny(link, " \t") {
+		return m.sayLocally("/skills add <github link>: the link of a folder that holds a SKILL.md, e.g.\n" +
+			"/skills add https://github.com/owner/repo/tree/main/skills/name   (--mine: add it to yours, for every project)")
+	}
+	if !mine && m.workspaceRoot == "" {
+		return m.sayLocally("⚠ no project is open here; /skills add --mine <link> adds it to yours")
+	}
+	m.instr.adding = &skillAdd{mine: mine, link: link}
+	next, _ := m.sayLocally("Fetching " + untrustedText(link) + " …")
+	return next, submitInstructions(m.clientName, protocol.InstructionsActionSkillFetch, link, whySkillAdd)
+}
+
+// skillFetched shows what the daemon fetched and asks, or says why not.
+func (m chatModel) skillFetched(msg instructionsResultMsg) (tea.Model, tea.Cmd) {
+	add := m.instr.adding
+	if add == nil || add.fetched != nil || add.link != msg.req.Text {
+		return m, nil // an earlier /skills add, since replaced
+	}
+	m.instr.adding = nil
+	if why := msg.failure(); why != "" {
+		return m.sayLocally("⚠ not added: " + why)
+	}
+	f := msg.resp.Fetched
+	if f == nil {
+		return m.sayLocally("⚠ the Mochiii service answering here cannot fetch skills: update it, or restart it after updating")
+	}
+	if len(f.Folders) > 0 || (len(f.Files) == 0 && f.Info.Problem != "") {
+		text := "⚠ not added: " + untrustedText(f.Info.Problem) + "."
+		if len(f.Folders) > 0 {
+			text += " Its folders, to add one by:"
+			flag := ""
+			if add.mine {
+				flag = "--mine "
+			}
+			for _, l := range f.Folders {
+				text += "\n  /skills add " + flag + untrustedText(l)
+			}
+		}
+		return m.sayLocally(text)
+	}
+	review := skillAddReview(f, add.mine)
+	if f.Info.Problem != "" {
+		return m.sayLocally(review + "\n\n⚠ not added: " + untrustedText(f.Info.Problem) + ".")
+	}
+	add.fetched = f
+	m.instr.adding = add
+	m.noteQuestionShown()
+	return m.sayLocally(review)
+}
+
+// skillAddReview is what the user reads before the yes: the whole SKILL.md,
+// then, just above the question, the skill as a turn reads it and its files.
+func skillAddReview(f *protocol.SkillFetch, mine bool) string {
+	var b strings.Builder
+	info := f.Info
+	fmt.Fprintf(&b, "Skill %s, from %s\n", untrustedText(info.Name), untrustedText(f.From))
+	b.WriteString("──── SKILL.md ────\n")
+	b.WriteString(strings.TrimRight(untrustedText(string(f.Files[0].Data)), "\n"))
+	b.WriteString("\n──────────────────\n")
+	fmt.Fprintf(&b, "  when it is used: %s\n", untrustedText(info.Description))
+	if len(info.AllowedTools) > 0 {
+		fmt.Fprintf(&b, "  run with /skills: only %s\n", untrustedText(strings.Join(info.AllowedTools, ", ")))
+	}
+	for _, n := range info.Notes {
+		fmt.Fprintf(&b, "  ⚠ %s\n", untrustedText(n))
+	}
+	var files, scripts []string
+	total := 0
+	for _, file := range f.Files {
+		total += len(file.Data)
+		files = append(files, fmt.Sprintf("%s (%s)", untrustedText(file.Path), humanBytes(len(file.Data))))
+		if scriptExtensions[strings.ToLower(path.Ext(file.Path))] {
+			scripts = append(scripts, untrustedText(file.Path))
+		}
+	}
+	fmt.Fprintf(&b, "  files: %s, %s in all\n", strings.Join(files, ", "), humanBytes(total))
+	for _, sk := range f.Skipped {
+		fmt.Fprintf(&b, "  ⚠ left out: %s\n", untrustedText(sk))
+	}
+	if len(scripts) > 0 {
+		fmt.Fprintf(&b, "  ⚠ scripts: %s. Mochiii never runs a skill's scripts; a step that says to run one is "+
+			"left to the model's own tools, under your approval settings.\n", strings.Join(scripts, ", "))
+	}
+	if mine {
+		b.WriteString("\nRead it before you say yes: a skill of yours is used in every project, without a question.")
+	} else {
+		b.WriteString("\nRead it before you say yes: it joins this project's skills, used once you say yes to the project.")
+	}
+	return b.String()
+}
+
+// answerSkillAdd takes y or n to a fetched skill.
+func (m chatModel) answerSkillAdd(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
+	add := m.instr.adding
+	switch {
+	case msg.String() == "esc":
+	case !m.mayAnswer(msg, true):
+		return m, nil
+	case msg.String() == "y" || msg.String() == "Y":
+		m.instr.adding = nil
+		return m.sayLocally(m.installFetchedSkill(add))
+	case msg.String() != "n" && msg.String() != "N":
+		return m, nil
+	}
+	m.instr.adding = nil
+	return m.sayLocally("Not added: " + untrustedText(add.fetched.Info.Name) + ".")
+}
+
+// installFetchedSkill writes a fetched skill where the user chose, never over
+// one that is there.
+func (m chatModel) installFetchedSkill(add *skillAdd) string {
+	name := add.fetched.Info.Name
+	if !skillNamePattern.MatchString(name) {
+		return "⚠ not added: " + untrustedText(name) + " is not a skill name"
+	}
+	base, rel, shown, err := m.skillsBase(add.mine)
+	if err != nil {
+		return "⚠ not added: " + untrustedText(err.Error())
+	}
+	if dst, err := os.OpenRoot(base); err == nil {
+		_, statErr := dst.Lstat(path.Join(rel, name))
+		_ = dst.Close()
+		if statErr == nil {
+			return "⚠ not added: " + path.Join(shown, name) + " is already there; remove it first to replace it"
+		}
+	}
+	for _, f := range add.fetched.Files {
+		if !fs.ValidPath(f.Path) {
+			return "⚠ not added: " + untrustedText(f.Path) + " is not a path inside the skill"
+		}
+	}
+	for _, f := range add.fetched.Files {
+		if err := writeNewInRoot(base, path.Join(rel, name, f.Path), f.Data); err != nil {
+			return "⚠ " + untrustedText(path.Join(shown, name)) + " is only partly written: " + untrustedText(err.Error())
+		}
+	}
+	said := fmt.Sprintf("Added %s (%d file(s)). The model is told of it from your next question; /skills shows it, "+
+		"and /skills %s <request> runs it.", path.Join(shown, name), len(add.fetched.Files), name)
+	if !add.mine {
+		said += "\n" + shareProjectSkills(m.workspaceRoot)
+	}
+	return said
 }
