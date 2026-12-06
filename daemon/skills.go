@@ -332,6 +332,8 @@ func parseSkill(folder string, data []byte) (sk skill, why string) {
 			sk.AllowedTools, notes = skillAllowedTools(f.value)
 			sk.Notes = append(sk.Notes, notes...)
 		case "":
+		case "license", "version", "author", "authors", "tags", "metadata", "platforms", "compatibility", "homepage", "repository":
+			// About the skill, not what it may do: shared skills carry them.
 		default:
 			sk.Notes = append(sk.Notes, fmt.Sprintf("%s is not used here, so it is ignored: a skill can only narrow what a turn may do", f.key))
 		}

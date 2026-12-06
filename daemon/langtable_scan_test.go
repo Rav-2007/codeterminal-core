@@ -120,6 +120,10 @@ var fileKindSites = map[string]struct {
 	// spec is; it routes nothing to a language server.
 	"daemon/projectinstructions.go": {nonSourceFormat, 1},
 	"tui/usercommands.go":           {nonSourceFormat, 4},
+	// /skills add (2026-12-06) says which of a fetched skill's files are scripts,
+	// so the review can say Mochiii never runs them. A warning shown to the
+	// user, not a language decision: it routes nothing.
+	"tui/skills.go": {displayOnly, 1},
 }
 
 // scanRoots are the module directories whose production code could route on a

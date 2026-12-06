@@ -421,6 +421,15 @@ func (s *Server) instructionsAnswer(req protocol.InstructionsRequest) protocol.I
 	fail := func(format string, args ...any) protocol.InstructionsResponse {
 		return protocol.InstructionsResponse{Error: fmt.Sprintf(format, args...)}
 	}
+	if req.Action == protocol.InstructionsActionSkillFetch {
+		// Before the project and its lock: it reads no project, and a fetch
+		// can take seconds (skillsadd.go).
+		fetched, err := fetchSkill(req.Text)
+		if err != nil {
+			return fail("%v", err)
+		}
+		return protocol.InstructionsResponse{Fetched: fetched}
+	}
 	if s.workspace == "" {
 		return fail("this daemon serves no project, so there is no %s", protocol.InstructionsFile)
 	}
