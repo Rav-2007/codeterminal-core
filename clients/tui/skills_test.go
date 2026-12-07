@@ -160,6 +160,7 @@ func TestAHeadlessRunTakesASkill(t *testing.T) {
 func TestImportMineCopiesYourClaudeSkills(t *testing.T) {
 	home := realTempDir(t)
 	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home) // os.UserHomeDir on Windows
 	writeTempFile(t, filepath.Join(home, ".claude", "skills", "review"), "SKILL.md", reviewSkill)
 	m := skillsModel("", nil)
 	if said := m.importClaudeSkills("--mine"); !strings.Contains(said, "review (1 file(s))") || !strings.Contains(said, "~/.mochiii/skills") {
