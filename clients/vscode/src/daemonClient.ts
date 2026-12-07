@@ -513,6 +513,10 @@ export interface ToolApprovalRequest {
   // and is the grant to keep and send back with the spec's later turns
   // (PromptRequest.spec_grants). It names this exact command only.
   spec_grant?: string;
+  // auto is the daemon's one auto-approve rule applied to this call
+  // (daemon/autorule.go): asks empty or absent means Auto may answer yes; a
+  // reason means ask the person. Absent from an older daemon: then Auto asks.
+  auto?: { asks?: string };
 }
 
 // ToolApprovalResponse mirrors protocol.ToolApprovalResponse. It is the only

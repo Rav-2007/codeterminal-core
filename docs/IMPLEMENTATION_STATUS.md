@@ -299,11 +299,6 @@ chosen by a pre-registered eval rule ([`AGENT_WORKFLOW_EVAL.md`](AGENT_WORKFLOW_
   holding a hash of the arguments, never the arguments (`daemon/toolaudit.go`).
 
 **Gaps**
-- **Auto-approve is decided in each client, and the two differ.** The terminal's
-  (`autoSkips`, `clients/tui/autoapprove.go`) holds back only reads outside the project
-  and commands that run in the real project, so it answers `run_command` and
-  third-party calls. VS Code's parses the shell line and stops after untrusted content
-  (`clients/vscode/src/autoAccess.ts`).
 - No sandbox on macOS or Windows. `sandbox_exec` says so, and runs unconfined there.
 - `run_command`'s environment drops this product's key variables but is otherwise the
   user's own, and the command can read `~/.mochiii`. The read tools' refusal of that

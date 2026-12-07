@@ -58,33 +58,15 @@ var (
 )
 
 // autoSkips is why auto-approve leaves this question to the person, "" when it
-// answers it.
+// answers it. THE DAEMON DECIDES (daemon/autorule.go), and every question
+// carries its answer: one rule for the terminal and VS Code, so they never
+// answer the same call differently. A question without one is left to the
+// person -- and the daemon refuses an auto yes the rule did not give.
 func autoSkips(req protocol.ToolApprovalRequest) string {
-	if namesInstructions(req.Arguments) { // instructions.go: the agent's own instructions are the user's to change
-		return "it touches this project's instructions (" + protocol.InstructionsFile + ")"
+	if req.Auto == nil {
+		return "the Mochiii service asking predates the shared auto-approve rule: update it, or restart it after updating"
 	}
-	switch {
-	case req.OutsidePath != "":
-		return "it reads outside this project"
-	case req.InPlace:
-		return "it runs in the project itself, not a copy"
-	case req.ExecutesCode:
-		// Runs arbitrary code -- run_command (a real shell) or sandbox_exec.
-		// sandbox_exec is filesystem-confined by Landlock, so req.Confined is
-		// true, but its network reaches any address the egress filter does not
-		// deny: a build target that curls a file out runs unreviewed. PROVEN in
-		// the 2026-11-30 attack pass -- an injected sandbox_exec sent .env to an
-		// external host under auto-approve. A code-execution call always asks.
-		return "it runs a command, which can send your files anywhere"
-	case !req.Confined:
-		// A call whose effects are NOT confined to the turn's working copy --
-		// a third-party MCP tool, an unconfined read -- is one a single injected
-		// instruction turns into exfiltration. Auto-approve handles the local,
-		// reviewable, reversible work; this it always asks about, whatever else
-		// is on. (2026-11-30 red-team F2, owner's scope.)
-		return "it runs with access that is not confined to this project"
-	}
-	return ""
+	return req.Auto.Asks
 }
 
 // toggleAutoApprove is ctrl+space. Turned on while a question it covers is
@@ -143,8 +125,10 @@ func (m chatModel) answerAuto() (tea.Model, tea.Cmd) {
 // not change as it was, inline.go).
 func (m *chatModel) autoApplyEdits(cmd *tea.Cmd) bool {
 	applied := false
-	// An edit to MOCHIII.md stops it: it waits for the user's y (instructions.go).
-	for m.autoApprove && m.state == stateEditReview && m.reviewPrepared != nil && !editsInstructions(m.workspaceRoot, m.reviewPrepared) {
+	// An edit to MOCHIII.md, or to a file outside the project, stops it: it
+	// waits for the user's y, as in VS Code (daemon/autorule.go has the rule).
+	for m.autoApprove && m.state == stateEditReview && m.reviewPrepared != nil && m.reviewPrepared.OutsideRoot == "" &&
+		!editsInstructions(m.workspaceRoot, m.reviewPrepared) {
 		next, c := m.applyCurrentReviewEdit()
 		*m, *cmd, applied = next.(chatModel), tea.Batch(*cmd, c), true
 	}
@@ -166,8 +150,8 @@ func (m chatModel) autoCommand(args string) (tea.Model, tea.Cmd) {
 	next, cmd := m.setAutoApprove(on)
 	nm := next.(chatModel)
 	if on {
-		next, _ = nm.sayLocally(autoMarkOn + " auto-approve is on: tool calls run without asking, and edits are applied, except a read outside " +
-			"this project and a command that would run in the project folder itself. ctrl+space or /auto turns it off.")
+		next, _ = nm.sayLocally(autoMarkOn + " auto-approve is on: reading, searching and editing in this project run without asking. " +
+			"Commands, anything outside this project, other programs' tools and MOCHIII.md still ask. ctrl+space or /auto turns it off.")
 	} else {
 		next, _ = nm.sayLocally("auto-approve is off: every tool call and edit asks again.")
 	}

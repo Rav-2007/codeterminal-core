@@ -998,9 +998,9 @@ type ToolApprovalRequest struct {
 	// the grant a client that takes it stores and sends back (PromptRequest.
 	// SpecGrants). It is offered only for a command-running tool that is really
 	// sandboxed, in a turn with an active spec whose commands run in the
-	// private working copy. It covers exactly this command, however its
-	// arguments are spaced or ordered, and nothing else. Empty: not offered.
-	SpecGrant string `json:"spec_grant,omitempty"`
+	// private working copy; it covers exactly this command, however spaced or ordered. Empty: not offered.
+	SpecGrant      string `json:"spec_grant,omitempty"`
+	ApprovalExtras        // fields added after 2026-12-07 (extras.go): this struct keeps its lines
 }
 
 // Phases reported on ToolActivity.Phase.

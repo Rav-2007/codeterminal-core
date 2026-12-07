@@ -50,8 +50,7 @@ import { OPEN_CHAT_IN_NEW_WINDOW_COMMAND } from './chatWindow';
 import { ONCE_PER_SESSION, freshDegradations } from './degradedOnce';
 import { ChatLocation, chatElsewhereHtml, chatElsewhereOptions } from './chatElsewhere';
 import { activeWorkingFolder } from './workingFolder';
-import { AUTO_ASK_WHY, AutoAsk, autoAsks, autoPlace, insideProject } from './autoAccess';
-import { afterTaint, sourceIsUntrusted } from './autoTaint';
+import { autoAskLine, autoAsks, editAsks } from './autoAccess';
 import { askAutoConsent, autoAccepted, autoNeedsConsent } from './autoConsent';
 import { PlanItem, TaskProgress, TaskRun, isContinuation, progressText, stopKind } from './taskRun';
 import { ConnectOutcome, connectKey, hasConnectKey } from './connectBridge';
@@ -361,10 +360,6 @@ export class ChatPanel {
   // begun in Plan never auto-answers, whatever the button says later.
   private liveAuto = false;
   private planTurn = false;
-  // Set once a turn ingests untrusted external content (a web or MCP result);
-  // while set, Auto no longer auto-approves run_command/sandbox_exec (autoTaint).
-  // Reset at the start of every turn.
-  private turnTainted = false;
   private consentOpen = false;
 
   // THE LONG TASK (taskRun.ts): one per prompt, over as many turns as it takes.
@@ -1936,7 +1931,6 @@ export class ChatPanel {
     this.segmentRunning = true;
     this.segmentThoughts = '';
     this.segmentLooked.clear();
-    this.turnTainted = false;
     let usageSeen: TurnUsage | undefined;
     let check: WorkingCopyInfo | undefined;
     let stop: IncompleteInfo | undefined;
@@ -2041,10 +2035,6 @@ export class ChatPanel {
           if (activity.tool === 'read_file' && activity.target) {
             this.segmentLooked.add(activity.target);
           }
-          // A finished web or MCP result brings outside content into the turn.
-          if (activity.phase === 'succeeded' && sourceIsUntrusted(activity.server, activity.tool)) {
-            this.turnTainted = true;
-          }
           this.host.webview.postMessage({ type: 'toolActivity', activity });
         },
         // The spec workflow's reports, rendered as plain text by the webview.
@@ -2090,7 +2080,7 @@ export class ChatPanel {
           this.host.webview.postMessage({
             type: 'toolApproval',
             request: specGrant ? req : { ...req, spec_grant: undefined },
-            autoAsk: autoAsk ? AUTO_ASK_WHY[autoAsk] : undefined,
+            autoAsk: autoAsk ? autoAskLine(autoAsk) : undefined,
           });
         },
         // Level with the stored chat only if nobody else wrote to it first and
@@ -2366,15 +2356,13 @@ export class ChatPanel {
   }
 
   // autoVerdict is Auto's answer to one question: '' is yes, a reason is "ask,
-  // and say why", and undefined is "this is not a full-access turn".
-  private autoVerdict(req: ToolApprovalRequest): AutoAsk | undefined {
-    if (!this.liveAuto || this.planTurn || !autoAccepted()) {
+  // and say why", and undefined is "this is not a full-access turn". The
+  // reason is the daemon's: one rule for every client (daemon/autorule.go).
+  private autoVerdict(req: ToolApprovalRequest): string | undefined {
+    if (!this.liveAuto || this.planTurn || !autoAccepted() || !workspacePath()) {
       return undefined;
     }
-    const place = autoPlace(workspacePath());
-    if (!place) return undefined;
-    // Once the turn is tainted, a command runner that would auto-approve asks.
-    return afterTaint(autoAsks(req, place), req.tool, this.turnTainted);
+    return autoAsks(req);
   }
 
   private async onModeChanged(mode: string): Promise<void> {
@@ -2534,7 +2522,9 @@ export class ChatPanel {
       this.host.webview.postMessage({
         type: 'editProposal',
         edit: this.pendingBlocks[this.currentIndex],
-        autoAsk: this.asksBeforeSaving(this.pendingBlocks[this.currentIndex]) ? AUTO_ASK_WHY.outside : undefined,
+        autoAsk: this.asksBeforeSaving(this.pendingBlocks[this.currentIndex])
+          ? autoAskLine(editAsks(workspacePath(), this.pendingBlocks[this.currentIndex].file_path))
+          : undefined,
         index: this.currentIndex,
         total: this.pendingBlocks.length,
       });
@@ -2637,9 +2627,10 @@ export class ChatPanel {
   // -- same "no confirm prompt needed, just move on" shape as Apply's
   // advance, but nothing is sent over the wire.
   // asksBeforeSaving is the second gate, and the one that counts: whatever
-  // was answered before, Auto saves by itself only inside the project.
+  // was answered before, Auto saves by itself only inside the project, and
+  // never its MOCHIII.md (as the terminal's auto-approve).
   private asksBeforeSaving(edit: EditBlockWire): boolean {
-    return this.currentRunAutoApply && !insideProject(workspacePath(), edit.file_path);
+    return this.currentRunAutoApply && editAsks(workspacePath(), edit.file_path) !== '';
   }
 
   // skipForStop answers a held edit for a person who pressed Stop: not saved.

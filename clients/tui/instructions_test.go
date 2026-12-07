@@ -605,25 +605,6 @@ func TestAutoApproveStopsAtAnEditToMOCHIIImd(t *testing.T) {
 	}
 }
 
-// NOR DOES IT ANSWER A TOOL CALL THAT NAMES THE FILE, however it is spelt.
-//
-// Neuter check: drop the namesInstructions check from autoSkips.
-func TestAutoApproveAsksForACallThatNamesMOCHIIImd(t *testing.T) {
-	for _, args := range []string{`{"path":"MOCHIII.md"}`, `{"from":"x.md","to":"./mochiii.MD"}`,
-		`{"path":"MOCHII\u0049.md"}`, `{"paths":["a","docs/../MOCHIII.md"]}`, `not json MOCHIII.md`} {
-		req := inProjectRequest()
-		req.Arguments = args
-		if why := autoSkips(req); !strings.Contains(why, protocol.InstructionsFile) {
-			t.Errorf("auto-approve would answer a call with %s (it says %q)", args, why)
-		}
-	}
-	req := inProjectRequest()
-	req.Arguments = `{"path":"README.md"}`
-	if why := autoSkips(req); strings.Contains(why, protocol.InstructionsFile) {
-		t.Errorf("a call that does not name the file is held back for it: %q", why)
-	}
-}
-
 // A DRAFT THE USER APPLIED IS USED: they wrote it, through /instructions. An
 // edit they did not apply is not.
 //

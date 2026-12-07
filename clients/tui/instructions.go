@@ -1,7 +1,6 @@
 package tui
 
 import (
-	"encoding/json"
 	"errors"
 	"fmt"
 	"path/filepath"
@@ -924,37 +923,6 @@ func reviewWarning(root string, p *editapply.PreparedEdit) string {
 			"is answered with them. Auto-approve never applies this; only y does."
 	}
 	return ""
-}
-
-// namesInstructions reports whether a tool call's arguments name MOCHIII.md
-// anywhere: a path, a command, any value. Decoded first, so an escape cannot
-// spell it past this.
-func namesInstructions(arguments string) bool {
-	var v any
-	if err := json.Unmarshal([]byte(arguments), &v); err != nil {
-		return strings.Contains(strings.ToLower(arguments), strings.ToLower(protocol.InstructionsFile))
-	}
-	return valueNamesInstructions(v)
-}
-
-func valueNamesInstructions(v any) bool {
-	switch t := v.(type) {
-	case string:
-		return strings.Contains(strings.ToLower(t), strings.ToLower(protocol.InstructionsFile))
-	case []any:
-		for _, x := range t {
-			if valueNamesInstructions(x) {
-				return true
-			}
-		}
-	case map[string]any:
-		for k, x := range t {
-			if valueNamesInstructions(k) || valueNamesInstructions(x) {
-				return true
-			}
-		}
-	}
-	return false
 }
 
 // watchInstructionsReview runs after every message (afterUpdate). It follows an
