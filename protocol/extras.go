@@ -54,3 +54,20 @@ type PromptExtras struct {
 	// when its allowed-tools names tools, gives the turn only those. Additive.
 	Skill string `json:"skill,omitempty"`
 }
+
+// ApprovalExtras is embedded in ToolApprovalRequest.
+type ApprovalExtras struct {
+	// Auto is the daemon's answer for a client whose auto-approve is on: ONE
+	// RULE FOR EVERY CLIENT (daemon/autorule.go), so the terminal and VS Code
+	// never answer the same call differently. nil from a daemon that predates
+	// it: auto-approve then answers nothing, and the person is asked. Additive.
+	Auto *AutoVerdict `json:"auto,omitempty"`
+}
+
+// AutoVerdict is whether auto-approve may answer one call.
+type AutoVerdict struct {
+	// Asks is why auto-approve leaves this call to the person, in words for
+	// them ("it runs a command, which can send your files anywhere"); "" means
+	// it may answer yes.
+	Asks string `json:"asks,omitempty"`
+}

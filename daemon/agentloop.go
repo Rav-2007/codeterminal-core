@@ -1706,7 +1706,7 @@ func (s *Server) resolveExecutable(
 	// hide a launch, and silence could.
 	startsProgram := launch.Needed || (spec.LaunchesSubprocess && launch.Program == "")
 
-	answer := askApproval(ctx, appr, protocol.ToolApprovalRequest{
+	answer := askApproval(ctx, appr, s.withAutoVerdict(protocol.ToolApprovalRequest{ // autorule.go
 		CallID:    call.ID,
 		Server:    spec.Server,
 		Tool:      spec.Name,
@@ -1757,7 +1757,7 @@ func (s *Server) resolveExecutable(
 		InPlace:     inPlace,
 		Detail:      spec.Description,
 		SpecGrant:   specGrant,
-	})
+	}))
 
 	source, _ := auditSourceFor(answer)
 	decision := toolDecision{

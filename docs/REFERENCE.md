@@ -776,9 +776,13 @@ the terminal or the system takes that key — a Mac switches keyboard language
 with it. While it is on, a tool call that would ask runs as if you had pressed
 `y`, and edits are applied without the review, backups kept (`edits undo`
 restores them); each call shows as its own line (`● Run …`), and the edits'
-summary names every file. Two still ask: reading a file
-outside this project, and a command that would run in the project folder itself
-because no private copy could be made. Calls Mochiii refuses stay refused. It is
+summary names every file. It follows the one rule VS Code's Auto follows,
+decided by the daemon (`daemon/autorule.go`): reading, searching and editing in
+the project, and Mochiii's own web reads, run without asking; a command, a read or
+an edit outside the project, another program's tool, a language-server launch and
+anything naming `MOCHIII.md` still ask, as does everything when the project is your
+home folder. Calls Mochiii refuses stay refused, and the daemon refuses an
+auto-approve yes its rule did not give. It is
 off every time Mochiii starts; the line above the prompt shows `▸▸ auto` while it
 is on.
 

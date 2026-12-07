@@ -35,6 +35,7 @@ func TestAnAutoApproveAnswerIsAuditedAsOne(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			appr, client := approvalPipe(t, 2e9)
 			req := approvalRequest("c1", `{"path":"a.txt"}`)
+			req.Auto = &protocol.AutoVerdict{} // the rule answers this call (autorule.go)
 			go func() {
 				var msg protocol.TokenResponse
 				if err := json.NewDecoder(client).Decode(&msg); err != nil || msg.ToolApproval == nil {

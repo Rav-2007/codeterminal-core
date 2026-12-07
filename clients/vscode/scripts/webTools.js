@@ -4,16 +4,17 @@
 // models.json built into its binary (models.agent.json), where web_search and
 // web_fetch are on. The extension stages the repository's models.json, which
 // turns them off ("web": {"disabled": true}, and both tools "deny"), so its
-// model was never offered either -- while autoAccess.ts already counted both as
-// free in Auto (owner, 2026-11-21). The staged file decided, and asking "what
-// is the latest Go release?" got a model saying it could not look it up.
+// model was never offered either -- while Auto already answered both without
+// asking (owner, 2026-11-21: the web never asks). The staged file decided, and
+// asking "what is the latest Go release?" got a model saying it could not look
+// it up.
 //
 // ON, AND "ask": Manual shows the approval card, because the daemon asks only
-// for a tool whose policy is ask; Auto answers it by itself (autoAccess.ts
-// FREE_TOOLS). Everything else that guards them is unchanged: a command after
-// web content still asks in Auto (autoTaint.ts), the daemon still strips
-// secrets from a query and refuses an address carrying one, and still refuses
-// private addresses.
+// for a tool whose policy is ask; Auto answers it by itself, because the
+// daemon's one auto-approve rule answers Mochiii's own web reads
+// (daemon/autorule.go). Everything else that guards them is unchanged: the
+// daemon still strips secrets from a query and refuses an address carrying
+// one, and still refuses private addresses.
 //
 // A model on this computer is not offered them at all: the extension declares
 // no_network_tools for it (daemonClient.ts), as the terminal does until /web on.
