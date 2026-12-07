@@ -1718,7 +1718,8 @@ turn. [`SKILLS.md`](SKILLS.md) has the format and the limits.
 /skills                    # yours and this project's, what each narrows to, and what was ignored
 /skills review <request>   # run one for this request
 /skills new review         # a project skill to fill in (--mine: one of yours)
-/skills import             # copy this project's .claude/skills/ here (--mine: into yours)
+/skills add <github link>  # fetch a skill, show it, add it on your yes (--mine: to yours)
+/skills import             # copy this project's .claude/skills/ here (--mine: your ~/.claude/skills/)
 /skills share              # let git see .mochiii/skills/
 ```
 
