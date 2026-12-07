@@ -1052,3 +1052,50 @@ The key's remaining limit is read before anything is spent. A one-task pilot per
 before the first trial (filled in when the round starts).
 
 ### Status: not yet run (2026-10-26)
+
+## Round 7 — skills from GitHub, with and without (rules written 2026-12-07, before any run)
+
+**The question.** Skills v1 (`docs/SKILLS.md`) gives the model procedures to open when a request
+matches. Do skills others wrote, installed the way a user installs them, make the agent pass more
+tasks? The owner approved this run on 2026-12-07 at about 300 requests on their key.
+
+**The arms.** One harness, one model, one configuration; only the skills differ.
+
+- **S0:** `TASK_EVAL_SKILLS=none`. Every turn gets the skills wiring (the index, the pointer beside
+  the question, `read_skill`), and there are no skills, so nothing is added.
+- **S1:** `TASK_EVAL_SKILLS=<folder>`. The three skills fetched with `/skills add --mine` on
+  2026-12-06, unchanged: `systematic-debugging` and `test-driven-development` from obra/superpowers,
+  and `pdf` from anthropics/skills, which fits none of the tasks and stands for the skills a user has
+  that do not apply.
+
+**Held fixed.** Model `nvidia/nemotron-3-ultra-550b-a55b` (`TASK_EVAL_MODEL`), the shipped agent
+configuration, 2 trials per task, single turns. Tasks are the 8 where a debugging or test-first
+procedure could plausibly help: `add_function_with_test`, `bug_hunt_medium`, `edge_case_bug`,
+`fix_failing_test`, `multi_bug_hunt`, `needs_iteration`, `regression_from_history`,
+`shared_root_cause`, for 16 trials an arm. S0 runs first, then S1. `TASK_EVAL_MAX_TOKENS` is
+1,500,000 an arm. The key reaches the eval on stdin (`TASK_EVAL_CREDENTIALS_STDIN`).
+
+**Measured.** Passes of 16, graded by the hidden tests; median model calls and tokens per trial; the
+S1 trials that opened a skill with `read_skill`, and which skill; trials the provider ended
+(`TRANSPORT`), reported apart and counted as neither pass nor fail.
+
+**Rules.**
+
+- **Skills help** if S1 passes at least 3 more of the 16 than S0. A difference of 2 is within what
+  two trials a task have shown between identical arms before.
+- **Skills hurt** if S1 passes at least 3 fewer, or S1's median tokens are more than 1.5 times S0's
+  with no more passes.
+- **Otherwise: no measured difference.** That is reported as the result.
+- **What follows.** Nothing ships or changes by default either way: skills are the user's own
+  content. "Help" is cited in `docs/SKILLS.md` and the roadmap's milestone 4, and skill proposals
+  from finished tasks (P2) go ahead on it. "Hurt" stops further skills work until the index and
+  pointer cost is explained. "No difference" is recorded as that.
+- **INCOMPLETE:** if more than 4 trials in either arm end `TRANSPORT`, the comparison is reported as
+  incomplete, with no verdict.
+- **VOID:** a run on a harness other than the commit recorded here before the first trial.
+
+**The harness.** `daemon/tasksuccess_eval_test.go` with `TASK_EVAL_MODEL`, `TASK_EVAL_SKILLS` and
+`TASK_EVAL_CREDENTIALS_STDIN` (added for this round), at the commit recorded here before the first
+trial.
+
+### Status: not yet run (2026-12-07)

@@ -45,7 +45,16 @@
 // this many dollars -- the budget is money, and tokens are a poor proxy for it
 // across models priced 7x apart), TASK_EVAL_CORRECTION (off|shadow|on: a long
 // task's mcp.correction.mode -- the arms of the self-correction rounds),
-// TASK_EVAL_APPROVE (once|turn: how each approval is answered).
+// TASK_EVAL_APPROVE (once|turn: how each approval is answered),
+// TASK_EVAL_MODEL (a model slug, used as MOCHIII_MODEL uses it: the only tier),
+// TASK_EVAL_SKILLS (a folder of skill folders, installed as the user's own, or
+// "none": either way each turn gets what a real turn gets for skills -- the
+// index, the pointer beside the question, read_skill -- so two arms differ only
+// in the skills; unset, nothing about skills is added, as before 2026-12-07),
+// TASK_EVAL_CREDENTIALS_STDIN=1 (read {"api_key","api_base"} as one JSON line
+// on stdin instead of from the environment: run the compiled test binary,
+// `go test -c -tags eval`, with the line piped in, so the key is never in the
+// process's environment for the hours a run takes).
 //
 // Cost is the provider's own bill, not a price list: each call's usage chunk
 // carries its dollar cost, and on OpenRouter the key's total usage is read
@@ -54,6 +63,7 @@
 package main
 
 import (
+	"bufio"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -609,6 +619,9 @@ func TestTaskSuccess(t *testing.T) {
 		t.Skip("skipping the live task eval in -short mode")
 	}
 	apiBase, apiKey := os.Getenv("MOCHIII_API_BASE"), os.Getenv("MOCHIII_API_KEY")
+	if os.Getenv("TASK_EVAL_CREDENTIALS_STDIN") != "" {
+		apiBase, apiKey = evalCredentialsFromStdin(t, apiBase)
+	}
 	if apiBase == "" || apiKey == "" {
 		t.Skip("MOCHIII_API_BASE/KEY unset -- this eval makes real billed calls and will not guess")
 	}
@@ -618,6 +631,9 @@ func TestTaskSuccess(t *testing.T) {
 	cfg, err := LoadConfig("../models.agent.json")
 	if err != nil {
 		t.Fatalf("loading models.agent.json: %v", err)
+	}
+	if v := strings.TrimSpace(os.Getenv("TASK_EVAL_MODEL")); v != "" {
+		cfg.UseOnlyModel(v, "TASK_EVAL_MODEL") // as the daemon applies MOCHIII_MODEL
 	}
 	// The shipped default unless an arm names another tier: an eval of "the
 	// product" measures the model a user gets without choosing.
@@ -655,6 +671,7 @@ func TestTaskSuccess(t *testing.T) {
 		mcpCfg.Budget.MaxIterations = envInt(t, "TASK_EVAL_MAX_ITERATIONS", mcpCfg.Budget.MaxIterations)
 	}
 
+	skillsOn := evalSkillsHome(t)
 	trials := envInt(t, "TASK_EVAL_TRIALS", 2)
 	maxTokens := envInt(t, "TASK_EVAL_MAX_TOKENS", 4_000_000)
 	maxUSD := 0.0
@@ -801,6 +818,9 @@ func TestTaskSuccess(t *testing.T) {
 					userPrompt = "Build what the spec specs/task.md describes." // what /spec build sends
 				}
 			}
+			if skillsOn {
+				system = srv.withSkillsAs(useAnswer, system) // the index, as userrules.go adds it
+			}
 			trialMode := mode
 			var run *taskRun
 			if longMode != "" {
@@ -828,7 +848,13 @@ func TestTaskSuccess(t *testing.T) {
 			history, ask := []chatMessage(nil), userPrompt
 			for {
 				turns++
-				sink, messages := srv.newTurnSink(trialMode, active, buildChatMessages(system, history, ask))
+				// The turn's skills, as serveConn sets them (server.go): what the
+				// menu offers (read_skill) and the pointer beside the question.
+				turnCtx := context.Background()
+				if skillsOn {
+					turnCtx = srv.withSkillTurn(turnCtx, protocol.HandshakeRequest{}, protocol.PromptRequest{})
+				}
+				sink, messages := srv.newTurnSink(trialMode, active, srv.withSkillRun(turnCtx, buildChatMessages(system, history, ask)))
 				registry, _ := srv.buildRegistry(context.Background(), logger, sink, trialMode)
 				// A tally, as serveConn gives every turn: a long task's dollar
 				// budget reads it. And a clock of its own, as agentturn.go starts
@@ -836,7 +862,7 @@ func TestTaskSuccess(t *testing.T) {
 				// "continue" lost what the turns before it had used of
 				// turn_timeout_seconds and was cut off part-way -- which every
 				// TASK_EVAL_CONTINUES run before this date carried.
-				ctx, _ := withUsageTally(context.Background())
+				ctx, _ := withUsageTally(turnCtx)
 				turnStart := time.Now()
 				switch {
 				case run != nil:
@@ -932,6 +958,15 @@ func TestTaskSuccess(t *testing.T) {
 				t.Logf("    final words: %q", lastRunes(res.FinalText, 400))
 			}
 		}
+	}
+	if skillsOn {
+		opened := 0
+		for _, r := range results {
+			if slices.Contains(r.Tools, "read_skill") {
+				opened++
+			}
+		}
+		t.Logf("SKILLS: read_skill opened in %d of %d trials", opened, len(results))
 	}
 	run := runInfo{model: model, reasoning: routing.reasoningEffort, sort: routing.Sort}
 	if keyKnown {
@@ -1113,4 +1148,52 @@ func lastRunes(s string, n int) string {
 		r = r[len(r)-n:]
 	}
 	return string(r)
+}
+
+// evalCredentialsFromStdin reads {"api_key","api_base"} from one line on stdin
+// (TASK_EVAL_CREDENTIALS_STDIN): the key never sits in the environment.
+func evalCredentialsFromStdin(t *testing.T, base string) (string, string) {
+	t.Helper()
+	line, err := bufio.NewReader(io.LimitReader(os.Stdin, 64<<10)).ReadString('\n')
+	if err != nil && line == "" {
+		t.Fatalf("TASK_EVAL_CREDENTIALS_STDIN: no credentials line on stdin: %v", err)
+	}
+	var c struct {
+		APIKey  string `json:"api_key"`
+		APIBase string `json:"api_base"`
+	}
+	if err := json.Unmarshal([]byte(line), &c); err != nil {
+		t.Fatal("TASK_EVAL_CREDENTIALS_STDIN: the line is not a JSON object") // never echo it
+	}
+	if c.APIBase != "" {
+		base = c.APIBase
+	}
+	return base, c.APIKey
+}
+
+// evalSkillsHome applies TASK_EVAL_SKILLS: the user's skills are read from a
+// scratch home holding a copy of that folder's skills, or none. It reports
+// whether the turns get skills wiring at all.
+func evalSkillsHome(t *testing.T) bool {
+	t.Helper()
+	from := strings.TrimSpace(os.Getenv("TASK_EVAL_SKILLS"))
+	if from == "" {
+		return false
+	}
+	home := t.TempDir()
+	dst := filepath.Join(home, ".mochiii", personalSkillsDir)
+	if err := os.MkdirAll(dst, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if from != "none" {
+		if err := os.CopyFS(dst, os.DirFS(from)); err != nil {
+			t.Fatalf("TASK_EVAL_SKILLS: copying %s: %v", from, err)
+		}
+	}
+	old := skillsHome
+	skillsHome = func() (string, error) { return home, nil }
+	t.Cleanup(func() { skillsHome = old })
+	names, _ := os.ReadDir(dst)
+	t.Logf("SKILLS: %d installed as the user's own, from %q", len(names), from)
+	return true
 }
