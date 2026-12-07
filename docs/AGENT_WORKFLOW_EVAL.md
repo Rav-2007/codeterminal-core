@@ -1095,7 +1095,9 @@ S1 trials that opened a skill with `read_skill`, and which skill; trials the pro
 - **VOID:** a run on a harness other than the commit recorded here before the first trial.
 
 **The harness.** `daemon/tasksuccess_eval_test.go` with `TASK_EVAL_MODEL`, `TASK_EVAL_SKILLS` and
-`TASK_EVAL_CREDENTIALS_STDIN` (added for this round), at the commit recorded here before the first
-trial.
+`TASK_EVAL_CREDENTIALS_STDIN` (added for this round), at commit `780c838`, recorded before the
+first trial. A first start at `be8c2c1` sent every request through the recording proxy's loopback
+address, so the daemon worded them for OpenRouter and NVIDIA refused each one (400); no trial ran a
+model call, and `780c838` records at the transport instead.
 
 ### Status: not yet run (2026-12-07)
