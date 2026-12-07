@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"os"
 	"path/filepath"
 	"testing"
 
@@ -72,6 +73,16 @@ func TestTheAutoApproveRule(t *testing.T) {
 	} {
 		if got := s.autoAsks(tc.req); got != tc.want {
 			t.Errorf("%s: asks %q, want %q", tc.name, got, tc.want)
+		}
+	}
+
+	// A project reached through a link, and a new file named by an absolute
+	// path through it: still the project (macOS's /var -> /private/var).
+	// Neuter check: judge the path with resolveOutsidePath in editsOutside.
+	if real := t.TempDir(); os.Symlink(real, filepath.Join(home, "via")) == nil {
+		s.workspace = filepath.Join(home, "via")
+		if got := s.autoAsks(builtin("propose_edit", q(filepath.Join(s.workspace, "new", "b.go")))); got != "" {
+			t.Errorf("a new file in a project reached through a link: asks %q", got)
 		}
 	}
 

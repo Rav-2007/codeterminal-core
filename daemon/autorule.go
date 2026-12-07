@@ -121,8 +121,12 @@ func (s *Server) editsOutside(req protocol.ToolApprovalRequest) bool {
 	if !isPath {
 		return false
 	}
+	// The links in the part that exists are followed: a new file's path is
+	// judged by its folder, as editapply judges where an edit lands. A project
+	// reached through a link (macOS's /var, Windows' short names) is still
+	// itself.
 	root, err := s.realWorkspaceRoot()
-	return err != nil || !isWithin(root, resolveOutsidePath(abs))
+	return err != nil || !isWithin(root, existingPrefixReal(abs))
 }
 
 // namesInstructions says a call's arguments name MOCHIII.md anywhere: a path, a
