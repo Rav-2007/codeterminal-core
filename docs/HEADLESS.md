@@ -39,11 +39,14 @@ never says a person answered.
 |---|---|
 | `-p`, `--prompt "<text>"` | the question |
 | `--allow edit,run,web,mcp:<server>` | above |
-| `--output text\|json` | `text`: the answer on stdout, everything else on stderr (the tool lines, and what the model said before each tool call). `json`: one object at the end. Either way the answer is the model's last reply, printed when the run ends |
+| `--output text\|json\|stream-json` | `text`: the answer on stdout, everything else on stderr (the tool lines, and what the model said before each tool call). `json`: one object at the end. `stream-json`: one object per line as things happen, the same object last (below). The answer is the model's last reply |
 | `--task fix\|debug\|refactor\|hunt` | run it as a long task, as `/fix` does in the chat. `--task fix` only finishes when the build or tests pass |
 | `--plan` | plan only: nothing is changed or run |
-| `--max-calls N` | stop after N tool calls. The daemon ends the turn there with an answer from what was done, and the bill is in `usage` |
-| `--timeout D` | stop after D (`10m`, `90s`), the same way. A `--task` run is stopped by the client instead, as is a run against an older daemon |
+| `--max-calls N` | stop after N tool calls. The daemon ends the run there with an answer from what was done, and the bill is in `usage` |
+| `--timeout D` | stop after D (`10m`, `90s`), the same way |
+| `--max-tokens N` | stop once the run's calls have used about N tokens, prompt and completion together. It holds on every provider |
+| `--max-usd D` | stop once the run has cost about D dollars (`0.50`). Only a provider that reports cost can be held to it: on one that does not, the run stops after its first call and says so. Use `--max-tokens` there |
+| `--keep-daemon` | leave running the background service this run started. Without it, a run that had to start one stops it when it ends; one that was already running is left alone |
 | `--model <tier>` | a tier from `models.json` |
 | `--trust-project` | use the project's `MOCHIII.md` and skills. Without it a run uses neither, whatever was answered in the chat: a CI checkout is not the project you said yes to. Your own skills (`~/.mochiii/skills`) are always used |
 | `--skill <name>` | run that skill for the question: it goes beside the question, and its `allowed-tools`, if any, are the run's only tools ([SKILLS.md](SKILLS.md)). Not with `--task` |
@@ -62,7 +65,7 @@ seconds.
 | 1 | an error (the message says which) |
 | 2 | a usage error in the flags |
 | 4 | the run asked for something `--allow` did not give. The output names the flag (`denied`) |
-| 5 | it did not finish: `--max-calls`, `--timeout`, the daemon's own step or time limit, or a `--task` that ended unfinished. `stop` says which |
+| 5 | it did not finish: `--max-calls`, `--timeout`, `--max-tokens`, `--max-usd`, the daemon's own step or time limit, or a `--task` that ended unfinished. `stop` says which |
 | 130 | interrupted |
 
 ## The JSON (`--output json`)
@@ -75,7 +78,7 @@ seconds.
   "edits": [{"file": "pkg/a/a.go", "applied": true, "diff": "- old\n+ new"}],
   "denied": [{"tool": "sandbox_exec", "needs": "--allow run"}],
   "tools": [{"tool": "sandbox_exec", "target": "go test ./pkg/a", "outcome": "ok"}],
-  "usage": {"calls": 6, "prompt_tokens": 41200, "completion_tokens": 900, "cost_usd": 0.021},
+  "usage": {"calls": 6, "prompt_tokens": 41200, "completion_tokens": 900, "cost_usd": 0.021, "cost_missing": false},
   "model": "the model that answered",
   "instructions": {"file": "MOCHIII.md", "used": false},
   "task": {"mode": "fix", "state": "finished", "last_check": "go test ./pkg/a", "last_check_passed": true},
@@ -84,9 +87,10 @@ seconds.
 }
 ```
 
-`stop` is `done`, `incomplete:<reason>` (a limit, an interruption, or
-`incomplete:task_<state>` for a long task that did not finish) or
-`error:<class>`. With `--task`, `task` is the task's last status: its `state` is
+`stop` is `done`, `incomplete:<reason>` (`max-calls`, `timeout`, `max-tokens`,
+`max-usd`, another limit, an interruption, or `incomplete:task_<state>` for a
+long task that did not finish) or `error:<class>`. `usage.cost_missing` says a
+call's cost was not reported, so `cost_usd` is a lower bound. With `--task`, `task` is the task's last status: its `state` is
 `finished` only when it finished. A run whose `stop` is not `done` never exits 0. **Within one `schema` number, fields are
 only ever added**, never renamed or removed; a script that reads these names
 keeps working.
@@ -141,8 +145,49 @@ on `pull_request_target` with the fork's text as its question: that event runs
 with the base repository's secrets. A published GitHub Action is a later,
 separate decision.
 
-## Not in this version
+## The limits
 
-`--output stream-json` (one line per event), `--max-usd` (a spend cap for one
-run), stopping a daemon the run started (`--keep-daemon`), and piping text into
-`-p` as an attachment come next.
+All four limits end a run in the daemon, `--task` runs included: the model
+answers from what was done, the bill is in `usage`, and the exit code is 5. A
+long task stopped this way is saved (`task.state` is `budget`, and its detail
+names the limit). A limit is checked before each step, so a run can go past it
+by the step in flight and the answer; `--max-tokens` keeps room for those.
+
+## Streaming (`--output stream-json`)
+
+One JSON object per line on stdout, each written as it happens, and nothing
+else on stdout or stderr:
+
+```json
+{"type":"start","schema":1}
+{"type":"tool","tool":"sandbox_exec","target":"go test ./...","phase":"running"}
+{"type":"tool","tool":"sandbox_exec","target":"go test ./...","phase":"succeeded"}
+{"type":"denied","tool":"web_fetch","needs":"--allow web"}
+{"type":"text","text":"The test fails because "}
+{"type":"task","task":{"mode":"fix","state":"running"}}
+{"type":"result","schema":1,"result":"…","stop":"done","usage":{…}}
+```
+
+The last line is always `result`, with the fields of `--output json`, also when
+the run fails. Within one `schema` number, types and fields are only added.
+
+## Piping text in
+
+```text
+go test ./... 2>&1 | mochiii -p "why does this fail?" --output json
+```
+
+Text piped into a headless run, or a file redirected into it (`< build.log`), is
+attached to the question once. It is marked as text to read, not instructions,
+and it is scrubbed of secrets like the question is. Its last 8 KB are kept, since a log ends where it
+failed, and the attachment says how much came before. The pipe is read to its
+end, however long the program writing it takes; if nothing has come after two
+seconds, one line on stderr says the run is waiting for it, and `</dev/null`
+sends none. A plain `-p` with no headless flag does not read it.
+
+## The background service
+
+A run uses the background service already serving the folder. If there is
+none, it starts one, and stops it when the run ends, so a CI job or a scheduled
+run leaves nothing behind. `--keep-daemon` leaves it running, for a script that
+asks several questions in a row.

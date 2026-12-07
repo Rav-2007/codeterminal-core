@@ -52,6 +52,9 @@ type usageTally struct {
 	// session's and the day's limits (spend.go). A nil ledger counts nothing.
 	spend   *spendLedger
 	session string
+	// limits is an unattended run's own limits (headless.go), which each
+	// call's bill is counted toward as well; nil for every other connection.
+	limits *connLimits
 }
 
 type usageTallyKey struct{}
@@ -102,6 +105,7 @@ func (t *usageTally) add(c chunkUsage, provider string) {
 		billed = *c.Cost
 	}
 	t.spend.add(t.session, c.PromptTokens+c.CompletionTokens, billed)
+	t.limits.bill(c.PromptTokens, c.CompletionTokens, c.Cost)
 
 	if t.logger != nil {
 		cost := "not reported"
@@ -125,6 +129,7 @@ func (t *usageTally) addUnreported(provider string) {
 	t.u.Calls++
 	t.u.CostMissing = true
 	t.mu.Unlock()
+	t.limits.unreported()
 
 	if t.logger != nil {
 		t.logger.Printf("model API usage: provider=%q -- the call ended before its usage arrived (cost unknown)", provider)
@@ -161,8 +166,18 @@ func (t *usageTally) tokens() (total, lastPrompt int) {
 // one: room is kept for the turn's next step and for the call that ends a
 // stopped turn, as tokensSpent keeps it for the turn's own ceiling. Nil when
 // neither is met, and for a turn with no ledger.
+//
+// An unattended run's own limits come first (headless.go): a long task asks
+// this before every step and every segment, so a capped --task run ends as a
+// whole, saved, rather than one segment at a time.
 func (t *usageTally) spendReached() *spendStop {
-	if t == nil || t.spend == nil {
+	if t == nil {
+		return nil
+	}
+	if stop := t.limits.reached(); stop != nil {
+		return &spendStop{which: spendStopRun, run: stop}
+	}
+	if t.spend == nil {
 		return nil
 	}
 	_, last := t.tokens()

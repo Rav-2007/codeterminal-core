@@ -45,8 +45,11 @@ func Main(args []string) {
 	pFlag := fs.String("p", "", "short for --prompt")
 	var hf headlessFlags
 	fs.StringVar(&hf.allow, "allow", "", "unattended: what the run may do, comma-separated: edit, run, web, mcp:<server> (see docs/HEADLESS.md)")
-	fs.StringVar(&hf.output, "output", "", "unattended: text (the answer on stdout) or json (one object at the end)")
+	fs.StringVar(&hf.output, "output", "", "unattended: text (the answer on stdout), json (one object at the end) or stream-json (one object per event)")
 	fs.IntVar(&hf.maxCalls, "max-calls", 0, "unattended: stop after this many tool calls (exit 5)")
+	fs.IntVar(&hf.maxTokens, "max-tokens", 0, "unattended: stop after this many tokens, prompt and completion, all calls (exit 5)")
+	fs.Float64Var(&hf.maxUSD, "max-usd", 0, "unattended: stop after this many dollars, where the provider reports cost (exit 5)")
+	fs.BoolVar(&hf.keepDaemon, "keep-daemon", false, "unattended: leave running the background service this run started (stopped otherwise)")
 	fs.DurationVar(&hf.timeout, "timeout", 0, "unattended: stop after this long, e.g. 10m (exit 5)")
 	fs.StringVar(&hf.model, "model", "", "unattended: the model tier from models.json to ask")
 	fs.BoolVar(&hf.trustProject, "trust-project", false, "unattended: use this project's MOCHIII.md and skills (never used otherwise)")

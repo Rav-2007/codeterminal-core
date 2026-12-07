@@ -57,19 +57,33 @@ type connFlags struct {
 	noPersist    bool
 	proposeOnly  bool            // it writes no edits (protocol.CapProposeOnly)
 	mcp          map[string]bool // third-party servers an unattended run may use
-	// maxCalls and timeout are the run's own limits (protocol.CapMaxCallsPrefix,
-	// CapTimeoutMSPrefix), and limits what the connection has used of them.
-	maxCalls int
-	timeout  time.Duration
-	limits   *connLimits
+	// maxCalls, timeout, maxTokens and maxUSD are the run's own limits
+	// (protocol.CapMaxCallsPrefix, CapTimeoutMSPrefix, CapMaxTokensPrefix,
+	// CapMaxUSDMicrosPrefix), and limits what the connection has used of them.
+	maxCalls  int
+	timeout   time.Duration
+	maxTokens int
+	maxUSD    float64
+	limits    *connLimits
 }
 
-// connLimits is what an unattended connection has used of its limits: the
-// tool calls it has dispatched, and the deadline its first turn set.
+// connLimits is an unattended connection's limits and what it has used of
+// them: the tool calls it has dispatched, the deadline its first turn set, and
+// the bill of every model call, counted as each arrives (usageTally.add).
 type connLimits struct {
+	maxCalls, maxTokens int
+	maxUSD              float64
+	timeout             time.Duration
+
 	once     sync.Once
 	deadline time.Time
 	calls    atomic.Int64
+
+	mu          sync.Mutex
+	tokens      int     // prompt and completion, every call
+	lastPrompt  int     // the last request's size: the least the next one costs
+	usd         float64 // where the provider reported it
+	costMissing bool    // a call came with no cost, or ended before its bill
 }
 
 type connFlagsKey struct{}
@@ -96,9 +110,15 @@ func withConnFlags(ctx context.Context, hs protocol.HandshakeRequest) context.Co
 		if n, ok := positiveAfter(c, protocol.CapTimeoutMSPrefix); ok {
 			f.timeout = time.Duration(n) * time.Millisecond
 		}
+		if n, ok := positiveAfter(c, protocol.CapMaxTokensPrefix); ok {
+			f.maxTokens = n
+		}
+		if n, ok := positiveAfter(c, protocol.CapMaxUSDMicrosPrefix); ok {
+			f.maxUSD = float64(n) / 1e6
+		}
 	}
-	if f.unattended && (f.maxCalls > 0 || f.timeout > 0) {
-		f.limits = &connLimits{}
+	if f.unattended && (f.maxCalls > 0 || f.timeout > 0 || f.maxTokens > 0 || f.maxUSD > 0) {
+		f.limits = &connLimits{maxCalls: f.maxCalls, maxTokens: f.maxTokens, maxUSD: f.maxUSD, timeout: f.timeout}
 	}
 	return context.WithValue(ctx, connFlagsKey{}, f)
 }
@@ -225,21 +245,20 @@ func positiveAfter(c, prefix string) (int, bool) {
 // client hung up sends no Done: what it had billed was lost (usage 0 in the
 // json, 2026-12-02). The daemon now stops the turn at them as at any ceiling
 // (budgetStop asks taskCheck first), answers from what was done, and sends
-// the Done with the bill. Not a long task's segment, whose own check replaces
-// this one (agentloop.go): the client still enforces them for --task runs.
+// the Done with the bill.
+//
+// A LONG TASK IS HELD TO THEM TOO (2026-12-07): its run asks spendReached
+// before every step and before each segment (longtask.go), and spendReached
+// asks these limits first (usage.go), so a capped --task run ends as a whole,
+// saved, instead of a segment ending and the next one opening.
 
 // budgetForConn is bud with the connection's limits, if it declared any.
 func (s *Server) budgetForConn(ctx context.Context, bud budget) budget {
-	f := connFlagsOf(ctx)
-	if f.limits == nil {
+	l := connFlagsOf(ctx).limits
+	if l == nil {
 		return bud
 	}
-	f.limits.once.Do(func() {
-		if f.timeout > 0 {
-			f.limits.deadline = time.Now().Add(f.timeout)
-		}
-	})
-	reserve := min(maxWrapUpReserve, f.timeout/5) // time kept for the answer, as turnreport.go keeps it
+	l.start()
 	inner := bud.taskCheck
 	bud.taskCheck = func(calls int) *protocol.IncompleteInfo {
 		if inner != nil {
@@ -247,20 +266,81 @@ func (s *Server) budgetForConn(ctx context.Context, bud budget) budget {
 				return stop
 			}
 		}
-		return f.limits.reached(f.maxCalls, f.timeout, reserve)
+		return l.reached()
 	}
 	return bud
 }
 
-// reached is the limit the run has met, or nil.
-func (l *connLimits) reached(maxCalls int, timeout, reserve time.Duration) *protocol.IncompleteInfo {
-	if maxCalls > 0 && l.calls.Load() >= int64(maxCalls) {
-		return &protocol.IncompleteInfo{Reason: protocol.IncompleteMaxCalls,
-			Detail: fmt.Sprintf("this run reached its --max-calls of %d tool calls before finishing.", maxCalls)}
+// start sets the deadline, once: from the first turn that asks.
+func (l *connLimits) start() {
+	l.once.Do(func() {
+		if l.timeout > 0 {
+			l.deadline = time.Now().Add(l.timeout)
+		}
+	})
+}
+
+// bill counts one model call's bill toward the limits (usageTally.add): its
+// tokens, and its cost, or that it had none. Nil-safe.
+func (l *connLimits) bill(prompt, completion int, cost *float64) {
+	if l == nil {
+		return
 	}
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.tokens += prompt + completion
+	l.lastPrompt = prompt
+	if cost != nil {
+		l.usd += *cost
+	} else {
+		l.costMissing = true
+	}
+}
+
+// unreported counts a call that ended before its bill arrived: its cost is
+// unknown (usageTally.addUnreported). Nil-safe.
+func (l *connLimits) unreported() {
+	if l == nil {
+		return
+	}
+	l.mu.Lock()
+	l.costMissing = true
+	l.mu.Unlock()
+}
+
+// reached is the limit the run has met, or nil. Tokens keep room for the next
+// request and the answer (twice the last request, as the spending limits do,
+// spend.go), so the cap is near what is billed and not two calls under it.
+// Dollars cannot be held where a call's cost is not reported: the run then
+// stops, saying so, rather than going on with a cap that is not one.
+func (l *connLimits) reached() *protocol.IncompleteInfo {
+	if l == nil {
+		return nil
+	}
+	stop := func(reason, limit string) *protocol.IncompleteInfo {
+		return &protocol.IncompleteInfo{Reason: reason, Detail: "this run reached " + limit + " before finishing."}
+	}
+	if l.maxCalls > 0 && l.calls.Load() >= int64(l.maxCalls) {
+		return stop(protocol.IncompleteMaxCalls, fmt.Sprintf("its --max-calls of %d tool calls", l.maxCalls))
+	}
+	l.mu.Lock()
+	tokens, last, usd, missing := l.tokens, l.lastPrompt, l.usd, l.costMissing
+	l.mu.Unlock()
+	if l.maxTokens > 0 && tokens > 0 && tokens+2*last >= l.maxTokens {
+		return stop(protocol.IncompleteMaxTokens, fmt.Sprintf("its --max-tokens of %s tokens (%s used)",
+			groupThousands(l.maxTokens), groupThousands(tokens)))
+	}
+	if l.maxUSD > 0 && missing {
+		return &protocol.IncompleteInfo{Reason: protocol.IncompleteMaxUSD, Detail: "the provider does not report " +
+			"what its calls cost, so --max-usd cannot be held: the run stopped after its first call. --max-tokens " +
+			"holds on every provider."}
+	}
+	if l.maxUSD > 0 && usd >= l.maxUSD {
+		return stop(protocol.IncompleteMaxUSD, fmt.Sprintf("its --max-usd of $%.2f ($%.4f spent)", l.maxUSD, usd))
+	}
+	reserve := min(maxWrapUpReserve, l.timeout/5) // time kept for the answer, as turnreport.go keeps it
 	if !l.deadline.IsZero() && time.Now().After(l.deadline.Add(-reserve)) {
-		return &protocol.IncompleteInfo{Reason: protocol.IncompleteTimeout,
-			Detail: fmt.Sprintf("this run reached its --timeout of %s before finishing.", timeout)}
+		return stop(protocol.IncompleteTimeout, fmt.Sprintf("its --timeout of %s", l.timeout))
 	}
 	return nil
 }

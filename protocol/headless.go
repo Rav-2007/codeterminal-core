@@ -65,3 +65,24 @@ const (
 	IncompleteMaxCalls = "max-calls"
 	IncompleteTimeout  = "timeout"
 )
+
+// FeatureUnattendedSpend: the daemon holds a run's spend caps below, and ends a
+// long task's segment at all of a run's limits too (--max-calls, --timeout, and
+// these), with an answer and the bill. A client must not run a capped run
+// against a daemon without it: it would run uncapped.
+const FeatureUnattendedSpend = "unattended_spend"
+
+// CapMaxUSDMicrosPrefix and CapMaxTokensPrefix, each followed by a positive
+// number, are the run's --max-usd (in millionths of a dollar, so the number is
+// whole) and --max-tokens (prompt and completion tokens over all its calls):
+// "max_usd_micros:500000" for $0.50, "max_tokens:200000".
+const (
+	CapMaxUSDMicrosPrefix = "max_usd_micros:"
+	CapMaxTokensPrefix    = "max_tokens:"
+)
+
+// The Incomplete reasons of a run the daemon stopped at its spend caps.
+const (
+	IncompleteMaxUSD    = "max-usd"
+	IncompleteMaxTokens = "max-tokens"
+)

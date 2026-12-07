@@ -908,7 +908,7 @@ func (s *Server) serveConn(conn net.Conn) {
 	ctx, tally := withUsageTally(s.withSkillTurn(ctx, hsReq, promptReq))
 	tally.logger = s.logger // one line per call: host, tokens, cached, cost
 	// ...and each call's bill toward the session's and the day's limits.
-	tally.spend, tally.session = s.spend, sessionID(promptReq.Session)
+	tally.spend, tally.session, tally.limits = s.spend, sessionID(promptReq.Session), connFlagsOf(ctx).limits // headless.go
 
 	var full strings.Builder
 	reasoningBytes := 0
