@@ -1225,6 +1225,8 @@ var builtinToolClasses = map[string]builtinClass{
 	"restore_deleted": classChangesFiles,
 	// A real terminal command: unconfined, and it always asks (runcommand.go).
 	"run_command": classExecutes,
+	// Reads a skill the user or the project wrote, inside its folder (skills.go).
+	"read_skill": classConfined,
 }
 
 // builtinToolClass classifies a configured built-in name. An unknown name is

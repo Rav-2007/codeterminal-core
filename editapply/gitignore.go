@@ -29,12 +29,25 @@ const (
 	mochiiiIgnoreLine   = ".mochiii/"
 	mochiiiContentsLine = ".mochiii/*"
 	mochiiiCommandsLine = "!.mochiii/commands/"
+	mochiiiSkillsLine   = "!.mochiii/skills/"
 )
 
 // AllowCommandsInGitignore rewrites the project's .gitignore so that the
 // contents of .mochiii/ stay ignored and .mochiii/commands/ does not. It
 // reports whether it changed the file. Running it again changes nothing.
 func AllowCommandsInGitignore(projectRoot string) (bool, error) {
+	return allowInGitignore(projectRoot, mochiiiCommandsLine)
+}
+
+// AllowSkillsInGitignore is AllowCommandsInGitignore for .mochiii/skills/
+// (daemon/skills.go): the same one line rewritten, the same exception added.
+func AllowSkillsInGitignore(projectRoot string) (bool, error) {
+	return allowInGitignore(projectRoot, mochiiiSkillsLine)
+}
+
+// allowInGitignore rewrites projectRoot's .gitignore so git sees what the
+// exception line names inside .mochiii/ and nothing else there.
+func allowInGitignore(projectRoot, exception string) (bool, error) {
 	root, err := os.OpenRoot(projectRoot)
 	if err != nil {
 		return false, err
@@ -58,7 +71,7 @@ func AllowCommandsInGitignore(projectRoot string) (bool, error) {
 		}
 	}
 
-	out, changed := allowCommandsIn(string(data))
+	out, changed := allowIn(string(data), exception)
 	if !changed {
 		return false, nil
 	}
@@ -69,7 +82,10 @@ func AllowCommandsInGitignore(projectRoot string) (bool, error) {
 }
 
 // allowCommandsIn is the rewrite itself, on the text of a .gitignore.
-func allowCommandsIn(text string) (string, bool) {
+func allowCommandsIn(text string) (string, bool) { return allowIn(text, mochiiiCommandsLine) }
+
+// allowIn is allowCommandsIn for any one exception line.
+func allowIn(text, exception string) (string, bool) {
 	eol := "\n"
 	if strings.Contains(text, "\r\n") {
 		eol = "\r\n"
@@ -89,25 +105,25 @@ func allowCommandsIn(text string) (string, bool) {
 	for _, line := range lines[:last] {
 		switch strings.TrimSpace(line) {
 		case mochiiiIgnoreLine:
-			out = append(out, mochiiiContentsLine, mochiiiCommandsLine)
+			out = append(out, mochiiiContentsLine, exception)
 			sawContents, sawException, changed = true, true, true
 			continue
 		case mochiiiContentsLine:
 			sawContents = true
-		case mochiiiCommandsLine:
+		case exception:
 			sawException = true
 		}
 		out = append(out, line)
 	}
 	switch {
 	case !sawContents:
-		out = append(out, mochiiiContentsLine, mochiiiCommandsLine)
+		out = append(out, mochiiiContentsLine, exception)
 		changed = true
 	case !sawException:
 		// `.mochiii/*` without the exception: add it after the last such line.
 		for i := len(out) - 1; i >= 0; i-- {
 			if strings.TrimSpace(out[i]) == mochiiiContentsLine {
-				out = append(out[:i+1], append([]string{mochiiiCommandsLine}, out[i+1:]...)...)
+				out = append(out[:i+1], append([]string{exception}, out[i+1:]...)...)
 				break
 			}
 		}

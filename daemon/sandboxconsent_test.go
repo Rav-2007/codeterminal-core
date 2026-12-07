@@ -232,6 +232,8 @@ var allBuiltinNames = []string{
 	"delete_path", "move_path", "restore_deleted",
 	// The real terminal (runcommand.go): it executes code, unconfined.
 	"run_command",
+	// A skill's text (skills.go): read inside its folder, never run.
+	"read_skill",
 	// An ordinary turn's since 2026-10-08, when exact search stopped being a
 	// long-task tool. It reads the project's files in this process, under the
 	// gates read_file is under: it runs nothing and reaches nothing.

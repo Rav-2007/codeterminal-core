@@ -67,11 +67,13 @@ type headlessOptions struct {
 	save                          string
 	task                          string // "", "fix", "debug", "refactor", "hunt"
 	plan                          bool
+	skill                         string // a skill to run for the question (skills.go)
 }
 
 // headlessFlags is what main.go read, before it is checked.
 type headlessFlags struct {
 	allow, output, model, save, task string
+	skill                            string
 	maxCalls                         int
 	timeout                          time.Duration
 	trustProject, plan               bool
@@ -80,13 +82,13 @@ type headlessFlags struct {
 // any reports whether any headless flag was given: only then is a run headless.
 func (f headlessFlags) any() bool {
 	return f.allow != "" || f.output != "" || f.model != "" || f.save != "" || f.task != "" ||
-		f.maxCalls != 0 || f.timeout != 0 || f.trustProject || f.plan
+		f.maxCalls != 0 || f.timeout != 0 || f.trustProject || f.plan || f.skill != ""
 }
 
 // parseHeadlessFlags checks the flags; an error is a usage error (exit 2).
 func parseHeadlessFlags(f headlessFlags) (headlessOptions, error) {
 	o := headlessOptions{output: "text", maxCalls: f.maxCalls, timeout: f.timeout, model: f.model,
-		trustProject: f.trustProject, save: f.save, plan: f.plan}
+		trustProject: f.trustProject, save: f.save, plan: f.plan, skill: strings.TrimSpace(f.skill)}
 	for _, item := range strings.Split(f.allow, ",") {
 		item = strings.TrimSpace(strings.ToLower(item))
 		switch {
@@ -120,6 +122,10 @@ func parseHeadlessFlags(f headlessFlags) (headlessOptions, error) {
 	switch {
 	case o.task != "" && o.plan:
 		return o, errors.New("--task and --plan cannot be used together")
+	case o.skill != "" && !skillNamePattern.MatchString(o.skill):
+		return o, fmt.Errorf("--skill takes a skill's name (lowercase letters, digits and -), not %q", o.skill)
+	case o.skill != "" && o.task != "":
+		return o, errors.New("--skill and --task cannot be used together: a skill runs as one turn")
 	case f.maxCalls < 0:
 		return o, errors.New("--max-calls must be 0 (no limit) or more")
 	case f.timeout < 0:
@@ -289,6 +295,11 @@ func runHeadless(prompt string, o headlessOptions, workspaceRoot string, env one
 		return fail("error:daemon", "the running daemon is older than this client and cannot run unattended "+
 			"-- restart it: ./run-tui.sh --stop && ./run-tui.sh", exitError)
 	}
+	if o.skill != "" && !hasFeature(sess.handshake, protocol.FeatureSkills) {
+		_ = sess.Close()
+		return fail("error:daemon", "the running daemon is older than this client and has no skills "+
+			"-- restart it: ./run-tui.sh --stop && ./run-tui.sh", exitError)
+	}
 	res.Instructions.Used = o.trustProject && headlessInstructionsExist(workspaceRoot)
 
 	// A limit or an interrupt closes the connection under the read below, which
@@ -347,6 +358,7 @@ func runHeadless(prompt string, o headlessOptions, workspaceRoot string, env one
 		Mode:            o.mode(),
 		Tier:            o.model,
 		Session:         clientSession,
+		PromptExtras:    protocol.PromptExtras{Skill: o.skill},
 	}); err != nil {
 		return fail("error:send", "sending the question: "+err.Error(), exitError)
 	}

@@ -46,3 +46,11 @@ type HandshakeExtras struct {
 	// and only when there is a file or an answer to report. Additive.
 	Instructions *InstructionsState `json:"instructions,omitempty"`
 }
+
+// PromptExtras is embedded in PromptRequest.
+type PromptExtras struct {
+	// Skill names a skill the user ran for this question (`/skills <name> ...`,
+	// `--skill`; instructions.go): the daemon puts it beside the question and,
+	// when its allowed-tools names tools, gives the turn only those. Additive.
+	Skill string `json:"skill,omitempty"`
+}

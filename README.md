@@ -166,6 +166,14 @@ A Markdown file is a command: `.mochiii/commands/fix-lint.md` in a project is
 everywhere. `$ARGUMENTS` in it is what you type after the name.
 `/commands new <name>` writes one to fill in.
 
+### Skills
+
+A skill is a procedure Mochiii follows when a request matches it:
+`~/.mochiii/skills/release-notes/SKILL.md` says, in a line, when to use it,
+then how. The model opens one when it fits; `/skills release-notes <request>`
+runs it yourself. Claude Code's skills work as they are (`/skills import`).
+A skill can only narrow what Mochiii may do. See [docs/SKILLS.md](docs/SKILLS.md).
+
 ### Long chats keep what you said
 
 When a chat outgrows what is sent to the model, its older messages are

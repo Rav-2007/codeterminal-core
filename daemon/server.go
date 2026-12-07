@@ -905,7 +905,7 @@ func (s *Server) serveConn(conn net.Conn) {
 	// THE TURN'S BILL: every model call below -- the single call here, or an
 	// agent turn's whole loop -- adds its usage report to this tally, and the
 	// turn's final Done message carries the sum (usage.go; the TUI's /usage).
-	ctx, tally := withUsageTally(ctx)
+	ctx, tally := withUsageTally(s.withSkillTurn(ctx, hsReq, promptReq))
 	tally.logger = s.logger // one line per call: host, tokens, cached, cost
 	// ...and each call's bill toward the session's and the day's limits.
 	tally.spend, tally.session = s.spend, sessionID(promptReq.Session)
@@ -937,7 +937,7 @@ func (s *Server) serveConn(conn net.Conn) {
 	if task != nil {
 		systemPrompt += "\n\n" + longTaskDirective(task.ledger.Mode, task.budget.segmentCalls)
 	}
-	messages := s.withRulesBesideTheQuestionFor(hsReq, buildChatMessages(systemPrompt, historyOutcome.Messages, augmentedPrompt))
+	messages := s.withSkillRun(ctx, s.withRulesBesideTheQuestionFor(hsReq, buildChatMessages(systemPrompt, historyOutcome.Messages, augmentedPrompt)))
 
 	// Writing and checking specs are agent work: /spec needs propose_edit held
 	// to specs/, and /spec check needs record_criterion. Without agent mode

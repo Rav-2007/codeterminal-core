@@ -114,8 +114,8 @@ var protectedTagFamilies = []string{
 	// a standing instruction written by a file or a web page.
 	"userrules",
 	// Text from the project's GitHub repository (githubtools.go): anyone can
-	// write an issue or a comment on a public one. Then MOCHIII.md, whoever can push (projectinstructions.go).
-	"githubcontent", "projectinstructions",
+	// write an issue or a comment on a public one. Then MOCHIII.md and skills, whoever can push (skills.go).
+	"githubcontent", "projectinstructions", "skill",
 }
 
 var protectedTagPatterns = compileProtectedTagPatterns()
