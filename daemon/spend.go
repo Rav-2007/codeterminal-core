@@ -393,10 +393,14 @@ func meterWords(m protocol.SpendMeter) string {
 	return words
 }
 
+// spendStopRun is the spendStop of an unattended run's own limit (headless.go).
+const spendStopRun = "run"
+
 // spendStop says which limit is reached and how to go on.
 type spendStop struct {
-	// which is "session" or "day".
+	// which is "session", "day", or spendStopRun, whose run is the limit's stop.
 	which string
+	run   *protocol.IncompleteInfo
 	meter protocol.SpendMeter
 	// canAsk reports whether the client can run /budget: it named its session,
 	// which only a client that knows about budgets does.
@@ -450,6 +454,9 @@ func (l *spendLedger) stopAt(session string, reserve int, remember bool) *spendS
 
 // what names the limit: "this session's spending limit (… of … tokens)".
 func (st *spendStop) what() string {
+	if st.which == spendStopRun {
+		return "the limit it was started with: " + strings.TrimPrefix(strings.TrimSuffix(st.run.Detail, " before finishing."), "this run reached ")
+	}
 	if st.which == "session" {
 		return "this session's spending limit (" + meterWords(st.meter) + ")"
 	}
@@ -458,6 +465,9 @@ func (st *spendStop) what() string {
 
 // wayOn says how to continue, in the words of what this client can do.
 func (st *spendStop) wayOn() string {
+	if st.which == spendStopRun {
+		return "Run it again with a higher limit to go on."
+	}
 	allot, setting := st.limits.SessionTokens, "mcp.budget.spend.session_tokens"
 	if st.which == "day" {
 		allot, setting = st.limits.DayTokens, "mcp.budget.spend.day_tokens"
@@ -479,6 +489,9 @@ func (st *spendStop) refusal() string {
 
 // incomplete is how a turn in flight ends at a limit.
 func (st *spendStop) incomplete() *protocol.IncompleteInfo {
+	if st.which == spendStopRun {
+		return st.run
+	}
 	return &protocol.IncompleteInfo{
 		Reason: protocol.IncompleteAgentBudget,
 		Detail: "this task stopped because it reached " + st.what() + " — what you see above is " +
@@ -599,7 +612,7 @@ func (s *Server) features() []string {
 	out := []string{protocol.FeatureSavedChats, protocol.FeatureModelChoice, protocol.FeatureMCPAdmin,
 		protocol.FeatureMCPManage, protocol.FeatureMCPTools, protocol.FeatureMCPEnv, protocol.FeatureMCPSecrets, protocol.FeatureMCPCheck, protocol.FeatureMCPRemote, protocol.FeatureMCPOAuth, protocol.FeatureMCPProject, protocol.FeatureAttachedOutput, protocol.FeatureRules,
 		protocol.FeatureGitHub, protocol.FeatureLocalModels, protocol.FeatureLocalAgentCheck,
-		protocol.FeatureApprovalWaitsForAnswer, protocol.FeatureProjectInstructions, protocol.FeatureUnattended, protocol.FeatureUnattendedLimits, protocol.FeatureSkills} // toolapproval.go; projectinstructions.go; headless.go
+		protocol.FeatureApprovalWaitsForAnswer, protocol.FeatureProjectInstructions, protocol.FeatureUnattended, protocol.FeatureUnattendedLimits, protocol.FeatureUnattendedSpend, protocol.FeatureSkills} // toolapproval.go; projectinstructions.go; headless.go
 	if s.spend != nil {
 		out = append(out, protocol.FeatureSpendLimits)
 	}

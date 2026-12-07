@@ -325,12 +325,14 @@ name `mochiii-daemon`, take them too.
 | `helper-smoketest <text>` | Spawn the helper, embed one string, shut down |
 
 **Headless runs.** `mochiii -p "<question>"` with `--allow`, `--output`,
-`--task`, `--plan`, `--max-calls`, `--timeout`, `--model`, `--trust-project`,
-`--skill` or `--save` runs unattended, for scripts and CI: every question is answered from
-`--allow`, the daemon refuses what an unattended run may never do, and the exit
-code is 0 done, 1 error, 2 usage, 4 a flag was missing, 5 not finished (a
-limit, or an unfinished `--task`), 130 interrupted. [`HEADLESS.md`](HEADLESS.md) has the flags, the JSON and a GitHub
-Actions sample.
+`--task`, `--plan`, `--max-calls`, `--timeout`, `--max-tokens`, `--max-usd`,
+`--model`, `--trust-project`, `--skill`, `--save` or `--keep-daemon` runs unattended, for scripts
+and CI: every question is answered from `--allow`, the daemon refuses what an unattended run may
+never do and ends it at its limits, and the exit code is 0 done, 1 error, 2 usage, 4 a flag was
+missing, 5 not finished (a limit, or an unfinished `--task`), 130 interrupted. `--output
+stream-json` writes one JSON object per event; text piped in is attached to the question; a run
+stops the background service it started. [`HEADLESS.md`](HEADLESS.md) has the flags, the JSON and
+a GitHub Actions sample.
 
 **Daemon flags**
 

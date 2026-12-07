@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
+	"math"
 	"os"
 	"os/signal"
 	"strconv"
@@ -59,9 +61,13 @@ const headlessSchema = 1
 type headlessOptions struct {
 	allowEdit, allowRun, allowWeb bool
 	allowMCP                      []string
-	output                        string // "text" or "json"
+	output                        string // "text", "json" or "stream-json"
 	maxCalls                      int
 	timeout                       time.Duration
+	maxTokens                     int     // --max-tokens: prompt and completion, every call
+	maxUSD                        float64 // --max-usd, where the provider reports cost
+	keepDaemon                    bool    // leave a daemon this run started running
+	piped                         string  // text piped in on stdin, attached to the question (headlessstdin.go)
 	model                         string
 	trustProject                  bool
 	save                          string
@@ -74,21 +80,24 @@ type headlessOptions struct {
 type headlessFlags struct {
 	allow, output, model, save, task string
 	skill                            string
-	maxCalls                         int
+	maxCalls, maxTokens              int
+	maxUSD                           float64
 	timeout                          time.Duration
-	trustProject, plan               bool
+	trustProject, plan, keepDaemon   bool
 }
 
 // any reports whether any headless flag was given: only then is a run headless.
 func (f headlessFlags) any() bool {
 	return f.allow != "" || f.output != "" || f.model != "" || f.save != "" || f.task != "" ||
-		f.maxCalls != 0 || f.timeout != 0 || f.trustProject || f.plan || f.skill != ""
+		f.maxCalls != 0 || f.timeout != 0 || f.trustProject || f.plan || f.skill != "" ||
+		f.maxTokens != 0 || f.maxUSD != 0 || f.keepDaemon
 }
 
 // parseHeadlessFlags checks the flags; an error is a usage error (exit 2).
 func parseHeadlessFlags(f headlessFlags) (headlessOptions, error) {
 	o := headlessOptions{output: "text", maxCalls: f.maxCalls, timeout: f.timeout, model: f.model,
-		trustProject: f.trustProject, save: f.save, plan: f.plan, skill: strings.TrimSpace(f.skill)}
+		trustProject: f.trustProject, save: f.save, plan: f.plan, skill: strings.TrimSpace(f.skill),
+		maxTokens: f.maxTokens, maxUSD: f.maxUSD, keepDaemon: f.keepDaemon}
 	for _, item := range strings.Split(f.allow, ",") {
 		item = strings.TrimSpace(strings.ToLower(item))
 		switch {
@@ -107,10 +116,10 @@ func parseHeadlessFlags(f headlessFlags) (headlessOptions, error) {
 	}
 	switch f.output {
 	case "", "text":
-	case "json":
-		o.output = "json"
+	case "json", "stream-json":
+		o.output = f.output
 	default:
-		return o, fmt.Errorf("--output is text or json, not %q", f.output)
+		return o, fmt.Errorf("--output is text, json or stream-json, not %q", f.output)
 	}
 	switch f.task {
 	case "":
@@ -130,6 +139,12 @@ func parseHeadlessFlags(f headlessFlags) (headlessOptions, error) {
 		return o, errors.New("--max-calls must be 0 (no limit) or more")
 	case f.timeout < 0:
 		return o, errors.New("--timeout must be 0 (no limit) or more")
+	case f.maxTokens < 0:
+		return o, errors.New("--max-tokens must be 0 (no limit) or more")
+	case math.IsNaN(f.maxUSD) || math.IsInf(f.maxUSD, 0) || f.maxUSD < 0:
+		return o, errors.New("--max-usd must be a number of dollars, 0 (no limit) or more")
+	case f.maxUSD > 0 && usdMicros(f.maxUSD) < 1:
+		return o, errors.New("--max-usd must be at least $0.000001")
 	}
 	return o, nil
 }
@@ -155,11 +170,24 @@ func (o headlessOptions) capabilities() []string {
 	if o.timeout > 0 {
 		caps = append(caps, protocol.CapTimeoutMSPrefix+strconv.FormatInt(o.timeout.Milliseconds(), 10))
 	}
+	if o.maxTokens > 0 {
+		caps = append(caps, protocol.CapMaxTokensPrefix+strconv.Itoa(o.maxTokens))
+	}
+	if o.maxUSD > 0 {
+		caps = append(caps, protocol.CapMaxUSDMicrosPrefix+strconv.FormatInt(usdMicros(o.maxUSD), 10))
+	}
 	for _, s := range o.allowMCP {
 		caps = append(caps, protocol.CapAllowMCPPrefix+s)
 	}
 	return caps
 }
+
+// usdMicros is dollars in millionths, as protocol.CapMaxUSDMicrosPrefix takes them.
+func usdMicros(usd float64) int64 { return int64(math.Round(usd * 1e6)) }
+
+// machine says the output is for a program (json or stream-json): stdout holds
+// only that, and nothing is narrated on stderr.
+func (o headlessOptions) machine() bool { return o.output != "text" }
 
 // mode is the request's mode: a long task, plan, or none.
 func (o headlessOptions) mode() string {
@@ -253,6 +281,9 @@ type headlessUsage struct {
 	PromptTokens     int     `json:"prompt_tokens"`
 	CompletionTokens int     `json:"completion_tokens"`
 	CostUSD          float64 `json:"cost_usd"`
+	// CostMissing says a call's cost was not reported, so cost_usd is a lower
+	// bound (a provider that reports none: --max-tokens is the cap there).
+	CostMissing bool `json:"cost_missing,omitempty"`
 }
 
 type headlessInstrUse struct {
@@ -267,20 +298,24 @@ func runHeadless(prompt string, o headlessOptions, workspaceRoot string, env one
 	res := headlessResult{Schema: headlessSchema, Stop: "done", Edits: []headlessEdit{}, Denied: []headlessDenial{},
 		Tools: []headlessTool{}, Instructions: headlessInstrUse{File: protocol.InstructionsFile}}
 	code := exitDone
+	stream := streamWriter{w: env.out, on: o.output == "stream-json"} // headlessstream.go
 	finish := func() int {
 		res.DurationMS = time.Since(started).Milliseconds()
-		if o.output == "json" {
+		switch o.output {
+		case "json":
 			data, _ := json.MarshalIndent(res, "", "  ")
 			say(env.out, "%s\n", data)
+		case "stream-json":
+			stream.result(res)
 		}
 		return code
 	}
 	fail := func(stop, msg string, c int) int {
 		res.Stop, res.Error, code = stop, msg, c
-		if o.output != "json" && res.Result != "" {
+		if !o.machine() && res.Result != "" {
 			say(env.out, "%s\n", cleanAnswer(res.Result))
 		}
-		if o.output != "json" {
+		if !o.machine() {
 			say(env.err, "error: %s\n", msg)
 		}
 		return finish()
@@ -300,7 +335,18 @@ func runHeadless(prompt string, o headlessOptions, workspaceRoot string, env one
 		return fail("error:daemon", "the running daemon is older than this client and has no skills "+
 			"-- restart it: ./run-tui.sh --stop && ./run-tui.sh", exitError)
 	}
+	if (o.maxTokens > 0 || o.maxUSD > 0) && !hasFeature(sess.handshake, protocol.FeatureUnattendedSpend) {
+		_ = sess.Close()
+		return fail("error:daemon", "the running daemon is older than this client and cannot hold --max-tokens or "+
+			"--max-usd -- restart it: ./run-tui.sh --stop && ./run-tui.sh", exitError)
+	}
+	if o.piped != "" && !hasFeature(sess.handshake, protocol.FeatureAttachedOutput) {
+		_ = sess.Close()
+		return fail("error:daemon", "the running daemon is older than this client and cannot take text piped in "+
+			"-- restart it: ./run-tui.sh --stop && ./run-tui.sh", exitError)
+	}
 	res.Instructions.Used = o.trustProject && headlessInstructionsExist(workspaceRoot)
+	stream.start()
 
 	// A limit or an interrupt closes the connection under the read below, which
 	// is what unblocks it; why is kept so the result can say.
@@ -325,9 +371,11 @@ func runHeadless(prompt string, o headlessOptions, workspaceRoot string, env one
 	defer cancel()
 	// A daemon with FeatureUnattendedLimits ends the turn at the limits itself,
 	// with an answer and the bill (daemon/headless.go); the client's own stop is
-	// then only a backstop, a little past them. A long task's segments keep
-	// their own budget, so a --task run is stopped here as before.
-	daemonStops := hasFeature(sess.handshake, protocol.FeatureUnattendedLimits) && o.task == ""
+	// then only a backstop, a little past them. A long task is held to them by
+	// a daemon with FeatureUnattendedSpend too; against an older one a --task
+	// run is stopped here as before.
+	daemonStops := hasFeature(sess.handshake, protocol.FeatureUnattendedLimits) &&
+		(o.task == "" || hasFeature(sess.handshake, protocol.FeatureUnattendedSpend))
 	if o.timeout > 0 {
 		backstop := o.timeout
 		if daemonStops {
@@ -359,6 +407,7 @@ func runHeadless(prompt string, o headlessOptions, workspaceRoot string, env one
 		Tier:            o.model,
 		Session:         clientSession,
 		PromptExtras:    protocol.PromptExtras{Skill: o.skill},
+		Attached:        pipedAttachment(o.piped), // headlessstdin.go
 	}); err != nil {
 		return fail("error:send", "sending the question: "+err.Error(), exitError)
 	}
@@ -403,10 +452,12 @@ func runHeadless(prompt string, o headlessOptions, workspaceRoot string, env one
 		}
 		if tok.TaskStatus != nil { // a long task's state comes in its own message, just before the Done
 			res.Task = tok.TaskStatus
+			stream.task(tok.TaskStatus)
 		}
 		if a := tok.ToolActivity; a != nil {
+			stream.tool(*a)
 			if round.Len() > 0 {
-				if o.output != "json" && strings.TrimSpace(round.String()) != "" {
+				if !o.machine() && strings.TrimSpace(round.String()) != "" {
 					say(env.err, "%s\n", cleanAnswer(strings.TrimSpace(round.String())))
 				}
 				round.Reset()
@@ -420,7 +471,7 @@ func runHeadless(prompt string, o headlessOptions, workspaceRoot string, env one
 			if outcome := headlessOutcome(a.Phase); outcome != "" {
 				res.Tools = append(res.Tools, headlessTool{Tool: a.Tool, Target: sanitizeText(a.Target), Outcome: outcome})
 			}
-			if o.output != "json" {
+			if !o.machine() {
 				if line := oneShotActivityLine(*a); line != "" {
 					say(env.err, "%s\n", sanitizeText(line))
 				}
@@ -430,7 +481,8 @@ func runHeadless(prompt string, o headlessOptions, workspaceRoot string, env one
 			decision, needs := o.answerFor(*req)
 			if needs != "" {
 				res.Denied = append(res.Denied, headlessDenial{Tool: req.Tool, Needs: needs})
-				if o.output != "json" {
+				stream.denied(req.Tool, needs)
+				if !o.machine() {
 					say(env.err, "denied %s: it needs %s\n", req.Tool, needs)
 				}
 			}
@@ -447,6 +499,7 @@ func runHeadless(prompt string, o headlessOptions, workspaceRoot string, env one
 		if tok.Token != "" {
 			answer.WriteString(tok.Token)
 			round.WriteString(tok.Token)
+			stream.text(tok.Token)
 		}
 		if tok.Done {
 			final = tok
@@ -454,14 +507,15 @@ func runHeadless(prompt string, o headlessOptions, workspaceRoot string, env one
 		}
 	}
 	res.Result = finalText()
-	if o.output != "json" {
+	if !o.machine() {
 		say(stdout, "%s\n", cleanAnswer(res.Result))
 	}
 	if final.Incomplete != nil {
 		res.Stop = "incomplete:" + final.Incomplete.Reason
 	}
 	if u := final.Usage; u != nil {
-		res.Usage = headlessUsage{Calls: u.Calls, PromptTokens: u.PromptTokens, CompletionTokens: u.CompletionTokens, CostUSD: u.CostUSD}
+		res.Usage = headlessUsage{Calls: u.Calls, PromptTokens: u.PromptTokens, CompletionTokens: u.CompletionTokens,
+			CostUSD: u.CostUSD, CostMissing: u.CostMissing}
 		res.Model = u.Model
 	}
 	if final.TaskStatus != nil {
@@ -470,7 +524,7 @@ func runHeadless(prompt string, o headlessOptions, workspaceRoot string, env one
 	res.Stop, code = unfinishedExit(res.Stop, res.Task, code)
 
 	res.Edits, res.BackupDir = headlessEdits(workspaceRoot, final.EditProposals, o.allowEdit)
-	if o.output != "json" {
+	if !o.machine() {
 		for _, e := range res.Edits {
 			switch {
 			case e.Applied:
@@ -608,10 +662,27 @@ func runHeadlessFromFlags(promptFlag string, hf headlessFlags, workspace string,
 		say(os.Stderr, "error: %v\n", err)
 		return exitUsage
 	}
+	// Read before the daemon starts: a build piped in may take minutes to end.
+	o.piped = readPipedInput(os.Stdin, pipedWaitNote, os.Stderr) // headlessstdin.go
 	setDaemonWorkspaceRoot(root)
 	launch.noIndex = true // exact search and grep need no model download: a CI job starts in seconds
-	prepareDaemon(root, launch, false)
-	return runHeadless(prompt, o, root, oneShotIO{in: os.Stdin, out: os.Stdout, err: os.Stderr})
+	started := prepareDaemon(root, launch, false)
+	code := runHeadless(prompt, o, root, oneShotIO{in: os.Stdin, out: os.Stdout, err: os.Stderr})
+	afterRun(started, o.keepDaemon, stopDaemon, os.Stderr)
+	return code
+}
+
+// afterRun stops the daemon a run started, unless the run was told to keep it
+// (--keep-daemon): a script or a scheduled job leaves no service behind. A
+// daemon that was already running is never stopped, and a stop that fails is
+// said on stderr without changing the run's exit code.
+func afterRun(started, keep bool, stop func(io.Writer) error, errOut io.Writer) {
+	if !started || keep {
+		return
+	}
+	if err := stop(io.Discard); err != nil && !errors.Is(err, errNoDaemonRunning) {
+		say(errOut, "warning: the background service this run started was not stopped: %v\n", err)
+	}
 }
 
 // unfinishedExit is the stop and exit code of a run that ended without an

@@ -23,10 +23,13 @@ type launchOptions struct {
 // daemon itself if none answers. It does nothing for a build with no daemon
 // installed beside it, so connectToDaemon reports a missing daemon exactly as
 // it always has.
-func prepareDaemon(workspaceRoot string, launch launchOptions, interactive bool) {
+//
+// It reports whether it started a daemon, so a headless run can stop the one
+// it started (headless.go afterRun).
+func prepareDaemon(workspaceRoot string, launch launchOptions, interactive bool) (started bool) {
 	daemon, config, ok := installedDaemon()
 	if !ok {
-		return
+		return false
 	}
 	if !CodeSearch {
 		if launch.forceIndex {
@@ -46,12 +49,13 @@ func prepareDaemon(workspaceRoot string, launch launchOptions, interactive bool)
 		}.offer(launch.forceIndex)
 	}
 	if useRunningDaemon(daemon, os.Stderr, func() error { return stopDaemon(os.Stderr) }) {
-		return
+		return false
 	}
 	if err := startInstalledDaemon(daemon, config, workspaceRoot, os.Stderr); err != nil {
 		fmt.Fprintf(os.Stderr, "error: %v\n", err)
 		os.Exit(1)
 	}
+	return true
 }
 
 // runStop is `mochiii --stop`: stop the background service for this folder. It
