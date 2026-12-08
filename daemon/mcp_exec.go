@@ -609,6 +609,42 @@ func (s *Server) runSandboxExec(ctx context.Context, raw json.RawMessage, root s
 	// Docker for an image named "make".
 	cfg := s.sandboxExecConfig()
 	cfg.WorkspaceRoot, cfg.StartDir = root, runDir
+	// NO PYTHON BYTECODE CACHE (2026-10-15). Python reuses a .pyc whose source
+	// has the same size and the same whole-second mtime -- so a test run, then
+	// a same-length fix ("a - b" to "a + b") in the same second, ran the OLD code
+	// and failed the fixed test. Found by TestAPythonProjectTestsItsEditsInThe
+	// WorkingCopy. A working copy is short-lived, so the cache saved nothing, and
+	// its __pycache__ folders were noise in the turn's "created by a command".
+	env := append([]string{"PYTHONDONTWRITEBYTECODE=1"}, stagedPythonPath(root)...) // runplace.go: the copy's code
+	return s.runConfined(ctx, confinedRun{bin: bin, args: parts[1:], runDir: runDir, timeout: timeout, cfg: cfg, env: env})
+}
+
+// confinedRun is one program to run in the sandbox: what sandbox_exec runs once
+// its command is parsed and allowed, and what run_skill_script runs
+// (skillscript.go), which chooses its program itself.
+type confinedRun struct {
+	bin  string
+	args []string
+	// runDir is the directory it starts in, inside cfg.WorkspaceRoot.
+	runDir  string
+	timeout time.Duration
+	// cfg is the caller's sandbox, the same one its approval prompt was built
+	// from, with WorkspaceRoot and StartDir set.
+	cfg mcp.SandboxConfig
+	// env is added after HOME.
+	env []string
+	// confinedOnly refuses to run where the host confines nothing, rather than
+	// running unconfined as sandbox_exec's four build programs do.
+	confinedOnly bool
+}
+
+// runConfined runs one program in the sandbox r.cfg describes and reports its
+// outcome: the second half of runSandboxExec, shared with run_skill_script.
+func (s *Server) runConfined(ctx context.Context, r confinedRun) (mcp.Result, execOutcome, error) {
+	cfg, bin, runDir, timeout := r.cfg, r.bin, r.runDir, r.timeout
+	if r.confinedOnly && !mcp.Confines(cfg) {
+		return notRun(toolError("%q was not run: it runs only in a sandbox, and this host has none that fits it", bin))
+	}
 
 	// LEFTOVER PROCESSES, REAPED. bwrap runs the command as pid 1 of a PID
 	// namespace, so anything it backgrounds is killed by the kernel when it
@@ -636,10 +672,15 @@ func (s *Server) runSandboxExec(ctx context.Context, raw json.RawMessage, root s
 	// connect(2) so the metadata endpoint and link-local ranges are refused while
 	// the build's real network still works. Sets cfg.EgressFilter (so WrapCommand
 	// adds the helper flags) and starts the supervisor; a no-op everywhere else.
-	egress := maybeSetupEgress(&cfg, s.logger)
+	// A program run without the network has nothing to filter: its sandbox has
+	// no network to reach (bwrap --unshare-net).
+	var egress *egressWiring
+	if cfg.AllowNetwork {
+		egress = maybeSetupEgress(&cfg, s.logger)
+	}
 	defer egress.close()
 
-	execBin, execArgs, err := mcp.WrapCommand(bin, parts[1:], cfg)
+	execBin, execArgs, err := mcp.WrapCommand(bin, r.args, cfg)
 	if err != nil {
 		return notRun(toolError("preparing a sandbox for %q: %v", bin, err))
 	}
@@ -661,7 +702,7 @@ func (s *Server) runSandboxExec(ctx context.Context, raw json.RawMessage, root s
 		if err := os.MkdirAll(cfg.HomeDir, 0o700); err != nil {
 			s.logger.Printf("mcp: sandbox home %s: %v (falling back to an ephemeral HOME)", cfg.HomeDir, err)
 			cfg.HomeDir = ""
-			if execBin, execArgs, err = mcp.WrapCommand(bin, parts[1:], cfg); err != nil {
+			if execBin, execArgs, err = mcp.WrapCommand(bin, r.args, cfg); err != nil {
 				return notRun(toolError("preparing a sandbox for %q: %v", bin, err))
 			}
 			cmd = exec.CommandContext(execCtx, execBin, execArgs...)
@@ -700,13 +741,7 @@ func (s *Server) runSandboxExec(ctx context.Context, raw json.RawMessage, root s
 	if cfg.HomeDir != "" {
 		cmd.Env = append(cmd.Env, "HOME="+cfg.HomeDir)
 	}
-	// NO PYTHON BYTECODE CACHE (2026-10-15). Python reuses a .pyc whose source
-	// has the same size and the same whole-second mtime -- so a test run, then
-	// a same-length fix ("a - b" to "a + b") in the same second, ran the OLD code
-	// and failed the fixed test. Found by TestAPythonProjectTestsItsEditsInThe
-	// WorkingCopy. A working copy is short-lived, so the cache saved nothing, and
-	// its __pycache__ folders were noise in the turn's "created by a command".
-	cmd.Env = append(append(cmd.Env, "PYTHONDONTWRITEBYTECODE=1"), stagedPythonPath(root)...) // runplace.go: the copy's code
+	cmd.Env = append(cmd.Env, r.env...)
 	// LANDLOCK HAS NO PRIVATE /tmp. bwrap mounts a fresh tmpfs there; landlock
 	// cannot, and the shared /tmp holds other programs' files and sockets, so
 	// the policy does not grant it. The command gets a directory of its own
