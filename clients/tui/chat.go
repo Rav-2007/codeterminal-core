@@ -2665,7 +2665,7 @@ func (m chatModel) finishReview() (tea.Model, tea.Cmd) {
 	m.reviewIndex = 0
 	m.state = stateIdle
 	m.refreshViewport()
-	return m, m.input.Focus()
+	return m, tea.Batch(m.input.Focus(), m.reportTaskReview()) // a task's review reaches its ledger (experience.go)
 }
 
 func (m *chatModel) refreshViewport() {

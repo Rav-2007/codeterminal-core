@@ -53,6 +53,9 @@ type PromptExtras struct {
 	// `--skill`; instructions.go): the daemon puts it beside the question and,
 	// when its allowed-tools names tools, gives the turn only those. Additive.
 	Skill string `json:"skill,omitempty"`
+	// TaskReview is how the review of Task's changes ended, sent with
+	// TaskActionReviewed (taskreview.go). Additive.
+	TaskReview *TaskReview `json:"task_review,omitempty"`
 }
 
 // ApprovalExtras is embedded in ToolApprovalRequest.

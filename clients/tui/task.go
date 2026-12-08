@@ -209,6 +209,7 @@ func (m chatModel) handleTaskStatus(msg taskStatusMsg) (tea.Model, tea.Cmd) {
 	st := msg.status
 	prev := m.taskStatus
 	m.taskStatus = &st
+	m.noteTaskTurn(st.ID) // the review this turn ends in is this task's (experience.go)
 	switch {
 	case st.State == protocol.TaskStateRunning && (prev == nil || prev.Segment != st.Segment):
 		m.appendTurn(turn{role: roleSystem, text: taskSegmentLine(st, prev == nil)})
