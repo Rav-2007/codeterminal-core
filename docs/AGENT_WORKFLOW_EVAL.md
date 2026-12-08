@@ -1253,7 +1253,23 @@ ended (`TRANSPORT`), reported apart.
   more skills work.
 
 **The harness.** `daemon/tasksuccess_eval_test.go` and `daemon/skillround_eval_test.go` at
-commit `32ab79f`, recorded before the first trial, on top of runnable skills
-(`run_skill_script`, PR A) and Round 7's harness (PR #162).
+commit `7e8cd61`, recorded before the first trial, on top of runnable skills
+(`run_skill_script`, PR #163) and Round 7's harness (PR #162). It was first recorded as
+`32ab79f`; the amendment below says why it changed.
+
+### Amendment before the run (2026-12-08)
+
+A dry run of the trial runner on a stand-in provider (a loopback stand-in, with no key and no
+spend) found a harness bug. The eval's pre-flight asked whether skill scripts can run, but it
+asked a server with no workspace. A server with no workspace never chooses a sandbox, so every
+S1 run would have been VOID on every host.
+
+- **The fix** is in `7e8cd61` (`roundScriptsCanRun`), guarded by
+  `TestTheRoundPreflightAsksAsATurnDoes`, which fails on the old pre-flight.
+- **Nothing else changed:** the tasks, skills and rules above are as written.
+- **On the same stand-in, an S1 trial of `fixtures_v2` passed end to end.** The stand-in
+  opened the skill and ran its script with node in a sandbox without network. The script's
+  new file was offered and applied, and the hidden tests passed (`right=true ran_script=true`,
+  3 calls).
 
 ### Status: not yet run (2026-12-08)
