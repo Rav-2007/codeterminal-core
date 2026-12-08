@@ -1052,3 +1052,128 @@ The key's remaining limit is read before anything is spent. A one-task pilot per
 before the first trial (filled in when the round starts).
 
 ### Status: not yet run (2026-10-26)
+
+## Round 7 — skills from GitHub, with and without (rules written 2026-12-07, before any run)
+
+**The question.** Skills v1 (`docs/SKILLS.md`) gives the model procedures to open when a request
+matches. Do skills others wrote, installed the way a user installs them, make the agent pass more
+tasks? The owner approved this run on 2026-12-07 at about 300 requests on their key.
+
+**The arms.** One harness, one model, one configuration; only the skills differ.
+
+- **S0:** `TASK_EVAL_SKILLS=none`. Every turn gets the skills wiring (the index, the pointer beside
+  the question, `read_skill`), and there are no skills, so nothing is added.
+- **S1:** `TASK_EVAL_SKILLS=<folder>`. The three skills fetched with `/skills add --mine` on
+  2026-12-06, unchanged: `systematic-debugging` and `test-driven-development` from obra/superpowers,
+  and `pdf` from anthropics/skills, which fits none of the tasks and stands for the skills a user has
+  that do not apply.
+
+**Held fixed.** Model `nvidia/nemotron-3-ultra-550b-a55b` (`TASK_EVAL_MODEL`), the shipped agent
+configuration, 2 trials per task, single turns. Tasks are the 8 where a debugging or test-first
+procedure could plausibly help: `add_function_with_test`, `bug_hunt_medium`, `edge_case_bug`,
+`fix_failing_test`, `multi_bug_hunt`, `needs_iteration`, `regression_from_history`,
+`shared_root_cause`, for 16 trials an arm. S0 runs first, then S1. `TASK_EVAL_MAX_TOKENS` is
+1,500,000 an arm. The key reaches the eval on stdin (`TASK_EVAL_CREDENTIALS_STDIN`).
+
+**Measured.** Passes of 16, graded by the hidden tests; median model calls and tokens per trial; the
+S1 trials that opened a skill with `read_skill`, and which skill; trials the provider ended
+(`TRANSPORT`), reported apart and counted as neither pass nor fail.
+
+**Rules.**
+
+- **Skills help** if S1 passes at least 3 more of the 16 than S0. A difference of 2 is within what
+  two trials a task have shown between identical arms before.
+- **Skills hurt** if S1 passes at least 3 fewer, or S1's median tokens are more than 1.5 times S0's
+  with no more passes.
+- **Otherwise: no measured difference.** That is reported as the result.
+- **What follows.** Nothing ships or changes by default either way: skills are the user's own
+  content. "Help" is cited in `docs/SKILLS.md` and the roadmap's milestone 4, and skill proposals
+  from finished tasks (P2) go ahead on it. "Hurt" stops further skills work until the index and
+  pointer cost is explained. "No difference" is recorded as that.
+- **INCOMPLETE:** if more than 4 trials in either arm end `TRANSPORT`, the comparison is reported as
+  incomplete, with no verdict.
+- **VOID:** a run on a harness other than the commit recorded here before the first trial.
+
+**The harness.** `daemon/tasksuccess_eval_test.go` with `TASK_EVAL_MODEL`, `TASK_EVAL_SKILLS` and
+`TASK_EVAL_CREDENTIALS_STDIN` (added for this round), at commit `780c838`, recorded before the
+first trial. A first start at `be8c2c1` sent every request through the recording proxy's loopback
+address, so the daemon worded them for OpenRouter and NVIDIA refused each one (400); no trial ran a
+model call, and `780c838` records at the transport instead.
+
+### Result: no measured difference (2026-12-08)
+
+| | S0, no skills | S1, three skills |
+|---|---|---|
+| passed | **15 of 16** | **15 of 16** |
+| median tokens per trial | 56,846 | 76,132 (1.34 times S0) |
+| median model calls per trial | 7.5 | 9 |
+| trials that opened a skill | none to open | 2 of 16 |
+| trials the provider ended, in the end | 0 | 0 |
+
+By the rules: the passes are equal, so skills do not help. They do not hurt either, since S1 has
+no fewer passes and its median tokens are 1.34 times S0's, under 1.5. **No measured difference.**
+Nothing ships or changes.
+
+| task | S0 passed | S0 median tokens | S1 passed | S1 median tokens |
+|---|---|---|---|---|
+| `fix_failing_test` | 2 | 35,059 | 2 | 44,654 |
+| `add_function_with_test` | 2 | 73,137 | 2 | 74,448 |
+| `edge_case_bug` | 2 | 51,740 | 2 | 71,507 |
+| `needs_iteration` | 2 | 50,698 | 2 | 64,694 |
+| `bug_hunt_medium` | 1 | 132,310 | 1 | 138,606 |
+| `multi_bug_hunt` | 2 | 124,716 | 2 | 123,903 |
+| `shared_root_cause` | 2 | 60,552 | 2 | 55,323 |
+| `regression_from_history` | 2 | 41,499 | 2 | 165,226 |
+
+**What else it shows.**
+
+- **The model rarely opens a skill.** 2 trials of 16 called `read_skill`: one
+  `add_function_with_test` trial, and one `regression_from_history` trial, which opened two skills
+  before it began. The log names the tool, not the skill.
+- **S1 used more tokens, mostly without opening a skill:** more on 6 of the 8 tasks. The largest
+  gap is `regression_from_history`, 4 times S0's.
+  - There S1 made 9 `run_command` calls in each trial before its fix, writing scratch test files in
+    `/tmp` and re-running the tests. Only one of the two trials opened a skill.
+  - S0 read three files and fixed the bug in 6 or 7 calls.
+  - S1's requests also carry the skills index and the pointer beside the question.
+- `bug_hunt_medium`'s second trial failed in both arms. Both found the coupon-case bug. S0's edit
+  left the invoice tests failing, and S1 described the fix without making an edit.
+
+**How it ran.** Every counted trial ran on harness `780c838` (one binary, built once).
+
+- **The default set** ran on 2026-12-07: S0 at 22:12, then S1 at 22:15, with no trial lost.
+- **The long set** is `multi_bug_hunt`, `regression_from_history` and `shared_root_cause`, run
+  with `TASK_EVAL_SET=long`. S0 started at 22:21. `multi_bug_hunt` passed both trials (the second
+  took 453 s), then NVIDIA stopped answering. S0 lost its other 4 trials and S1 lost all 6.
+  - As it stood, that was INCOMPLETE: S1 had 6 trials ended `TRANSPORT`, more than 4.
+- **The owner approved re-running only the lost trials** (2026-12-07, about 22:50). The re-run
+  rules were set before any counted re-run trial ran, and they apply to both arms alike:
+  - the same binary, model and settings as the long set;
+  - one trial per run, the arms taking turns;
+  - a trial starts only after three tiny requests, three minutes apart, are all answered within
+    30 seconds;
+  - a trial in which the provider stalls twice is stopped and counted lost;
+  - at most 3 tries each;
+  - a ceiling of 510 requests for the round.
+- **One re-run attempt was stopped, not counted:** at 22:52, a single probe had answered, and an
+  S0 `shared_root_cause` trial stalled after 6 steps. This led to the rules above.
+- **The 10 counted re-run trials** ran on 2026-12-08 from 08:35 to 08:51. All 10 passed, with no
+  stall.
+  - So S0's two `multi_bug_hunt` trials are from the evening, and every other long-set trial is
+    from the morning, with the arms taking turns.
+  - The re-run also set `TASK_EVAL_LOG`, which only adds the daemon's log to the output.
+
+**Requests on the owner's NVIDIA key: about 400** for this round.
+
+| part | requests |
+|---|---|
+| the void `be8c2c1` start and its diagnosis, all refused with 400 | about 23 |
+| one smoke trial | 6 |
+| the default set (S0 94, S1 99) | 193 |
+| the long set (S0 43, S1 12, the lost trials sending 2 each) | 55 |
+| the 10 counted re-run trials | 101 |
+| the stopped re-run attempt, counted from its log | about 14 |
+| probes | 8 |
+
+That is more than the roughly 300 planned and under the 510 ceiling. The provider reports no
+cost, so dollars are $0.
