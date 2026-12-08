@@ -77,6 +77,15 @@ type SandboxConfig struct {
 	// it got.
 	HomeDir string
 
+	// ReadOnlyPaths are host directories the command may read and never change,
+	// each bound at the same path inside as out: a skill's scripts, copied for
+	// one call (daemon/skillscript.go). Bound after HomeDir and the workspace.
+	//
+	// KEEP THEM OUTSIDE THE WORKSPACE AND HomeDir. bwrap's later mount would
+	// win, but landlock's grants add up: a path inside a writable grant stays
+	// writable there.
+	ReadOnlyPaths []string
+
 	// Image is the container image the docker backend runs in. There is no
 	// sane default: the image has to carry whatever toolchain the command
 	// needs, which only the caller knows.
@@ -664,6 +673,10 @@ func WrapCommand(command string, args []string, cfg SandboxConfig) (string, []st
 			cleanHome := filepath.Clean(cfg.HomeDir)
 			bwrapArgs = append(bwrapArgs, "--bind", cleanHome, cleanHome)
 		}
+		for _, ro := range cfg.ReadOnlyPaths {
+			clean := filepath.Clean(ro)
+			bwrapArgs = append(bwrapArgs, "--ro-bind", clean, clean)
+		}
 
 		// Network namespace isolation
 		if !cfg.AllowNetwork {
@@ -775,6 +788,10 @@ func WrapCommand(command string, args []string, cfg SandboxConfig) (string, []st
 			cleanHome := filepath.Clean(cfg.HomeDir)
 			dockerArgs = append(dockerArgs, "-v", fmt.Sprintf("%s:%s", cleanHome, cleanHome),
 				"-e", "HOME="+cleanHome)
+		}
+		for _, ro := range cfg.ReadOnlyPaths {
+			clean := filepath.Clean(ro)
+			dockerArgs = append(dockerArgs, "-v", fmt.Sprintf("%s:%s:ro", clean, clean))
 		}
 
 		if !cfg.AllowNetwork {
