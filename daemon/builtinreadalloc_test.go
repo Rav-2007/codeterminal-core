@@ -166,6 +166,10 @@ var builtinToolSurface = []string{
 	// io.LimitReader at maxSkillBytes inside its os.Root; the sweep's listing is
 	// ReadDir(n) bounded; the output is runConfined's tailBuffer.
 	"skillscript.go",
+	// recall (2026-12-08): the task folder is listed with readDirBounded at
+	// maxTaskDirEntries, each ledger read at 1 MB (loadTaskLedger) and each
+	// review record at 4 KB (loadTaskReview).
+	"recall.go",
 	// Added 2026-09-15, after TestBuiltinToolSurfaceListIsComplete derived the
 	// set from the registry and found these three absent. Each was traced to the
 	// end of its allocation chain before being added, and each is clean -- but
@@ -333,6 +337,7 @@ func TestBuiltinToolSurfaceListIsComplete(t *testing.T) {
 	}
 
 	s := builtinTestServer(t)
+	withASavedTask(t, s.workspace) // so recall, registered only then, is on the surface (recall.go)
 	tools := s.builtinTools(&proposalSink{}, "")
 	if len(tools) == 0 {
 		t.Fatal("vacuity floor: no built-ins registered, so nothing was derived")

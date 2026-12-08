@@ -565,6 +565,7 @@ func TestNoBuiltinReachesAnUnboundedRead(t *testing.T) {
 	}
 
 	s := builtinTestServer(t)
+	withASavedTask(t, s.workspace) // recall is registered only with a saved task: walk it too (recall.go)
 	tools := s.builtinTools(&proposalSink{}, "")
 	if len(tools) == 0 {
 		t.Fatal("vacuity floor: no built-ins registered, so nothing was walked")

@@ -174,7 +174,7 @@ func latestTaskID(realRoot string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	entries, err := os.ReadDir(root)
+	entries, err := readDirBounded(root, maxTaskDirEntries) // bounded (recall.go)
 	if errors.Is(err, os.ErrNotExist) {
 		return "", errNoTasks
 	}
