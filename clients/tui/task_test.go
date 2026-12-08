@@ -77,6 +77,8 @@ func TestTheTaskSubcommandsReachTheWire(t *testing.T) {
 		{"/task review", "", protocol.TaskLatest, protocol.TaskActionReview, "review"},
 		{"/task review 20260930-120000-abcd", "", "20260930-120000-abcd", protocol.TaskActionReview, "review"},
 		{"/task discard", "", protocol.TaskLatest, protocol.TaskActionDiscard, "discard"},
+		{"/task skill", "", protocol.TaskLatest, protocol.TaskActionSkill, "skill"},
+		{"/task skill 20260930-120000-abcd", "", "20260930-120000-abcd", protocol.TaskActionSkill, "skill"},
 		// A goal that begins with a subcommand's word is a goal.
 		{"/task review the auth module for bugs", modeTask, "", "", "review the auth module for bugs"},
 		{"/task budget the quarterly report generator", modeTask, "", "", "budget the quarterly report generator"},

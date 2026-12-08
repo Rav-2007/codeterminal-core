@@ -27,6 +27,10 @@ type TokenExtras struct {
 	// summarised the oldest part of the conversation instead of dropping it
 	// (fold.go). Sent only to a client that declared CapFold. Additive.
 	Fold *FoldInfo `json:"fold,omitempty"`
+	// SkillDraft, on the Done of a TaskActionSkill request, is the skill the
+	// model drafted from a finished task, for the client to show and write
+	// only on the user's yes (skilldraft.go). Additive.
+	SkillDraft *SkillFetch `json:"skill_draft,omitempty"`
 }
 
 // HistoryRequestExtras is embedded in HistoryRequest.

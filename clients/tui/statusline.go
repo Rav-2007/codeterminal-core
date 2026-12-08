@@ -240,6 +240,10 @@ func (m chatModel) handleSideAnswer(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m.handleInstructionsResult(msg)
 	case instructionsTurnMsg: // the file's state, as a question's handshake found it
 		return m.handleInstructionsTurn(msg)
+	case taskReviewedMsg: // a task's review reached its ledger; a skill may be offered (experience.go)
+		return m.handleTaskReviewed(msg)
+	case skillDraftMsg: // a skill drafted from a finished task, for review (experience.go)
+		return m.handleSkillDraft(msg)
 	}
 	return m, nil
 }

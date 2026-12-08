@@ -61,6 +61,8 @@ const (
 	maxRecallClaimRunes    = 200
 	maxRecallEvidenceRunes = 150
 	maxRecallFiles         = 10
+	maxRecallPlanItems     = 8
+	maxRecallPlanItemRunes = 120
 	maxRecallQueryWords    = 16
 )
 
@@ -336,6 +338,16 @@ func (s *Server) recalledTask(realRoot string, l *taskLedger) string {
 	}
 	if l.Goal != "" {
 		fmt.Fprintf(&b, "Goal: %s\n", truncateRunes(l.Goal, maxRecallGoalRunes))
+	}
+	if len(l.Plan) > 0 {
+		steps := make([]string, 0, maxRecallPlanItems)
+		for i, it := range l.Plan {
+			if i == maxRecallPlanItems {
+				break
+			}
+			steps = append(steps, truncateRunes(it.Title, maxRecallPlanItemRunes)+" ("+it.Status+")")
+		}
+		fmt.Fprintf(&b, "Plan: %s\n", strings.Join(steps, "; "))
 	}
 	if l.Summary != "" {
 		fmt.Fprintf(&b, "Summary: %s\n", truncateRunes(l.Summary, maxRecallSummaryRunes))

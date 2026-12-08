@@ -89,6 +89,9 @@ type instructionsUI struct {
 	// adding is /skills add: a skill being fetched, or fetched and asked about
 	// (skills.go).
 	adding *skillAdd
+	// offer is the finished task a skill is offered from, asked y or n
+	// (experience.go, E3).
+	offer string
 	// review follows an edit to MOCHIII.md through a review
 	// (watchInstructionsReview).
 	review instructionsReviewWatch
@@ -133,7 +136,7 @@ type instructionsReviewWatch struct {
 
 // open reports whether something of this file holds the keys.
 func (u instructionsUI) open() bool {
-	return u.asked != nil || u.menu != nil || u.editor != nil || u.adding.asking()
+	return u.asked != nil || u.menu != nil || u.editor != nil || u.adding.asking() || u.offer != ""
 }
 
 // editorRoom is how much of one paste the write box can take: 0 when closed.
@@ -828,6 +831,9 @@ func (m chatModel) renderPanel(transcript, bottomLine, help string) (string, str
 		return transcript, m.promptBox(accentStyle.Render(line)), helpStyle.Render(instructionsQuestionHelp)
 	case m.instr.adding.asking():
 		return transcript, m.promptBox(accentStyle.Render(m.instr.adding.question())), helpStyle.Render("y adds it · n or esc does not")
+	case m.instr.offer != "":
+		return transcript, m.promptBox(accentStyle.Render(skillOfferQuestion(m.instr.offer))),
+			helpStyle.Render("y drafts it (one model call), shown before anything is written · n or esc does not")
 	case m.instr.editor != nil:
 		return m.renderInstructionsEditor(m.viewport.Width, m.viewport.Height),
 			m.promptBox(accentStyle.Render("writing " + protocol.InstructionsFile)), helpStyle.Render("ctrl+s saves it · esc cancels")
@@ -849,6 +855,9 @@ func (m chatModel) handlePanelKey(msg tea.KeyMsg) (tea.Model, tea.Cmd, bool) {
 		return next, cmd, true
 	case m.instr.adding.asking():
 		next, cmd := m.answerSkillAdd(msg)
+		return next, cmd, true
+	case m.instr.offer != "":
+		next, cmd := m.answerSkillOffer(msg) // experience.go
 		return next, cmd, true
 	case m.instr.editor != nil:
 		next, cmd := m.instructionsEditorKey(msg)

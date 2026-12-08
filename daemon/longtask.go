@@ -723,7 +723,7 @@ func (s *Server) releaseTask(run *taskRun) {
 // like normalizeMode: an action it does not know is not treated as a default.
 func validTaskRequest(req protocol.PromptRequest) error {
 	switch req.TaskAction {
-	case "", protocol.TaskActionResume, protocol.TaskActionReview, protocol.TaskActionDiscard, protocol.TaskActionReviewed:
+	case "", protocol.TaskActionResume, protocol.TaskActionReview, protocol.TaskActionDiscard, protocol.TaskActionReviewed, protocol.TaskActionSkill:
 	default:
 		return fmt.Errorf("unknown task action %q (want resume, review or discard)", req.TaskAction)
 	}
