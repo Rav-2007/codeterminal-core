@@ -124,6 +124,11 @@ var fileKindSites = map[string]struct {
 	// so the review can say Mochiii never runs them. A warning shown to the
 	// user, not a language decision: it routes nothing.
 	"tui/skills.go": {displayOnly, 1},
+	// run_skill_script (2026-12-08) picks the PROGRAM that runs a skill's own
+	// script from its ending (.py: python3, .js: node, .sh: bash). Its own axis:
+	// it routes a script to an interpreter, never a file to a language server or
+	// a syntax check, and a skill's .sh needs no editing language.
+	"daemon/skillscript.go": {separateAxis, 1},
 }
 
 // scanRoots are the module directories whose production code could route on a

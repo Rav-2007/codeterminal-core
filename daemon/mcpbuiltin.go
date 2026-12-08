@@ -540,6 +540,48 @@ func (s *Server) builtinTools(proposals *proposalSink, mode string) []mcp.Builti
 		},
 	})
 
+	// run_skill_script runs a skill's own script (skillscript.go): always
+	// registered, and on a turn's menu only when a skill there has a script and
+	// this host can sandbox it (skillWithholds). Plan and doc modes withhold it
+	// with every tool that executes code.
+	tools = append(tools, mcp.Builtin{
+		Tool: mcp.Tool{
+			Name:        builtinRunSkillScriptName,
+			Description: s.skillScriptDescription(execTimeoutFor(proposals)),
+			Schema: schema(`{
+				"type":"object",
+				"properties":{
+					"skill":{"type":"string","description":"The skill's name, as SKILLS lists it."},
+					"script":{"type":"string","description":"The script's path inside the skill, as read_skill lists its scripts, e.g. scripts/check.py."},
+					"args":{"type":"array","items":{"type":"string"},"maxItems":32,"description":"Its arguments, each one word as the script receives it: no shell, so no quoting or globs. A path is the project's, relative to its root."},
+					"timeout_seconds":{"type":"integer","minimum":1,"description":"How long it may run. Leave out for the default."}
+				},
+				"required":["skill","script"],
+				"additionalProperties":false
+			}`),
+			// It runs code, so RegisterBuiltin asserts nothing about confinement
+			// and an approve-for-turn grant binds the arguments (grantKey).
+			ExecutesCode: true,
+			// From the same sandbox the handler runs in: without network, and so
+			// only where bubblewrap can give one.
+			Confined: s.skillScriptConfined(),
+		},
+		Handler: func(ctx context.Context, raw json.RawMessage) (mcp.Result, error) {
+			return s.builtinRunSkillScript(ctx, raw, proposals)
+		},
+		// Never in the project itself: a call that could not run in the turn's
+		// copy, or not in a sandbox, is refused before anyone is asked.
+		Place: func(raw json.RawMessage) (bool, string) {
+			if _, why := s.checkSkillScriptCall(raw); why != "" {
+				return false, why
+			}
+			if st, _ := proposals.workingCopy(); st == nil {
+				return false, "a skill's script runs only in this turn's private copy of the project, and this turn has none"
+			}
+			return false, ""
+		},
+	})
+
 	if isCheckMode(mode) || isBuildMode(mode) {
 		tools = append(tools, s.recordCriterionTool(proposals))
 	}

@@ -106,6 +106,8 @@ func activityTarget(server, tool, arguments string) string {
 		t = str("url")
 	case builtinReadSkillName:
 		t = strings.TrimSpace(str("name") + " " + str("file"))
+	case builtinRunSkillScriptName:
+		t = strings.Trim(str("skill")+"/"+str("script"), "/")
 	case "rename_symbol":
 		if from, to := str("symbol"), str("new_name"); from != "" && to != "" {
 			t = from + " → " + to

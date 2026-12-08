@@ -349,7 +349,9 @@ func TestBuiltinsAreConfinedAndReadOnly(t *testing.T) {
 			}
 			continue
 		}
-		if !tool.ReadOnlyHint && tool.Name != "sandbox_exec" {
+		// run_skill_script (2026-12-08) writes as sandbox_exec does: only into the
+		// turn's working copy, whose changes reach the user as a reviewed diff.
+		if !tool.ReadOnlyHint && tool.Name != "sandbox_exec" && tool.Name != builtinRunSkillScriptName {
 			t.Errorf("built-in %q is not read-only. Lane A tools must not mutate the filesystem: "+
 				"a write tool belongs in the existing edit-proposal flow, where the user sees a diff", tool.Name)
 		}

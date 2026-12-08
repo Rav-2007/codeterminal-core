@@ -203,10 +203,10 @@ func avoidProvider(routing providerRouting, provider string) providerRouting {
 
 // specGrantFor returns the spec grant that would name this call, or "" when
 // none may be offered or honoured for it: no active spec, a tool that does not
-// run commands, a sandbox this host cannot provide, or a turn whose commands
-// would run in the real project rather than the working copy.
+// run commands, a skill's script (a grant outlives it, and it can change), a
+// sandbox this host cannot provide, or commands that would run in the project.
 func (s *Server) specGrantFor(ctx context.Context, turn *agentTurn, spec mcp.Tool, qualified, arguments string) string {
-	if specGrantsFrom(ctx) == nil || !spec.ExecutesCode || !spec.Confined || s.workingCopySource(turn.mode) == "" {
+	if specGrantsFrom(ctx) == nil || !spec.ExecutesCode || !spec.Confined || isRunSkillScript(spec) || s.workingCopySource(turn.mode) == "" {
 		return ""
 	}
 	digest, ok := specGrantDigest(qualified, arguments)

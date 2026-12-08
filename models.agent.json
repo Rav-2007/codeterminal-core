@@ -94,6 +94,7 @@
         "propose_edit": "ask",
         "propose_ast_edit": "ask",
         "sandbox_exec": "ask",
+        "run_skill_script": "ask",
         "web_search": "allow",
         "web_fetch": "allow",
         "github": "allow",

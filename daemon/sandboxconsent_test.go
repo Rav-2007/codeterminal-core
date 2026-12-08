@@ -124,9 +124,11 @@ func TestOnlySandboxExecIsMarkedAsExecutingCode(t *testing.T) {
 		}
 	}
 	// run_command joined on 2026-10-14, on purpose: the real terminal the user
-	// asked for, which always asks (runcommand.go).
-	if strings.Join(marked, ",") != "sandbox_exec,run_command" {
-		t.Fatalf("tools marked as executing code: %v, want exactly [sandbox_exec run_command]", marked)
+	// asked for, which always asks (runcommand.go). run_skill_script on
+	// 2026-12-08, on purpose: a skill's own script, sandboxed, without network
+	// (skillscript.go).
+	if strings.Join(marked, ",") != "sandbox_exec,run_command,run_skill_script" {
+		t.Fatalf("tools marked as executing code: %v, want exactly [sandbox_exec run_command run_skill_script]", marked)
 	}
 }
 
@@ -234,6 +236,9 @@ var allBuiltinNames = []string{
 	"run_command",
 	// A skill's text (skills.go): read inside its folder, never run.
 	"read_skill",
+	// A skill's own script (skillscript.go, 2026-12-08): it executes code, in a
+	// sandbox without network, and only where one can be had.
+	"run_skill_script",
 	// An ordinary turn's since 2026-10-08, when exact search stopped being a
 	// long-task tool. It reads the project's files in this process, under the
 	// gates read_file is under: it runs nothing and reaches nothing.

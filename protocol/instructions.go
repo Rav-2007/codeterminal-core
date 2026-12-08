@@ -132,6 +132,9 @@ type SkillInfo struct {
 	// own, after the project's yes for the project's.
 	InUse     bool `json:"in_use,omitempty"`
 	Truncated bool `json:"truncated,omitempty"`
+	// Scripts are the files run_skill_script can run, as the daemon decides it:
+	// a client shows them and never works the list out itself.
+	Scripts []string `json:"scripts,omitempty"`
 	// Problem is why a folder is not used at all.
 	Problem string `json:"problem,omitempty"`
 }
