@@ -272,6 +272,7 @@ func dirBytes(root string) int64 {
 // reclaimSandboxHomes runs one reclaim pass for this daemon, from startup, in
 // the background. It never fails the daemon: this is housekeeping for a cache.
 func (s *Server) reclaimSandboxHomes() {
+	sweepSkillRuns(time.Now()) // skillscript.go: what a daemon killed mid-call left
 	root, err := sandboxHomeRoot()
 	if err != nil {
 		return

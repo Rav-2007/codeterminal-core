@@ -2940,6 +2940,18 @@
       const where = typeof args.cwd === 'string' && args.cwd ? ' (in ' + args.cwd + ')' : '';
       return (req.in_place ? 'Run in your terminal' : "Run in this turn's working copy") + where + ': ' + args.command + ' ?';
     }
+    // A skill's script (daemon/skillscript.go): said as one, word for word with
+    // the TUI's skillScriptQuestion. Anything beyond its own fields shows the
+    // whole of the arguments, below.
+    if (req.server === 'builtin' && req.tool === 'run_skill_script' && typeof args.skill === 'string' && args.skill &&
+        typeof args.script === 'string' && args.script &&
+        Object.keys(args).every((k) => ['skill', 'script', 'args', 'timeout_seconds'].includes(k)) &&
+        (args.args === undefined || (Array.isArray(args.args) && args.args.every((a) => typeof a === 'string')))) {
+      const one = (t) => String(t).split(/\s+/).filter(Boolean).join(' ');
+      const where = req.confined ? 'in a sandbox without network' : 'NOT in a sandbox';
+      const rest = Array.isArray(args.args) && args.args.length ? ' with: ' + args.args.map(one).join(' ') : '';
+      return 'Run the skill ' + one(args.skill) + "'s script " + one(args.script) + ' (' + where + ')' + rest + ' ?';
+    }
     if (req.server === 'builtin' && req.tool === 'delete_path' && only('path')) {
       return 'Delete ' + only('path') + " (moved to Mochiii's trash, where it can be restored) ?";
     }
@@ -3067,6 +3079,7 @@
     web_fetch: 'Fetched a web page',
     web_search: 'Searched the web',
     run_command: 'Ran a command in your terminal',
+    run_skill_script: "Ran a skill's script in the sandbox",
     delete_path: 'Deleted a file',
     move_path: 'Moved a file',
     restore_deleted: 'Restored a deleted file',

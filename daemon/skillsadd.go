@@ -31,7 +31,8 @@ import (
 // Only github.com links, read through GitHub's contents API (one listing per
 // folder, without an account: GitHub allows 60 an hour) and its raw-file host.
 // Bounded like a skill that is read: 32 files of 32 KB, folders at most
-// maxSkillFetchListings deep in total. Nothing fetched is ever run.
+// maxSkillFetchListings deep in total. Nothing fetched is run here: a script in
+// it runs later only through run_skill_script (skillscript.go), asked each time.
 
 const (
 	maxSkillFetchListings = 8
@@ -162,6 +163,15 @@ func fetchSkill(raw string) (*protocol.SkillFetch, error) {
 		return out, nil
 	}
 	sk, why := parseSkill(name, f.files[0].Data)
+	// Which of its files could run, by the daemon's own rule (skillscript.go),
+	// so the review shows the verdict a turn would reach.
+	sizes := map[string]int64{}
+	var others []string
+	for _, file := range f.files[1:] {
+		others, sizes[file.Path] = append(others, file.Path), int64(len(file.Data))
+	}
+	sort.Strings(others)
+	sk.Scripts = runnableSkillScripts(others, func(p string) int64 { return sizes[p] })
 	out.Info = skillInfoOf(sk, false)
 	out.Info.Name, out.Info.Source, out.Info.Problem = name, "", why
 	return out, nil

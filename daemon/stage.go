@@ -10,6 +10,7 @@ import (
 	"sort"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"mochiii/editapply"
 	"mochiii/protocol"
@@ -83,7 +84,60 @@ type stagedWorkspace struct {
 	// offeredByCommand is netChanges' account of it: the offered files a
 	// command changed, each with its command, for WorkingCopyInfo.ByCommand.
 	offeredByCommand []string
-	reshaped         int // deletes, moves and restores of the real project followed (stage_fileops.go)
+	// byScript is every NEW file a skill's script made that netChanges offers,
+	// and the script that made it (noteScriptOutputs). Only run_skill_script
+	// fills it: a skill's script exists to make its output, a build's new files
+	// are its leftovers, and those stay "created by a command, not offered".
+	// Never `touched`, which says an edit tool wrote the file.
+	byScript map[string]string
+	reshaped int // deletes, moves and restores of the real project followed (stage_fileops.go)
+}
+
+// A turn's skill scripts may offer at most this many new files, each text of
+// at most maxScriptOutputBytes.
+const (
+	maxScriptOutputs     = 16
+	maxScriptOutputBytes = 1 << 20
+)
+
+// noteScriptOutputs records what a skill's script (label) changed, as a
+// command's (noteCommandChanges), and which of the NEW files it made netChanges
+// will offer: text, not covered by .gitignore, at most maxScriptOutputs a turn.
+// It returns those offered and those not, each with why.
+func (st *stagedWorkspace) noteScriptOutputs(before map[string]stagedState, label string) (offered, notOffered []string) {
+	st.noteCommandChanges(before, label)
+	if st.byScript == nil {
+		st.byScript = map[string]string{}
+	}
+	ignore := newGitignoreMatcher(st.root)
+	now := st.fileStates()
+	var made []string
+	for rel := range now {
+		_, existed := before[rel]
+		_, known := st.manifest[rel]
+		if _, noted := st.byScript[rel]; existed || known || noted || st.touched[rel] {
+			continue
+		}
+		made = append(made, rel)
+	}
+	sort.Strings(made)
+	for _, rel := range made {
+		slash := filepath.ToSlash(rel)
+		switch data, _, err := st.readCopyFile(rel, maxScriptOutputBytes); {
+		case ignoredPath(ignore, rel):
+			notOffered = append(notOffered, slash+" (.gitignore covers it)")
+		case now[rel].size > maxScriptOutputBytes:
+			notOffered = append(notOffered, slash+" (larger than 1 MB)")
+		case err != nil || strings.ContainsRune(string(data), 0) || !utf8.Valid(data):
+			notOffered = append(notOffered, slash+" (not text)")
+		case len(st.byScript) >= maxScriptOutputs:
+			notOffered = append(notOffered, fmt.Sprintf("%s (a turn's scripts offer at most %d new files)", slash, maxScriptOutputs))
+		default:
+			st.byScript[rel] = label
+			offered = append(offered, slash)
+		}
+	}
+	return offered, notOffered
 }
 
 // stagedState is what fileStates records of one file: enough to tell that a
@@ -475,7 +529,7 @@ func (st *stagedWorkspace) netChanges() (blocks []editapply.EditBlock, notOffere
 		}
 		was, known := st.manifest[rel]
 		if !known {
-			if !st.touched[rel] {
+			if !st.touched[rel] && st.byScript[rel] == "" {
 				note(slash + ": created by a command, not offered")
 				continue
 			}
@@ -485,6 +539,10 @@ func (st *stagedWorkspace) netChanges() (blocks []editapply.EditBlock, notOffere
 			}
 			if _, err := os.Lstat(filepath.Join(st.real, rel)); err == nil {
 				note(slash + ": created in the copy, but a file with that name appeared in the project meanwhile; not offered")
+				continue
+			}
+			if !st.touched[rel] && (strings.ContainsRune(string(content), 0) || !utf8.Valid(content)) {
+				note(slash + ": a script made it, and it is not text; not offered")
 				continue
 			}
 			blocks = append(blocks, editapply.EditBlock{FilePath: slash, Search: "", Replace: string(content)})

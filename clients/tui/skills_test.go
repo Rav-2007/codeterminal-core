@@ -82,16 +82,16 @@ func TestAChangeInTheSkillsIsSaid(t *testing.T) {
 	}
 }
 
-// /skills LISTS WHAT THE DAEMON READ: in use or not, what it narrows to, what
-// was ignored, and the folders that are not skills.
+// /skills LISTS WHAT THE DAEMON READ: in use or not, what it narrows to, the
+// scripts it can run, what was ignored, and the folders that are not skills.
 func TestSkillsListsWhatTheDaemonRead(t *testing.T) {
 	text := skillsListing([]protocol.SkillInfo{
 		{Name: "review", Source: "project", Description: "Review a change.", AllowedTools: []string{"read_file"}, Notes: []string{"model is not used here"}},
-		{Name: "notes", Source: "yours", Description: "Release notes.", InUse: true},
+		{Name: "notes", Source: "yours", Description: "Release notes.", InUse: true, Scripts: []string{"scripts/log.py"}},
 		{Name: "Bad", Source: "project", Problem: "not a skill name"},
 	}, &protocol.InstructionsState{Skills: 1})
 	for _, want := range []string{"review", "(not in use yet)", "only read_file", "⚠ model is not used here", "notes",
-		"Bad: not a skill name", "once you say yes"} {
+		"scripts: scripts/log.py (each run asked, in a sandbox without network)", "Bad: not a skill name", "once you say yes"} {
 		if !strings.Contains(text, want) {
 			t.Errorf("the listing lacks %q:\n%s", want, text)
 		}
@@ -177,8 +177,10 @@ func TestImportMineCopiesYourClaudeSkills(t *testing.T) {
 // fetchedForReview is a skill as the daemon answers /skills add with it.
 func fetchedForReview(body string) *protocol.SkillFetch {
 	return &protocol.SkillFetch{From: "https://github.com/o/r/tree/main/pdf",
-		Info:    protocol.SkillInfo{Name: "pdf", Description: "Fill PDF forms.", Notes: []string{"permissions is not used here, so it is ignored"}},
-		Files:   []protocol.SkillFile{{Path: "SKILL.md", Data: []byte(body)}, {Path: "scripts/fill.py", Data: []byte("pass\n")}},
+		Info: protocol.SkillInfo{Name: "pdf", Description: "Fill PDF forms.", Notes: []string{"permissions is not used here, so it is ignored"},
+			Scripts: []string{"scripts/fill.py"}},
+		Files: []protocol.SkillFile{{Path: "SKILL.md", Data: []byte(body)}, {Path: "scripts/fill.py", Data: []byte("pass\n")},
+			{Path: "tools/convert.rb", Data: []byte("puts 1\n")}},
 		Skipped: []string{"big.bin: 40 KB, over 32 KB"}}
 }
 
@@ -203,7 +205,8 @@ func TestAFetchedSkillIsAddedOnlyOnYes(t *testing.T) {
 	m := fetched(t, skillsModel(root, nil), false, fetchedForReview(body))
 	shown := lastTurn(t, m)
 	for _, want := range []string{"Skill pdf, from https://github.com/o/r/tree/main/pdf", "⚠ permissions is not used",
-		"scripts/fill.py (5 bytes)", "⚠ left out: big.bin", "⚠ scripts: scripts/fill.py. Mochiii never runs", "Run scripts/fill.py.",
+		"scripts/fill.py (5 bytes)", "⚠ left out: big.bin", "⚠ scripts it can run: scripts/fill.py. The model runs one only when you say yes",
+		"⚠ scripts that never run: tools/convert.rb.", "Run scripts/fill.py.",
 		"Step one."} {
 		if !strings.Contains(shown, want) {
 			t.Errorf("the review lacks %q:\n%s", want, shown)
@@ -229,7 +232,7 @@ func TestAFetchedSkillIsAddedOnlyOnYes(t *testing.T) {
 	m = fetched(t, m, false, fetchedForReview(body))
 	next, _ = settled(m).Update(runeKey("y"))
 	m = next.(chatModel)
-	if said := m.turns[len(m.turns)-1].text; !strings.Contains(said, "Added .mochiii/skills/pdf (2 file(s))") {
+	if said := m.turns[len(m.turns)-1].text; !strings.Contains(said, "Added .mochiii/skills/pdf (3 file(s))") {
 		t.Errorf("y said %q", said)
 	}
 	if got := readFileString(t, filepath.Join(dst, "scripts", "fill.py")); got != "pass\n" {

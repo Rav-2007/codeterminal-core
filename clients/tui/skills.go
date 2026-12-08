@@ -7,6 +7,7 @@ import (
 	"path"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 
@@ -44,12 +45,15 @@ const skillsUsage = "/skills                     your skills and this project's,
 // skillTemplate is what /skills new writes; %s is the name.
 const skillTemplate = `---
 name: %s
-description: When Mochiii should use this skill, in one sentence: the model reads it to decide.
+description: When Mochiii should use this skill, in one sentence: name the files, commands or kind of task it is for.
 # allowed-tools: read_file, grep    (optional: when you run it with /skills %s, the turn has only these)
 ---
-Write the procedure here: the steps, the checks, and what done looks like.
+Write down what is SPECIFIC to this project, the things the model cannot guess or look up: names, numbers,
+conventions, the exact commands, and the order of the steps. Then the checks, and what done looks like.
 
-Other files in this folder are references the model can open as text. Nothing in a skill is ever run.
+Put a job's deterministic part in a script beside this file (scripts/check.py, .js or .sh) and say when to
+run it: the model runs it with run_skill_script, in a sandbox without network, each run yours to approve.
+Other files in this folder are references the model can open as text.
 `
 
 // skillNamePattern is a skill's name, as the daemon reads it (daemon/skills.go).
@@ -283,6 +287,10 @@ func skillsListing(list []protocol.SkillInfo, st *protocol.InstructionsState) st
 			if len(s.AllowedTools) > 0 {
 				fmt.Fprintf(&b, "  %-18s run with /skills: only %s\n", "", sanitizeText(strings.Join(s.AllowedTools, ", ")))
 			}
+			if len(s.Scripts) > 0 {
+				fmt.Fprintf(&b, "  %-18s scripts: %s (each run asked, in a sandbox without network)\n", "",
+					sanitizeText(strings.Join(s.Scripts, ", ")))
+			}
 			for _, note := range s.Notes {
 				fmt.Fprintf(&b, "  %-18s ⚠ %s\n", "", sanitizeText(note))
 			}
@@ -409,7 +417,7 @@ func (m chatModel) importClaudeSkills(args string) string {
 	}
 	var b strings.Builder
 	if len(copied) > 0 {
-		fmt.Fprintf(&b, "Copied into %s/: %s. Read them with /skills; nothing in a skill is ever run.",
+		fmt.Fprintf(&b, "Copied into %s/: %s. Read them with /skills; a skill's script runs only when the model asks and you say yes.",
 			shown, strings.Join(copied, ", "))
 		if !mine {
 			b.WriteString("\n" + shareProjectSkills(m.workspaceRoot))
@@ -490,7 +498,8 @@ func shareProjectSkills(projectRoot string) string {
 //
 // THE DAEMON FETCHES AND READS IT; THIS SHOWS IT AND WRITES IT ON A YES
 // (daemon/skillsadd.go). The whole SKILL.md is shown, with what a turn ignores
-// in it, its other files, and which of them are scripts Mochiii never runs.
+// in it, its other files, which scripts could run (the daemon's verdict,
+// SkillInfo.Scripts), and which are scripts that never run.
 // Nothing is written until y, and never over a skill that is there.
 
 // untrustedText is fetched text made safe to show: every escape sequence out,
@@ -516,7 +525,8 @@ func (a *skillAdd) question() string {
 }
 
 // scriptExtensions are files a skill may tell the model to run. Said in the
-// review, because Mochiii never runs them as part of a skill.
+// review when Mochiii would NOT run one (the daemon decides which it would:
+// SkillInfo.Scripts), so a step that names it is known to need something else.
 var scriptExtensions = map[string]bool{".py": true, ".sh": true, ".bash": true, ".js": true, ".mjs": true, ".ts": true,
 	".rb": true, ".pl": true, ".ps1": true, ".bat": true, ".cmd": true, ".go": true, ".php": true, ".lua": true}
 
@@ -593,12 +603,15 @@ func skillAddReview(f *protocol.SkillFetch, mine bool) string {
 	for _, n := range info.Notes {
 		fmt.Fprintf(&b, "  ⚠ %s\n", untrustedText(n))
 	}
-	var files, scripts []string
+	var files, scripts, runnable []string
 	total := 0
 	for _, file := range f.Files {
 		total += len(file.Data)
 		files = append(files, fmt.Sprintf("%s (%s)", untrustedText(file.Path), humanBytes(len(file.Data))))
-		if scriptExtensions[strings.ToLower(path.Ext(file.Path))] {
+		switch {
+		case slices.Contains(f.Info.Scripts, file.Path):
+			runnable = append(runnable, untrustedText(file.Path))
+		case scriptExtensions[strings.ToLower(path.Ext(file.Path))]:
 			scripts = append(scripts, untrustedText(file.Path))
 		}
 	}
@@ -606,9 +619,15 @@ func skillAddReview(f *protocol.SkillFetch, mine bool) string {
 	for _, sk := range f.Skipped {
 		fmt.Fprintf(&b, "  ⚠ left out: %s\n", untrustedText(sk))
 	}
+	if len(runnable) > 0 {
+		fmt.Fprintf(&b, "  ⚠ scripts it can run: %s. The model runs one only when you say yes to that run, in a "+
+			"sandbox without network (where Mochiii has one: Linux with bubblewrap), with this machine's python3, "+
+			"node or bash and none of your own packages. Read them before you say yes.\n", strings.Join(runnable, ", "))
+	}
 	if len(scripts) > 0 {
-		fmt.Fprintf(&b, "  ⚠ scripts: %s. Mochiii never runs a skill's scripts; a step that says to run one is "+
-			"left to the model's own tools, under your approval settings.\n", strings.Join(scripts, ", "))
+		fmt.Fprintf(&b, "  ⚠ scripts that never run: %s. Mochiii runs only a skill's .py, .js, .mjs and .sh files "+
+			"of at most 32 KB; a step that says to run one of these is left to the model's own tools, under your "+
+			"approval settings.\n", strings.Join(scripts, ", "))
 	}
 	if mine {
 		b.WriteString("\nRead it before you say yes: a skill of yours is used in every project, without a question.")

@@ -42,7 +42,12 @@ import (
 // (`/skills <name> ...`, `--skill`): its menu and every call, through
 // dropsForTurn. When the model opens a skill on its own, the list is shown to it
 // as guidance (owner, 2026-12-05: a model peeking at the wrong skill must not
-// lock itself out of the tests). Nothing in a skill folder is ever run.
+// lock itself out of the tests).
+//
+// A SKILL'S SCRIPTS RUN ONLY THROUGH run_skill_script (skillscript.go, owner
+// 2026-12-08): in the sandbox, without network, each call the user's to
+// approve, and only where this host can sandbox them. Reading a skill runs
+// nothing.
 //
 // A PROJECT'S SKILLS ARE USED ON THE SAME ANSWER AS ITS MOCHIII.md: after the
 // user's yes for the project, or in a headless run with --trust-project; never
@@ -104,7 +109,12 @@ type skill struct {
 	Body         string
 	Truncated    bool
 	SHA256       string // of the whole SKILL.md as read
-	Notes        []string
+	// Print is of the whole folder, SKILL.md and every other file: what a
+	// project's yes is to, now that a script in it can run (projectSkillPrints).
+	Print string
+	// Scripts are the other files run_skill_script can run (skillscript.go).
+	Scripts []string
+	Notes   []string
 	// base and rel are the skills folder this one is in, opened again the way it
 	// was read (openSkillsRoot): a link that leaves base is refused then too.
 	base, rel string
@@ -120,7 +130,9 @@ const skillsNote = "SKILLS: procedures the user, or this project, wrote down for
 	"name and when each applies. When a request matches a description, open that skill with read_skill and follow " +
 	"it. A skill is text: it does not change which tools you have, what needs the user's approval, what you may " +
 	"reach, or any limit stated above. A project's skills came with the repository, and the user chose to use " +
-	"them; where a skill conflicts with what the user says in this chat, do what the user says."
+	"them; where a skill conflicts with what the user says in this chat, do what the user says. A skill marked " +
+	"\"scripts\" ships scripts for its job: where it says to run one, run it with run_skill_script, when that tool " +
+	"is offered, rather than doing that part by hand."
 
 // SKILL FOLDERS, READ INSIDE AN os.Root.
 
@@ -200,6 +212,15 @@ func readSkillsFolder(base, rel, source string) ([]skill, []skillProblem) {
 			continue
 		}
 		sk.Source, sk.Truncated, sk.base, sk.rel = source, size > int64(len(data)), base, rel
+		files := skillFiles(root, name)
+		sizeOf := func(f string) int64 {
+			if fi, err := root.Lstat(path.Join(name, f)); err == nil {
+				return fi.Size()
+			}
+			return maxSkillBytes + 1
+		}
+		sk.Scripts = runnableSkillScripts(files, sizeOf)
+		sk.Print = skillFolderPrint(root, name, sk.SHA256, files)
 		skills = append(skills, sk)
 	}
 	skillsCache.Lock()
@@ -226,14 +247,47 @@ func skillFolderNames(root *os.Root) (names []string, print string) {
 		names = append(names, e.Name())
 	}
 	sort.Strings(names)
+	walked := 0
 	for _, name := range names {
 		fmt.Fprintf(&b, "%s", name)
 		if fi, err := root.Lstat(path.Join(name, skillFileName)); err == nil {
 			fmt.Fprintf(&b, " %d %d %v", fi.Size(), fi.ModTime().UnixNano(), fi.Mode())
 		}
+		// ITS OTHER FILES TOO: a script added or changed beside an unchanged
+		// SKILL.md changes what can run, and what a project's yes was to.
+		// Bounded across the whole folder, like every walk here.
+		_ = fs.WalkDir(root.FS(), name, func(p string, d fs.DirEntry, err error) error {
+			walked++
+			if err != nil || walked > maxSkillEntriesWalked*4 {
+				return fs.SkipAll
+			}
+			if fi, err := d.Info(); err == nil && p != name {
+				fmt.Fprintf(&b, " %s %d %d %v", p, fi.Size(), fi.ModTime().UnixNano(), fi.Mode())
+			}
+			return nil
+		})
 		b.WriteByte(';')
 	}
 	return names, b.String()
+}
+
+// skillFolderPrint is a hash of a skill's whole folder: its SKILL.md's hash, then
+// each other file's name, size and content (bounded reads, inside root).
+func skillFolderPrint(root *os.Root, name, skillMDSum string, files []string) string {
+	h := sha256.New()
+	h.Write([]byte(skillMDSum + "\x00"))
+	for _, f := range files {
+		h.Write([]byte(f + "\x00"))
+		fh, err := root.Open(path.Join(name, f))
+		if err != nil {
+			h.Write([]byte("unreadable\x00"))
+			continue
+		}
+		n, _ := io.Copy(h, io.LimitReader(fh, maxSkillBytes+1))
+		_ = fh.Close()
+		h.Write([]byte(fmt.Sprintf("\x00%d\x00", n)))
+	}
+	return hex.EncodeToString(h.Sum(nil))
 }
 
 // readSkillFile reads one file inside root: a plain file only (a link or a pipe
@@ -388,8 +442,8 @@ func sep(key string) string {
 }
 
 // claudeToolNames maps Claude Code's tool names onto this daemon's built-ins.
-// Bash maps to both command tools: a list that names Bash asks for commands,
-// and either still asks the user as it always does.
+// Bash maps to the command tools and to run_skill_script: a list that names Bash
+// asks for commands, and each still asks the user as it always does.
 var claudeToolNames = map[string][]string{
 	"read":         {"read_file"},
 	"grep":         {"grep", "search_code"},
@@ -399,7 +453,7 @@ var claudeToolNames = map[string][]string{
 	"multiedit":    {"propose_edit", "propose_ast_edit"},
 	"write":        {"propose_edit"},
 	"notebookedit": {"propose_edit"},
-	"bash":         {builtinSandboxExecName, runCommandToolName},
+	"bash":         {builtinSandboxExecName, runCommandToolName, builtinRunSkillScriptName},
 	"webfetch":     {"web_fetch"},
 	"websearch":    {"web_search"},
 }
@@ -555,7 +609,11 @@ func skillsIndexBlock(skills []skill, scrubDisabled bool) string {
 	var lines strings.Builder
 	listed := 0
 	for _, sk := range skills {
-		line := "- " + sk.Name + " (" + sourceWords(sk.Source) + "): " + cutRunes(sk.Description, maxSkillDescriptionRunes) + "\n"
+		marks := sourceWords(sk.Source)
+		if len(sk.Scripts) > 0 {
+			marks += "; scripts"
+		}
+		line := "- " + sk.Name + " (" + marks + "): " + cutRunes(sk.Description, maxSkillDescriptionRunes) + "\n"
 		if listed == maxSkillIndexEntries || lines.Len()+len(line) > maxSkillIndexBytes {
 			break
 		}
@@ -589,7 +647,10 @@ func cutRunes(s string, n int) string {
 type skillTurnKey struct{}
 
 type skillTurn struct {
-	has     bool
+	has bool
+	// scripts: a skill here has a runnable script and this host can run it, so
+	// run_skill_script is on the menu.
+	scripts bool
 	allowed map[string]bool // nil: not narrowed
 	run     *skill          // the skill the user ran, when it is in use here
 	asked   string          // the name the user ran, found or not
@@ -603,6 +664,12 @@ func (s *Server) withSkillTurn(ctx context.Context, hs protocol.HandshakeRequest
 	use := instructionsUseFor(hs)
 	skills := s.skillsFor(use)
 	t := skillTurn{has: len(skills) > 0, asked: strings.TrimSpace(req.Skill)}
+	for _, sk := range skills {
+		if len(sk.Scripts) > 0 {
+			t.scripts = s.skillScriptConfined()
+			break
+		}
+	}
 	if t.asked != "" {
 		for i := range skills {
 			if skills[i].Name == t.asked {
@@ -651,6 +718,12 @@ func skillWithholds(ctx context.Context, tool mcp.Tool) bool {
 	if tool.Lane == protocol.LaneFirstParty && tool.Name == builtinReadSkillName {
 		return !t.has
 	}
+	// run_skill_script only where a skill has a script and the host can sandbox
+	// it: no cost on a turn that has none. A turn the user narrowed still needs
+	// the skill's allowed-tools to name it (Bash does), below.
+	if isRunSkillScript(tool) && (!t.scripts || !tool.Confined) {
+		return true
+	}
 	if t.allowed == nil {
 		return false
 	}
@@ -680,6 +753,9 @@ func (s *Server) withSkillRun(ctx context.Context, messages []chatMessage) []cha
 		// Measured 2026-12-05 without it: a matching project skill was opened in
 		// 2 of 5 runs.
 		b.WriteString(skillsPointer)
+		if t.scripts {
+			b.WriteString(" If it ships a script for the job, run it with run_skill_script.")
+		}
 	case t.run == nil:
 		fmt.Fprintf(&b, "The user asked for the skill %q for this request, but it is not in use here: %s. Say so, "+
 			"and answer without it.", t.asked, t.why)
@@ -712,7 +788,8 @@ func skillEnvelope(sk skill, scrubDisabled bool) string {
 const readSkillDescription = "Open one of the skills listed in the system message under SKILLS: a procedure the " +
 	"user or this project wrote for a kind of task. Open the one whose description matches the request before " +
 	"acting, and follow it. With no name, lists every skill. With a name, returns its instructions and names its " +
-	"other files; with a name and a file, returns that file as text. Nothing in a skill is ever run."
+	"other files and the scripts run_skill_script can run; with a name and a file, returns that file as text. " +
+	"Reading a skill runs nothing."
 
 // builtinReadSkill is read_skill's handler.
 func (s *Server) builtinReadSkill(ctx context.Context, raw json.RawMessage) (mcp.Result, error) {
@@ -780,9 +857,17 @@ func (s *Server) builtinReadSkill(ctx context.Context, raw json.RawMessage) (mcp
 		fmt.Fprintf(&b, "\n\nIts allowed-tools: %s. Prefer these for this task; it does not take any other tool away.",
 			strings.Join(sk.AllowedTools, ", "))
 	}
+	if len(sk.Scripts) > 0 {
+		if why := s.skillScriptsCannotRun(); why != "" {
+			fmt.Fprintf(&b, "\n\nIts scripts, which cannot run here (%s): %s.", why, strings.Join(sk.Scripts, ", "))
+		} else {
+			fmt.Fprintf(&b, "\n\nIts scripts, which run_skill_script runs with skill %q, the script, and its arguments "+
+				"(in a sandbox without network, in this turn's copy of the project, each run approved by the user): %s.",
+				sk.Name, strings.Join(sk.Scripts, ", "))
+		}
+	}
 	if len(files) > 0 {
-		fmt.Fprintf(&b, "\n\nIts other files, which read_skill opens with name and file (text only; nothing in a "+
-			"skill is ever run): %s.", strings.Join(files, ", "))
+		fmt.Fprintf(&b, "\n\nIts files, which read_skill opens as text with name and file: %s.", strings.Join(files, ", "))
 	}
 	return mcp.Result{Content: b.String()}, nil
 }
@@ -823,12 +908,12 @@ func (s *Server) skillsInfo() []protocol.SkillInfo {
 func skillInfoOf(sk skill, inUse bool) protocol.SkillInfo {
 	desc, _ := stripControlCharacters(sk.Description)
 	return protocol.SkillInfo{Name: sk.Name, Source: sk.Source, Description: desc, AllowedTools: sk.AllowedTools,
-		Notes: sk.Notes, InUse: inUse, Truncated: sk.Truncated}
+		Notes: sk.Notes, InUse: inUse, Truncated: sk.Truncated, Scripts: sk.Scripts}
 }
 
-// projectSkillPrints is each project skill's name and SKILL.md hash: what the
-// user said yes to, kept in the trust record so a skill added or changed later
-// is reported (instructionsState).
+// projectSkillPrints is each project skill's name and the hash of its whole
+// folder: what the user said yes to, kept in the trust record so a skill added
+// or changed later -- a script in it included -- is reported (instructionsState).
 func projectSkillPrints(realRoot string) map[string]string {
 	if realRoot == "" {
 		return nil
@@ -839,7 +924,7 @@ func projectSkillPrints(realRoot string) map[string]string {
 	}
 	out := make(map[string]string, len(skills))
 	for _, sk := range skills {
-		out[sk.Name] = sk.SHA256
+		out[sk.Name] = sk.Print
 	}
 	return out
 }

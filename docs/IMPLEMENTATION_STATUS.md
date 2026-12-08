@@ -123,9 +123,14 @@ stated. *Absent*: nothing in the code.
   in the system message (`withSkillsAs`), the model opens one with `read_skill`
   (`builtinReadSkill`), and `/skills <name>` runs one with its `allowed-tools` as the
   turn's only tools (`skillWithholds`, in `dropsForTurn`). A project's skills follow
-  the `MOCHIII.md` answer (`projectSkillsInUse`). Built and tested offline; whether
-  skills raise task success is not yet measured. Left: proposals of new skills from
-  finished tasks, a VS Code manager, running a skill's scripts (decided against for v1).
+  the `MOCHIII.md` answer (`projectSkillsInUse`). Generic skills measured: no
+  difference (`AGENT_WORKFLOW_EVAL.md` Round 7).
+- **Runnable skill scripts** (2026-12-08, owner): `run_skill_script`
+  (`daemon/skillscript.go`) runs a skill's `.py`, `.js`/`.mjs` or `.sh` in a sandbox
+  without network, in the turn's working copy, each call asked; new text files it
+  makes are offered (`stagedWorkspace.byScript`). Only where bubblewrap is usable.
+  Built and tested offline. Left: proposals of new skills from finished tasks, a VS
+  Code manager, a measurement of skills with headroom (Round 8).
 - User commands exist since 2026-12-01: a Markdown file in
   `.mochiii/commands/` (the project's, offered after the same yes as `MOCHIII.md`) or
   `~/.mochiii/commands/` (the user's) is a slash command whose body is the prompt; its

@@ -175,6 +175,8 @@ func TestEveryBuiltinToolIsSortedOnPurpose(t *testing.T) {
 		"delete_path": true, "move_path": true, "restore_deleted": true,
 		// A command: its failure is news.
 		"run_command": true,
+		// A skill's script is a command too (skillscript.go).
+		"run_skill_script": true,
 	}
 	s := builtinTestServer(t)
 	for _, mode := range []string{"", modePlan, modeSpec, modeBuild, modeCheck, modeDebug} {

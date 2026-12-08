@@ -50,9 +50,9 @@ allowed-tools: read_file, grep, sandbox_exec
 
 No skill gives Mochiii a tool, a model, an approval or a limit it did not
 have. `allowed-tools` takes tools away, and only in a turn you ran the skill
-for; when the model opens a skill by itself the list is a suggestion. Nothing
-in a skill folder is ever run: a script there is text the model can read, and
-if it wants to run something it asks, as it always does.
+for; when the model opens a skill by itself the list is a suggestion. The one
+thing a skill adds is its own scripts, below: run only when you say yes to that
+run, in a sandbox without network.
 
 ## A project's skills
 
@@ -96,11 +96,44 @@ in the same format, so they work here. Two ways to bring one in:
   (`~/.claude/skills/`) into yours; `/skills import` copies a project's
   `.claude/skills/`.
 
-**A skill built around scripts only partly works.** Mochiii never runs a
-skill's scripts (`scripts/fill.py`, …). The model can read them, and run one
-with its own tools under your approval settings, the way it would run any
-command; a skill that is instructions alone (a review checklist, a debugging
-method, release steps) works fully.
+## Skills with scripts
+
+A skill can carry scripts for its job's deterministic part: the team's checker,
+a converter, a checksum. Done by a script it takes one step, and it is done the
+same way every time; done by the model it takes many steps, or cannot be done
+at all when the rule lives only in the script.
+
+- **What runs.** A skill's `.py` (with `python3`), `.js` and `.mjs` (with
+  `node`) and `.sh` (with `bash`) files of at most 32 KB. Mochiii chooses the
+  program from the ending, never from the script's first line or its mode. The
+  list of skills marks one that has scripts (`- seal (yours; scripts): …`), and
+  `read_skill` names them.
+- **How.** The model calls `run_skill_script` with the skill, the script and its
+  arguments. You are asked every time, as for any command ("Run the skill
+  seal's script scripts/seal.py (in a sandbox without network) with:
+  gateway/staging.conf ?"); a yes for the turn covers only those exact
+  arguments, and auto-approve always asks. Headless runs need `--allow run`.
+- **Where.** In a sandbox WITHOUT NETWORK, in the turn's private copy of the
+  project: what it changes, and new text files it makes (at most 16 a turn),
+  are offered for review with the rest of the turn, named as the script's. The
+  skill's folder is copied for the run and is read-only to it; its HOME is its
+  own and empty; Mochiii's keys are never passed to it.
+- **Only where Mochiii can sandbox it**: Linux with bubblewrap (`bwrap`). On
+  macOS, Windows, or Linux without bubblewrap the scripts do not run, and
+  `read_skill` says why; the rest of the skill still works.
+- **What it can use.** The machine's own `python3`, `node` or `bash`, their
+  standard libraries, and the project. Not your own packages (`pip install
+  --user`), and not the network, so a script that needs either fails.
+- A project's scripts run only after your yes to the project, like the rest of
+  its skills, and a script changed after that yes is reported like a changed
+  `SKILL.md`.
+
+**Write skills that are specific.** A skill earns its place with what the model
+cannot know or look up: your project's names, numbers and conventions, the
+exact commands, the order of the steps, and a script for the part that must be
+exact. General advice the model already follows ("find the root cause first")
+was measured to change nothing ([`AGENT_WORKFLOW_EVAL.md`](AGENT_WORKFLOW_EVAL.md),
+Round 7).
 
 ## Elsewhere
 
@@ -113,6 +146,7 @@ method, release steps) works fully.
 ## Limits
 
 At most 64 skills in a folder; a `SKILL.md` and each file over 32 KB is used
-up to its last whole line; a skill lists at most 32 files. The list in a
+up to its last whole line (a script over 32 KB is never run); a skill lists at
+most 32 files. A script gets at most 32 arguments of 1,024 characters each. The list in a
 question shows at most 32 skills and 6 KB, each description cut at 200
 characters; `read_skill` with no name lists them all.

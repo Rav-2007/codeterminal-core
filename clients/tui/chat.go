@@ -3010,7 +3010,7 @@ func approvalRisks(req protocol.ToolApprovalRequest) []string {
 // does this; the built-in free-form values get the same treatment.
 func oneLine(s string) string { return strings.Join(strings.Fields(s), " ") }
 
-func approvalQuestion(req protocol.ToolApprovalRequest) string {
+func toolApprovalQuestion(req protocol.ToolApprovalRequest) string { // approvalQuestion: skillscriptquestion.go
 	var args map[string]any
 	_ = json.Unmarshal([]byte(req.Arguments), &args)
 	// The short form is used only when that field is the WHOLE of the

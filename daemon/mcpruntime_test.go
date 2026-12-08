@@ -349,7 +349,9 @@ func TestBuiltinsAreConfinedAndReadOnly(t *testing.T) {
 			}
 			continue
 		}
-		if !tool.ReadOnlyHint && tool.Name != "sandbox_exec" {
+		// run_skill_script (2026-12-08) writes as sandbox_exec does: only into the
+		// turn's working copy, whose changes reach the user as a reviewed diff.
+		if !tool.ReadOnlyHint && tool.Name != "sandbox_exec" && tool.Name != builtinRunSkillScriptName {
 			t.Errorf("built-in %q is not read-only. Lane A tools must not mutate the filesystem: "+
 				"a write tool belongs in the existing edit-proposal flow, where the user sees a diff", tool.Name)
 		}
@@ -474,14 +476,23 @@ func TestPrefixWriterAttributesEachLine(t *testing.T) {
 // no other built-in is excused at all.
 func hostCannotConfine(t *testing.T, s *Server, name string) bool {
 	t.Helper()
-	if name != "sandbox_exec" {
+	var confined bool
+	switch name {
+	case "sandbox_exec":
+		confined = s.sandboxExecConfined()
+	case builtinRunSkillScriptName:
+		// Its sandbox has no network, so only bwrap gives it one: a host with
+		// Landlock alone (or a systemd user unit, where this machine's AppArmor
+		// stops bwrap) confines sandbox_exec and not a skill's script.
+		confined = s.skillScriptConfined()
+	default:
 		return false
 	}
-	if s.sandboxExecConfined() {
+	if confined {
 		return false
 	}
-	t.Logf("sandbox_exec reports unconfined because this host has no usable bwrap or docker; " +
-		"that is the answer the approval prompt gives the user too")
+	t.Logf("%s reports unconfined because this host cannot sandbox it as it needs; "+
+		"that is the answer the approval prompt gives the user too", name)
 	return true
 }
 
@@ -511,7 +522,7 @@ func TestTheConfinementExemptionIsNarrow(t *testing.T) {
 	}
 	for _, name := range []string{"read_file", "search_code", "propose_edit", "repo_map", ""} {
 		if hostCannotConfine(t, unconfinable, name) {
-			t.Errorf("the confinement exemption excused %q; it exists for sandbox_exec alone, "+
+			t.Errorf("the confinement exemption excused %q; it exists for sandbox_exec and run_skill_script alone, "+
 				"whose confinement is a fact about the HOST rather than about the tool", name)
 		}
 	}
@@ -521,5 +532,8 @@ func TestTheConfinementExemptionIsNarrow(t *testing.T) {
 	if s.sandboxExecConfined() && hostCannotConfine(t, s, "sandbox_exec") {
 		t.Error("the exemption fired for sandbox_exec on a host that DOES confine, so a real " +
 			"regression in its confinement would no longer fail any test")
+	}
+	if s.skillScriptConfined() && hostCannotConfine(t, s, builtinRunSkillScriptName) {
+		t.Error("the exemption fired for run_skill_script on a host that DOES confine it")
 	}
 }

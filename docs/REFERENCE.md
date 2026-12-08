@@ -1717,8 +1717,10 @@ system message; the model opens one with the `read_skill` tool when a request
 matches, and its other files the same way, as text. `/skills <name> <request>`
 runs one: it goes beside the question, and its `allowed-tools`, if any, are the
 turn's only tools. A project's skills wait for the same answer as its
-`MOCHIII.md`; nothing in a skill folder is ever run, and no key can widen a
-turn. [`SKILLS.md`](SKILLS.md) has the format and the limits.
+`MOCHIII.md`, and no key can widen a turn. A skill's own `.py`, `.js`/`.mjs`
+and `.sh` scripts run only through `run_skill_script`: asked every time, in a
+sandbox without network, in the turn's working copy, and only where bubblewrap
+is usable. [`SKILLS.md`](SKILLS.md) has the format and the limits.
 
 ```text
 /skills                    # yours and this project's, what each narrows to, and what was ignored

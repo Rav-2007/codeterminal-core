@@ -162,6 +162,10 @@ var builtinToolSurface = []string{
 	// read_skill (2026-12-05): every read is io.LimitReader at maxSkillBytes
 	// inside an os.Root, and the folder listings are ReadDir(n) bounded.
 	"skills.go",
+	// run_skill_script (2026-12-08): the skill's files are read with
+	// io.LimitReader at maxSkillBytes inside its os.Root; the sweep's listing is
+	// ReadDir(n) bounded; the output is runConfined's tailBuffer.
+	"skillscript.go",
 	// Added 2026-09-15, after TestBuiltinToolSurfaceListIsComplete derived the
 	// set from the registry and found these three absent. Each was traced to the
 	// end of its allocation chain before being added, and each is clean -- but
