@@ -1,0 +1,4 @@
+ID: 6404
+NAME: Red Widget XL
+PRICE: 1000 USD
+TAGS: KITCHEN, office

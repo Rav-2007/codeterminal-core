@@ -1,0 +1,4 @@
+ID: 1915
+NAME: Wool Scarf XL
+PRICE: USD 12.50
+TAGS: BLUE, new

@@ -1,0 +1,1 @@
+Implement invoice.Total in invoice/invoice.go: the invoice's total in cents, following Orbit's finance policy for discounts, tax and rounding.

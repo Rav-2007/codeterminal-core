@@ -129,8 +129,10 @@ stated. *Absent*: nothing in the code.
   (`daemon/skillscript.go`) runs a skill's `.py`, `.js`/`.mjs` or `.sh` in a sandbox
   without network, in the turn's working copy, each call asked; new text files it
   makes are offered (`stagedWorkspace.byScript`). Only where bubblewrap is usable.
-  Built and tested offline. Left: proposals of new skills from finished tasks, a VS
-  Code manager, a measurement of skills with headroom (Round 8).
+  Built and tested offline. Measured in Round 8 (2026-12-08): with specific skills
+  the agent passed 10 of 12 tasks against 0 of 12 without, and ran the script in
+  6 of 6 trials that had one. Left: proposals of new skills from finished tasks, and
+  a VS Code manager.
 - User commands exist since 2026-12-01: a Markdown file in
   `.mochiii/commands/` (the project's, offered after the same yes as `MOCHIII.md`) or
   `~/.mochiii/commands/` (the user's) is a slash command whose body is the prompt; its

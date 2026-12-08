@@ -1,0 +1,4 @@
+ID: 1498
+NAME: Pine Chair XL
+PRICE: 123.45 EUR
+TAGS: kitchen, garden

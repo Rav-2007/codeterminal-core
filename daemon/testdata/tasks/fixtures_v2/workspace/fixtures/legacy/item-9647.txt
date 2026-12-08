@@ -1,0 +1,4 @@
+ID: 9647
+NAME: Brass Hook
+PRICE: 19.99 EUR
+TAGS: garden, garden
