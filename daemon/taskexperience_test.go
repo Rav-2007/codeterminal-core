@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -290,8 +291,14 @@ func TestAReviewRecordIsReadWithCare(t *testing.T) {
 	if err := saveTaskReview(root, l.ID, &protocol.TaskReview{Offered: 2, Applied: 1}, time.Now()); err != nil {
 		t.Fatal(err)
 	}
-	if info, err := os.Stat(filepath.Join(dir, taskReviewFile)); err != nil || info.Mode().Perm() != 0o600 {
-		t.Errorf("the review record: %v, mode %v; want the user's alone", err, info.Mode().Perm())
+	info, err := os.Stat(filepath.Join(dir, taskReviewFile))
+	if err != nil {
+		t.Fatalf("the review record was not written: %v", err)
+	}
+	// Windows reports no Unix mode (every file reads -rw-rw-rw-); there the
+	// folder under the user's profile is what keeps it theirs.
+	if runtime.GOOS != "windows" && info.Mode().Perm() != 0o600 {
+		t.Errorf("the review record's mode is %v; want the user's alone", info.Mode().Perm())
 	}
 	if err := discardTask(root, l.ID); err != nil {
 		t.Fatal(err)
