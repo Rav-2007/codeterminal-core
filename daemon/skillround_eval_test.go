@@ -56,6 +56,27 @@ func readAll(t *testing.T, path string) string {
 	return b.String()
 }
 
+// roundScriptsCanRun is TestTaskSuccess's pre-flight for a round whose skills
+// carry scripts: whether a turn here could run one, asked as a turn asks it,
+// of a server WITH a workspace. Without one no sandbox is ever chosen
+// (mcp.ResolveMode), so every such round would be void on every host: a
+// stand-in dry run caught exactly that before Round 8's first trial.
+func roundScriptsCanRun(mcpCfg MCPConfig, workspace string) bool {
+	return (&Server{cfg: &Config{MCP: mcpCfg}, workspace: workspace}).skillScriptConfined()
+}
+
+// THE PRE-FLIGHT ASKS AS A TURN DOES: where a turn's server can run a skill's
+// script, the round's pre-flight does not call the round void.
+func TestTheRoundPreflightAsksAsATurnDoes(t *testing.T) {
+	turn := &Server{cfg: &Config{}, workspace: t.TempDir()}
+	if !turn.skillScriptConfined() {
+		t.Skip("this host cannot run a skill's script, so the pre-flight voids a round here, as it should")
+	}
+	if !roundScriptsCanRun(MCPConfig{}, t.TempDir()) {
+		t.Fatal("a turn here can run a skill's script, but the pre-flight would call the round void")
+	}
+}
+
 // A SCRIPT SKILL IS ENOUGH: its script, run by the real run_skill_script in a
 // turn's working copy, makes what the task asks for -- after the task's own
 // edits that come before it (skill_call.json's apply_first, from the solution)

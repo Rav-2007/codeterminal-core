@@ -745,7 +745,7 @@ func TestTaskSuccess(t *testing.T) {
 
 	skillsOn := evalSkillsHome(t)
 	// A round whose skills carry scripts is VOID on a host that cannot run them.
-	if os.Getenv("TASK_EVAL_SKILLS") == "tasks" && !(&Server{cfg: &Config{MCP: mcpCfg}}).skillScriptConfined() {
+	if os.Getenv("TASK_EVAL_SKILLS") == "tasks" && !roundScriptsCanRun(mcpCfg, t.TempDir()) {
 		t.Fatal("VOID: this host cannot run a skill's script (it needs bubblewrap for a sandbox without network)")
 	}
 	// TASK_EVAL_MAX_REQUESTS stops starting trials once the run's model calls
