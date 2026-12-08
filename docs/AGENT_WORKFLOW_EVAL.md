@@ -1100,4 +1100,80 @@ first trial. A first start at `be8c2c1` sent every request through the recording
 address, so the daemon worded them for OpenRouter and NVIDIA refused each one (400); no trial ran a
 model call, and `780c838` records at the transport instead.
 
-### Status: not yet run (2026-12-07)
+### Result: no measured difference (2026-12-08)
+
+| | S0, no skills | S1, three skills |
+|---|---|---|
+| passed | **15 of 16** | **15 of 16** |
+| median tokens per trial | 56,846 | 76,132 (1.34 times S0) |
+| median model calls per trial | 7.5 | 9 |
+| trials that opened a skill | none to open | 2 of 16 |
+| trials the provider ended, in the end | 0 | 0 |
+
+By the rules: the passes are equal, so skills do not help. They do not hurt either, since S1 has
+no fewer passes and its median tokens are 1.34 times S0's, under 1.5. **No measured difference.**
+Nothing ships or changes.
+
+| task | S0 passed | S0 median tokens | S1 passed | S1 median tokens |
+|---|---|---|---|---|
+| `fix_failing_test` | 2 | 35,059 | 2 | 44,654 |
+| `add_function_with_test` | 2 | 73,137 | 2 | 74,448 |
+| `edge_case_bug` | 2 | 51,740 | 2 | 71,507 |
+| `needs_iteration` | 2 | 50,698 | 2 | 64,694 |
+| `bug_hunt_medium` | 1 | 132,310 | 1 | 138,606 |
+| `multi_bug_hunt` | 2 | 124,716 | 2 | 123,903 |
+| `shared_root_cause` | 2 | 60,552 | 2 | 55,323 |
+| `regression_from_history` | 2 | 41,499 | 2 | 165,226 |
+
+**What else it shows.**
+
+- **The model rarely opens a skill.** 2 trials of 16 called `read_skill`: one
+  `add_function_with_test` trial, and one `regression_from_history` trial, which opened two skills
+  before it began. The log names the tool, not the skill.
+- **S1 used more tokens, mostly without opening a skill:** more on 6 of the 8 tasks. The largest
+  gap is `regression_from_history`, 4 times S0's.
+  - There S1 made 9 `run_command` calls in each trial before its fix, writing scratch test files in
+    `/tmp` and re-running the tests. Only one of the two trials opened a skill.
+  - S0 read three files and fixed the bug in 6 or 7 calls.
+  - S1's requests also carry the skills index and the pointer beside the question.
+- `bug_hunt_medium`'s second trial failed in both arms. Both found the coupon-case bug. S0's edit
+  left the invoice tests failing, and S1 described the fix without making an edit.
+
+**How it ran.** Every counted trial ran on harness `780c838` (one binary, built once).
+
+- **The default set** ran on 2026-12-07: S0 at 22:12, then S1 at 22:15, with no trial lost.
+- **The long set** is `multi_bug_hunt`, `regression_from_history` and `shared_root_cause`, run
+  with `TASK_EVAL_SET=long`. S0 started at 22:21. `multi_bug_hunt` passed both trials (the second
+  took 453 s), then NVIDIA stopped answering. S0 lost its other 4 trials and S1 lost all 6.
+  - As it stood, that was INCOMPLETE: S1 had 6 trials ended `TRANSPORT`, more than 4.
+- **The owner approved re-running only the lost trials** (2026-12-07, about 22:50). The re-run
+  rules were set before any counted re-run trial ran, and they apply to both arms alike:
+  - the same binary, model and settings as the long set;
+  - one trial per run, the arms taking turns;
+  - a trial starts only after three tiny requests, three minutes apart, are all answered within
+    30 seconds;
+  - a trial in which the provider stalls twice is stopped and counted lost;
+  - at most 3 tries each;
+  - a ceiling of 510 requests for the round.
+- **One re-run attempt was stopped, not counted:** at 22:52, a single probe had answered, and an
+  S0 `shared_root_cause` trial stalled after 6 steps. This led to the rules above.
+- **The 10 counted re-run trials** ran on 2026-12-08 from 08:35 to 08:51. All 10 passed, with no
+  stall.
+  - So S0's two `multi_bug_hunt` trials are from the evening, and every other long-set trial is
+    from the morning, with the arms taking turns.
+  - The re-run also set `TASK_EVAL_LOG`, which only adds the daemon's log to the output.
+
+**Requests on the owner's NVIDIA key: about 400** for this round.
+
+| part | requests |
+|---|---|
+| the void `be8c2c1` start and its diagnosis, all refused with 400 | about 23 |
+| one smoke trial | 6 |
+| the default set (S0 94, S1 99) | 193 |
+| the long set (S0 43, S1 12, the lost trials sending 2 each) | 55 |
+| the 10 counted re-run trials | 101 |
+| the stopped re-run attempt, counted from its log | about 14 |
+| probes | 8 |
+
+That is more than the roughly 300 planned and under the 510 ceiling. The provider reports no
+cost, so dollars are $0.
