@@ -1252,4 +1252,8 @@ ended (`TRANSPORT`), reported apart.
   Poor discovery: the index and pointer are the next work. Hurt: the cost is explained before
   more skills work.
 
+**The harness.** `daemon/tasksuccess_eval_test.go` and `daemon/skillround_eval_test.go` at
+commit `32ab79f`, recorded before the first trial, on top of runnable skills
+(`run_skill_script`, PR A) and Round 7's harness (PR #162).
+
 ### Status: not yet run (2026-12-08)
