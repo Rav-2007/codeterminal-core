@@ -178,7 +178,10 @@ stated. *Absent*: nothing in the code.
   fused and reranked (`daemon/chunker.go`, `daemon/vectorstore.go`,
   `daemon/lexicalstore.go`, `daemon/rerank.go`).
 - **Long-task ledgers** hold the goal, plan, findings with their evidence, last check,
-  files changed, spend and state (`daemon/taskledger.go`).
+  files changed, spend and state (`daemon/taskledger.go`), and since 2026-12-08 the
+  skills the task used; how the review of its changes ended (offered, applied, by
+  auto-approve or not) is kept beside it in `review.json` (`daemon/taskexperience.go`,
+  [`EXPERIENCE_DESIGN.md`](EXPERIENCE_DESIGN.md) E1).
 
 **Gaps**
 - Nothing records past tasks and their outcomes across tasks, and nothing brings a past

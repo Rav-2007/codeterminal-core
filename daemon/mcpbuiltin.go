@@ -536,7 +536,8 @@ func (s *Server) builtinTools(proposals *proposalSink, mode string) []mcp.Builti
 			ReadOnlyHint: true,
 		},
 		Handler: func(ctx context.Context, raw json.RawMessage) (mcp.Result, error) {
-			return s.builtinReadSkill(ctx, raw)
+			res, err := s.builtinReadSkill(ctx, raw)
+			return s.noteSkillCall(ctx, proposals, raw, "name", skillHowRead, res, err)
 		},
 	})
 
@@ -567,7 +568,8 @@ func (s *Server) builtinTools(proposals *proposalSink, mode string) []mcp.Builti
 			Confined: s.skillScriptConfined(),
 		},
 		Handler: func(ctx context.Context, raw json.RawMessage) (mcp.Result, error) {
-			return s.builtinRunSkillScript(ctx, raw, proposals)
+			res, err := s.builtinRunSkillScript(ctx, raw, proposals)
+			return s.noteSkillCall(ctx, proposals, raw, "skill", skillHowScript, res, err)
 		},
 		// Never in the project itself: a call that could not run in the turn's
 		// copy, or not in a sandbox, is refused before anyone is asked.

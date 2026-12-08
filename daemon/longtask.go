@@ -354,6 +354,7 @@ func (s *Server) runLongTask(
 ) (agentResult, error) {
 	run := proposals.task
 	run.usage = usageTallyFrom(ctx)
+	run.ledger.noteSkill(skillTurnOf(ctx).run, skillHowRan) // the skill the user ran the task with (taskexperience.go)
 	if mode := s.cfg.MCP.Correction.resolvedMode(); mode != correctionOff && run.judge == nil {
 		run.judge = newCorrectionJudge(mode)
 		run.judge.attempts = s.cfg.MCP.Correction.resolvedAttempts()
@@ -722,7 +723,7 @@ func (s *Server) releaseTask(run *taskRun) {
 // like normalizeMode: an action it does not know is not treated as a default.
 func validTaskRequest(req protocol.PromptRequest) error {
 	switch req.TaskAction {
-	case "", protocol.TaskActionResume, protocol.TaskActionReview, protocol.TaskActionDiscard:
+	case "", protocol.TaskActionResume, protocol.TaskActionReview, protocol.TaskActionDiscard, protocol.TaskActionReviewed:
 	default:
 		return fmt.Errorf("unknown task action %q (want resume, review or discard)", req.TaskAction)
 	}
@@ -736,7 +737,7 @@ func validTaskRequest(req protocol.PromptRequest) error {
 // a saved task's changes through the ordinary edit review, and discard deletes
 // the task. It reports whether the request was one of them.
 func (s *Server) serveTaskAction(enc *json.Encoder, req protocol.PromptRequest) bool {
-	if req.TaskAction != protocol.TaskActionReview && req.TaskAction != protocol.TaskActionDiscard {
+	if req.TaskAction != protocol.TaskActionReview && req.TaskAction != protocol.TaskActionDiscard && req.TaskAction != protocol.TaskActionReviewed {
 		return false
 	}
 	fail := func(err error) {
@@ -759,6 +760,9 @@ func (s *Server) serveTaskAction(enc *json.Encoder, req protocol.PromptRequest) 
 	}
 	if _, running := s.runningTasks.Load(l.ID); running {
 		fail(fmt.Errorf("task %s is running; stop it first", l.ID))
+		return true
+	} else if req.TaskAction == protocol.TaskActionReviewed {
+		s.answerTaskReviewed(enc, req, realRoot, l, fail)
 		return true
 	}
 	say := func(text string) {

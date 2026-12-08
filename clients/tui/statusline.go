@@ -84,6 +84,9 @@ type chatExtras struct {
 	// instr is this project's MOCHIII.md: whether to use it, the question that
 	// asks, and /instructions' panel and box (instructions.go, 2026-12-01).
 	instr instructionsUI
+	// exp is the long task this turn is about, so the review it ends in can
+	// be reported to the daemon (experience.go, 2026-12-08).
+	exp experienceUI
 }
 
 // connInfo is what the daemon last said it is sending to.
