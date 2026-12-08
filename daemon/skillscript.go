@@ -312,7 +312,7 @@ func copySkillForRun(sk *skill, dir, script string) (string, error) {
 		if err := dst.WriteFile(f, data, 0o600); err != nil {
 			return "", fmt.Errorf("copying %s: %v", f, err)
 		}
-		fmt.Fprintf(h, "%s\x00%d\x00", f, len(data))
+		h.Write([]byte(fmt.Sprintf("%s\x00%d\x00", f, len(data))))
 		h.Write(data)
 		copied = copied || f == script
 	}
