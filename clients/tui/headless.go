@@ -215,7 +215,7 @@ func (o headlessOptions) answerFor(req protocol.ToolApprovalRequest) (decision, 
 		// A proposal writes nothing: --allow edit decides at the end whether
 		// the proposals are written.
 		return protocol.ApprovalApprove, ""
-	case req.Tool == "sandbox_exec":
+	case req.Tool == "sandbox_exec" || req.Tool == "run_skill_script": // a skill's script is a command too
 		if o.allowRun && req.Confined {
 			return protocol.ApprovalApprove, ""
 		}

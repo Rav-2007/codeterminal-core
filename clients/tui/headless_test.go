@@ -73,13 +73,17 @@ func TestTheRunDeclaresWhatItWasAllowed(t *testing.T) {
 // EVERY QUESTION IS ANSWERED FROM THE FLAGS, AT ONCE, and a no names the flag
 // that would have made it a yes.
 //
-// Neuter check: approve sandbox_exec without --allow run in answerFor.
+// Neuter checks: approve sandbox_exec without --allow run in answerFor; drop
+// run_skill_script from its case.
 func TestEveryQuestionIsAnsweredFromTheFlags(t *testing.T) {
 	none, _ := parseHeadlessFlags(headlessFlags{output: "json"})
 	all, _ := parseHeadlessFlags(headlessFlags{allow: "edit,run,web,mcp:github"})
 	exec := protocol.ToolApprovalRequest{Tool: "sandbox_exec", Lane: protocol.LaneFirstParty, Confined: true}
 	unconfined := exec
 	unconfined.Confined = false
+	script := protocol.ToolApprovalRequest{Tool: "run_skill_script", Lane: protocol.LaneFirstParty, Confined: true}
+	unconfinedScript := script
+	unconfinedScript.Confined = false
 	for _, c := range []struct {
 		o         headlessOptions
 		req       protocol.ToolApprovalRequest
@@ -90,6 +94,10 @@ func TestEveryQuestionIsAnsweredFromTheFlags(t *testing.T) {
 		{none, exec, false, "--allow run"},
 		{all, exec, true, ""},
 		{all, unconfined, false, "--allow run"},
+		// A skill's script (daemon/skillscript.go) is a command: --allow run, and only sandboxed.
+		{none, script, false, "--allow run"},
+		{all, script, true, ""},
+		{all, unconfinedScript, false, "--allow run"},
 		{none, protocol.ToolApprovalRequest{Tool: "web_fetch", Lane: protocol.LaneFirstParty, ReachesNetwork: true}, false, "--allow web"},
 		{all, protocol.ToolApprovalRequest{Tool: "web_fetch", Lane: protocol.LaneFirstParty, ReachesNetwork: true}, true, ""},
 		{all, protocol.ToolApprovalRequest{Tool: "create_issue", Server: "github", Lane: protocol.LaneThirdParty}, true, ""},
