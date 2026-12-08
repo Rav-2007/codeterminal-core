@@ -38,12 +38,15 @@ func TestReadOnlyPathsAreBoundReadOnlyAfterTheHome(t *testing.T) {
 		}
 	}
 
+	// Cleaned as the backends clean it: on Windows, where these policies are
+	// still built, the separators turn into backslashes.
+	skill := filepath.Clean("/cache/run/skill")
 	p := landlockPolicyFor("", SandboxConfig{WorkspaceRoot: "/work", HomeDir: "/cache/home", ReadOnlyPaths: []string{"/cache/run/skill"}})
-	if !slices.Contains(p.Rules, landlockRule{Access: accessRead, Path: "/cache/run/skill"}) {
+	if !slices.Contains(p.Rules, landlockRule{Access: accessRead, Path: skill}) {
 		t.Errorf("landlock does not grant the read-only path read access: %v", p.Rules)
 	}
 	for _, r := range p.Rules {
-		if r.Path == "/cache/run/skill" && r.Access != accessRead {
+		if r.Path == skill && r.Access != accessRead {
 			t.Errorf("landlock grants the read-only path %s", r.Access)
 		}
 	}
@@ -57,7 +60,7 @@ func TestReadOnlyPathsAreBoundReadOnlyAfterTheHome(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if j := bin + " " + strings.Join(args, " "); !strings.Contains(j, "-v /cache/run/skill:/cache/run/skill:ro") {
+	if j := bin + " " + strings.Join(args, " "); !strings.Contains(j, "-v "+skill+":"+skill+":ro") {
 		t.Errorf("docker does not mount the read-only path read-only: %s", j)
 	}
 }
