@@ -275,17 +275,17 @@ func skillFolderNames(root *os.Root) (names []string, print string) {
 // each other file's name, size and content (bounded reads, inside root).
 func skillFolderPrint(root *os.Root, name, skillMDSum string, files []string) string {
 	h := sha256.New()
-	fmt.Fprintf(h, "%s\x00", skillMDSum)
+	h.Write([]byte(skillMDSum + "\x00"))
 	for _, f := range files {
-		fmt.Fprintf(h, "%s\x00", f)
+		h.Write([]byte(f + "\x00"))
 		fh, err := root.Open(path.Join(name, f))
 		if err != nil {
-			fmt.Fprintf(h, "unreadable\x00")
+			h.Write([]byte("unreadable\x00"))
 			continue
 		}
 		n, _ := io.Copy(h, io.LimitReader(fh, maxSkillBytes+1))
 		_ = fh.Close()
-		fmt.Fprintf(h, "\x00%d\x00", n)
+		h.Write([]byte(fmt.Sprintf("\x00%d\x00", n)))
 	}
 	return hex.EncodeToString(h.Sum(nil))
 }
