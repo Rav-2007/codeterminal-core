@@ -1,0 +1,4 @@
+ID: 3853
+NAME: Linen Shirt XL
+PRICE: 0.07 USD
+TAGS: metal, gift

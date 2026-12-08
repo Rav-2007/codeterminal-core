@@ -1,0 +1,4 @@
+ID: 2150
+NAME: Copper Wire XL
+PRICE: USD 4.99
+TAGS: gift, METAL, new, kitchen

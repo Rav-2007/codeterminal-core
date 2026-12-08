@@ -1,0 +1,4 @@
+ID: 4832
+NAME: Linen Shirt
+PRICE: 1.50 EUR
+TAGS: widget, OFFICE, kitchen

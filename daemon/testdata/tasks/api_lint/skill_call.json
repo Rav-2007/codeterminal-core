@@ -1,0 +1,1 @@
+{"skill": "orbit-api-lint", "script": "scripts/apilint.py", "args": ["api"], "apply_first": ["api/routes.go", "api/handlers.go"], "expect_output": "apilint: OK"}

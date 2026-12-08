@@ -1,0 +1,4 @@
+ID: 2503
+NAME: Steel Bolt XL
+PRICE: 25.50 EUR
+TAGS: widget
