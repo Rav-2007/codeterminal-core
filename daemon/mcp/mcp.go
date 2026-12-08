@@ -213,10 +213,15 @@ type Result struct {
 	// SET IT ONLY IF THE PRODUCER NEUTRALISES ITS UNTRUSTED INPUTS ITSELF.
 	// Scrubbing, control-character stripping and truncation still run either
 	// way -- they do not touch delimiters. This flag turns off exactly one
-	// defence, so TestPreNeutralizedResultsReallyAreNeutralized drives hostile
-	// text through every producer that sets it and fails if a forged tag
-	// survives. A tool that sets this without defusing its own input is the one
-	// way to reopen the hole this closed.
+	// defence, so a producer that sets it needs a test that drives hostile
+	// text through it and fails if a forged tag survives: web_fetch
+	// (TestHostilePageThroughTheRealFetchPath; its envelope,
+	// TestWebContentAttributesCannotEndTheTag), github
+	// (TestGitHubTextIsFencedForTheModel) and read_skill
+	// (TestReadSkillKeepsItsFenceAndDefusesForgedOnes). web_search's own result
+	// lines (title, address, snippet) have none yet; its pages share
+	// web_fetch's envelope. A tool that sets this without defusing its own
+	// input is the one way to reopen the hole this closed.
 	PreNeutralized bool
 }
 

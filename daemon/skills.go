@@ -845,31 +845,39 @@ func (s *Server) builtinReadSkill(ctx context.Context, raw json.RawMessage) (mcp
 		}
 		text, _ := scrub(strings.ToValidUTF8(string(data), ""), s.noScrub())
 		content := fmt.Sprintf("%s%s\" source=\"%s\" file=\"%s\">\n%s\n%s", skillOpenTagPrefix, sk.Name,
-			sourceWords(sk.Source), path.Clean(filepath.ToSlash(file)), neutralizeDelimiters(text), skillCloseTag)
+			sourceWords(sk.Source), sanitiseTagAttribute(path.Clean(filepath.ToSlash(file))), neutralizeDelimiters(text), skillCloseTag)
 		if size > int64(len(data)) {
 			content += fmt.Sprintf("\n(Only the first %d KB of the file is shown.)", maxSkillBytes>>10)
 		}
-		return mcp.Result{Content: content}, nil
+		return mcp.Result{Content: content, PreNeutralized: true}, nil
 	}
+	// PRE-NEUTRALISED, so the fence this builds reaches the model as a fence.
+	// renderToolResult would otherwise defuse the daemon's own <skill> tag as
+	// if a skill had forged it. That holds only because every untrusted piece
+	// is defused HERE: the body (skillEnvelope), allowed-tools (an mcp name is
+	// kept as written), the scripts and the files (any name a file can have).
+	// The skill's name needs nothing: skillNamePattern is lowercase, digits, -.
 	var b strings.Builder
 	b.WriteString(skillEnvelope(*sk, s.noScrub()))
 	if len(sk.AllowedTools) > 0 {
 		fmt.Fprintf(&b, "\n\nIts allowed-tools: %s. Prefer these for this task; it does not take any other tool away.",
-			strings.Join(sk.AllowedTools, ", "))
+			neutralizeDelimiters(strings.Join(sk.AllowedTools, ", ")))
 	}
 	if len(sk.Scripts) > 0 {
+		scripts := neutralizeDelimiters(strings.Join(sk.Scripts, ", "))
 		if why := s.skillScriptsCannotRun(); why != "" {
-			fmt.Fprintf(&b, "\n\nIts scripts, which cannot run here (%s): %s.", why, strings.Join(sk.Scripts, ", "))
+			fmt.Fprintf(&b, "\n\nIts scripts, which cannot run here (%s): %s.", why, scripts)
 		} else {
 			fmt.Fprintf(&b, "\n\nIts scripts, which run_skill_script runs with skill %q, the script, and its arguments "+
 				"(in a sandbox without network, in this turn's copy of the project, each run approved by the user): %s.",
-				sk.Name, strings.Join(sk.Scripts, ", "))
+				sk.Name, scripts)
 		}
 	}
 	if len(files) > 0 {
-		fmt.Fprintf(&b, "\n\nIts files, which read_skill opens as text with name and file: %s.", strings.Join(files, ", "))
+		fmt.Fprintf(&b, "\n\nIts files, which read_skill opens as text with name and file: %s.",
+			neutralizeDelimiters(strings.Join(files, ", ")))
 	}
-	return mcp.Result{Content: b.String()}, nil
+	return mcp.Result{Content: b.String(), PreNeutralized: true}, nil
 }
 
 // isBuiltinName reports whether name is one of this daemon's built-ins.
