@@ -1230,8 +1230,32 @@ can only narrow: every front-matter key but `name`, `description` and
 `allowed-tools` is ignored, and `allowed-tools` removes tools, through
 `dropsForTurn` (menu and dispatch alike), only in a turn the user ran the skill
 for. `find_tools` now asks `dropsForTurn` too, so a tool taken away is not found
-again. Nothing in a skill folder is ever run, and `read_skill` reads only inside
-the skill's own folder; every other tool still cannot reach `.mochiii/`.
+again. `read_skill` reads only inside the skill's own folder; every other tool
+still cannot reach `.mochiii/`.
+
+**A skill's scripts** (`daemon/skillscript.go`, 2026-12-08) run only through
+`run_skill_script`, which executes code (`ExecutesCode`): every call is asked,
+auto-approve always asks, a yes for the turn is bound to the arguments, no spec
+grant covers it (a grant outlives the turn, and a script can change), plan and
+doc modes withhold it, and an unattended run needs `--allow run`. The daemon
+picks the interpreter from the ending (`.py`, `.js`/`.mjs`, `.sh`), never from a
+shebang or mode bits, and runs only a listed, whole file of at most 32 KB
+(`skillScriptProgram`, `copySkillForRun`). The skill's folder is copied for each
+call into a daemon-private folder bound **read-only** (`SandboxConfig.ReadOnlyPaths`);
+the call gets its own empty HOME, so nothing a project's build left in
+`sandbox_exec`'s HOME is loaded; the environment is scrubbed as `sandbox_exec`'s
+is. It runs **without network** (bwrap `--unshare-net`), so only where bubblewrap
+is usable: Landlock cannot cut the network, and on a host with neither it is
+refused before anyone is asked (`checkSkillScriptCall`) and by the runner
+(`confinedRun.confinedOnly`). It runs in the turn's working copy and nowhere else.
+What it changes, and new text files it makes, are offered for review named as
+the script's (`stagedWorkspace.byScript`); a build's new files are still not
+offered. A project skill's trust print covers its whole folder, so a changed
+script is reported.
+
+**Not claimed.** A script offered for review can change a file a later
+`sandbox_exec` command runs with the network on (a Makefile, a test); the change
+is shown and named, and it is the user's review that stands in front of it.
 
 **Not claimed.** A skill the user trusted can still ask the model for things the
 user did not ask for, as `MOCHIII.md` can; the approvals stand in front of

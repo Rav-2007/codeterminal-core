@@ -21,7 +21,7 @@ job never waits.
 |---|---|
 | always | read, search, list, the repo map, compiler queries, and *propose* edits |
 | `--allow edit` | the proposed edits are written to the checkout at the end, with a backup (`mochiii edits undo` takes a run back). Without it they are printed as diffs and nothing is written, and the model is told so, so its answer proposes rather than claims a fix |
-| `--allow run` | `sandbox_exec` (go, npm, make, cargo …), offered only where the daemon can confine it |
+| `--allow run` | `sandbox_exec` (go, npm, make, cargo …) and a skill's own scripts (`run_skill_script`, without network), offered only where the daemon can confine them |
 | `--allow web` | web search and fetch. Off by default: an issue's text or a log is a way in, and a CI job is full of tokens |
 | `--allow mcp:<server>` | that MCP server's tools |
 

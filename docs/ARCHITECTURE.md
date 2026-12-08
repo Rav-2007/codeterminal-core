@@ -132,7 +132,9 @@ replacing any part of it:
 1. **An autonomy level on every turn**, set by the connection and never by text. The
    decision chain in step 5 stays the only decision point; the level is one more input.
 2. **Instructions and skills**: project instructions, user commands, then SKILL.md
-   skills. All of them are text that can narrow a turn and never widen it.
+   skills. All of them are text that can narrow a turn and never widen it; the one
+   thing a skill adds is its own scripts, run sandboxed, without network, each run
+   asked (`run_skill_script`).
 3. **Experience**: the long-task ledgers, searchable by the agent, as the record of what
    worked, with skills proposed from tasks that passed the finish gate.
 4. **A scheduler**: jobs the user defines, run as headless turns under the same decision
