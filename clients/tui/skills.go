@@ -287,6 +287,10 @@ func skillsListing(list []protocol.SkillInfo, st *protocol.InstructionsState) st
 			if len(s.AllowedTools) > 0 {
 				fmt.Fprintf(&b, "  %-18s run with /skills: only %s\n", "", sanitizeText(strings.Join(s.AllowedTools, ", ")))
 			}
+			if len(s.Scripts) > 0 {
+				fmt.Fprintf(&b, "  %-18s scripts: %s (each run asked, in a sandbox without network)\n", "",
+					sanitizeText(strings.Join(s.Scripts, ", ")))
+			}
 			for _, note := range s.Notes {
 				fmt.Fprintf(&b, "  %-18s ⚠ %s\n", "", sanitizeText(note))
 			}

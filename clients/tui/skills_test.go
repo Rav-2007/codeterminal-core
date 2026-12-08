@@ -82,16 +82,16 @@ func TestAChangeInTheSkillsIsSaid(t *testing.T) {
 	}
 }
 
-// /skills LISTS WHAT THE DAEMON READ: in use or not, what it narrows to, what
-// was ignored, and the folders that are not skills.
+// /skills LISTS WHAT THE DAEMON READ: in use or not, what it narrows to, the
+// scripts it can run, what was ignored, and the folders that are not skills.
 func TestSkillsListsWhatTheDaemonRead(t *testing.T) {
 	text := skillsListing([]protocol.SkillInfo{
 		{Name: "review", Source: "project", Description: "Review a change.", AllowedTools: []string{"read_file"}, Notes: []string{"model is not used here"}},
-		{Name: "notes", Source: "yours", Description: "Release notes.", InUse: true},
+		{Name: "notes", Source: "yours", Description: "Release notes.", InUse: true, Scripts: []string{"scripts/log.py"}},
 		{Name: "Bad", Source: "project", Problem: "not a skill name"},
 	}, &protocol.InstructionsState{Skills: 1})
 	for _, want := range []string{"review", "(not in use yet)", "only read_file", "⚠ model is not used here", "notes",
-		"Bad: not a skill name", "once you say yes"} {
+		"scripts: scripts/log.py (each run asked, in a sandbox without network)", "Bad: not a skill name", "once you say yes"} {
 		if !strings.Contains(text, want) {
 			t.Errorf("the listing lacks %q:\n%s", want, text)
 		}
