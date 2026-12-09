@@ -1,0 +1,1 @@
+Cancelled orders still count in the dashboard's revenue figures, both the total and the per-customer figures. Fix it. Keep the existing tests passing.

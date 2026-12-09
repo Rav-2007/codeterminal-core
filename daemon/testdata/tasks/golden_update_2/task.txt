@@ -1,0 +1,1 @@
+Show amounts on invoices and receipts with the currency's symbol in front, like €12.50, $7.00 or £320.50, instead of 12.50 EUR; a refund is -€8.99. Keep the existing tests passing.

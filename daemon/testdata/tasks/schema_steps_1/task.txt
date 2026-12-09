@@ -1,0 +1,1 @@
+Staff need to attach a free-text note to an order. Add a note column to the orders table and a Note field to store.Order, saved by SaveOrder and read back by LoadOrder. Keep the existing tests passing.
