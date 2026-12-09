@@ -74,10 +74,10 @@ How a task ended is already recorded (`State`, `Detail`); nothing is added for i
 - **Treated as untrusted text.** What a ledger holds was written by the model and
   by tools, so it is passed through `neutralizeDelimiters` and fenced as reference,
   exactly as each segment's `<task_state>` is today.
-- **Offered only when this project has saved tasks.** With none, the tool is not
-  registered, so the system message and the tool list stay byte-identical for
-  everyone who has never run a long task. It competes for the 24-tool menu like any
-  other tool.
+- **Offered in long tasks only, when this project has a saved task** other than the
+  one running (the owner, 2026-12-09, after Round 9). Elsewhere it is not registered,
+  so the system message and the tool list stay byte-identical to the ones before it.
+  It competes for the 24-tool menu like any other tool.
   *As built:* registered only then, as designed: registered-and-withheld (as
   `read_skill` is) was tried and dropped, because the advertised cap keeps every
   registered built-in and cuts only third-party tools, so a withheld built-in still
@@ -154,8 +154,8 @@ approved design).
    ready to read.
 3. **What `recall` searches.** Default: this project's tasks only. Alternative: every
    project on this machine.
-4. **Where `recall` is offered.** Default: every agent turn, not only long tasks,
-   because it costs nothing until a task has been saved.
+4. **Where `recall` is offered.** Decided 2026-12-09: long tasks only. Round 9 offered
+   it in every turn, and none of the 13 turns that had it called it.
 
 ## Not in this design
 

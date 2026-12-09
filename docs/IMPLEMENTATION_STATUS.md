@@ -190,8 +190,8 @@ stated. *Absent*: nothing in the code.
 
 **Gaps**
 - Past long tasks are searchable by the model with `recall` (2026-12-08, `daemon/recall.go`),
-  this project's only and by words. Ordinary chat turns leave no ledger, so they are not
-  recalled.
+  this project's only, by words, and in long tasks only (2026-12-09, after Round 9). Ordinary
+  chat turns leave no ledger and are not offered it.
 - The model cannot search past conversations. `/search` is the user's alone.
 - A fact is remembered only when the user types it (`/remember`).
 - The terminal erases its stored chat at launch (`clients/tui/freshchat.go`). VS Code

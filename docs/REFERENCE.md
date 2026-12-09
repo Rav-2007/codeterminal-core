@@ -1745,8 +1745,8 @@ What a [long task](#long-tasks) saves is used again after it ends.
   whether to save how it was done as a skill. A yes drafts it with one model call
   and shows it before anything is written; `/task skill [id]` does the same later
   ([`SKILLS.md`](SKILLS.md)).
-- **Later work can look it up.** Once a project has a saved task, every agent
-  turn offers `recall`: a read-only search of this project's saved tasks, never
+- **Later work can look it up.** Once a project has a saved task, each long task
+  is offered `recall`: a read-only search of this project's saved tasks, never
   another project's. For up to 3 matching tasks it returns how each ended, the
   check that proved it, what you kept at review, what it found and which files it
   changed. Not their diffs or command output. Matching is on words, so it works

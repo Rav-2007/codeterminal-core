@@ -541,7 +541,7 @@ func (s *Server) builtinTools(proposals *proposalSink, mode string) []mcp.Builti
 		},
 	})
 
-	tools = append(tools, s.recallTools(proposals)...) // past tasks: registered only when there are some (recall.go)
+	tools = append(tools, s.recallTools(proposals, mode)...) // past tasks: a long task's, when there are some (recall.go)
 
 	// run_skill_script runs a skill's own script (skillscript.go): always
 	// registered, and on a turn's menu only when a skill there has a script and

@@ -1915,3 +1915,9 @@ trial. 4,370,527 tokens of 5,000,000. $0 on the owner's NVIDIA key. 14:11 to 16:
 of it asleep. In the last six trials the provider rate-limited 54 requests, and they were
 retried. Those retries are counted as requests, in both arms, but they added no agent steps.
 That is why some trials show more than 16 calls.
+
+**Decided (the owner, 2026-12-09).** `recall` is offered in long tasks only, and there only when
+the project has a saved task other than the one running. Ordinary turns no longer carry its
+description or lose a menu slot to it. Round 9 gives no number for long tasks: its task 2 was an
+ordinary turn, and its task 1s had no earlier task to recall. How a drafted skill reaches the
+skill list is still the owner's to decide.

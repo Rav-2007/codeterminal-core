@@ -337,8 +337,7 @@ func TestBuiltinToolSurfaceListIsComplete(t *testing.T) {
 	}
 
 	s := builtinTestServer(t)
-	withASavedTask(t, s.workspace) // so recall, registered only then, is on the surface (recall.go)
-	tools := s.builtinTools(&proposalSink{}, "")
+	tools := append(s.builtinTools(&proposalSink{}, ""), longTaskRecall(t, s)...) // recall.go is on the surface
 	if len(tools) == 0 {
 		t.Fatal("vacuity floor: no built-ins registered, so nothing was derived")
 	}
