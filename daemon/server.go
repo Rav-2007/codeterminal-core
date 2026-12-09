@@ -718,6 +718,9 @@ func (s *Server) serveConn(conn net.Conn) {
 
 	decision := s.route(promptReq.PromptKind, promptReq.Tier)
 	s.logger.Printf("route tier=%s slug=%s reason=%s", decision.Tier, decision.Slug, decision.Reason)
+	if s.serveSkillDraft(ctx, enc, hsReq, promptReq, decision) { // a skill from a finished task (skillpropose.go)
+		return
+	}
 
 	history, fromStore := s.historyForTurn(ctx, promptReq)
 	if fromStore {

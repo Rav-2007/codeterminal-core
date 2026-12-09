@@ -536,6 +536,11 @@ func streamPromptWith(ctx context.Context, clientName, workspace, prompt, prompt
 		if tok.TaskStatus != nil && !deliver(ctx, ch, taskStatusMsg{*tok.TaskStatus}) {
 			return
 		}
+		// A skill drafted from a finished task, on the Done of /task skill
+		// (experience.go): shown for review, written only on a yes.
+		if tok.SkillDraft != nil && !deliver(ctx, ch, skillDraftMsg{*tok.SkillDraft}) {
+			return
+		}
 		if tok.ToolApproval != nil {
 			if !askForApprovalTraced(ctx, sess, *tok.ToolApproval, ch, st) {
 				return

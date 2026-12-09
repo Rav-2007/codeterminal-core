@@ -604,7 +604,7 @@ func (m chatModel) update(msg tea.Msg) (tea.Model, tea.Cmd) { // Update (inline.
 	case setupTiersMsg:
 		return m.handleSetupTiers(msg)
 
-	case modelChoiceMsg, connInfoMsg, accountMsg, rulesResultMsg, githubResultMsg, localServersMsg, localFitMsg, localCheckMsg, rateWaitTickMsg, approvalLostMsg, copyViewMsg, foldMsg, instructionsResultMsg, instructionsTurnMsg:
+	case modelChoiceMsg, connInfoMsg, accountMsg, rulesResultMsg, githubResultMsg, localServersMsg, localFitMsg, localCheckMsg, rateWaitTickMsg, approvalLostMsg, copyViewMsg, foldMsg, instructionsResultMsg, instructionsTurnMsg, taskReviewedMsg, skillDraftMsg:
 		return m.handleSideAnswer(msg)
 
 	case mcpResultMsg:
@@ -2665,7 +2665,7 @@ func (m chatModel) finishReview() (tea.Model, tea.Cmd) {
 	m.reviewIndex = 0
 	m.state = stateIdle
 	m.refreshViewport()
-	return m, m.input.Focus()
+	return m, tea.Batch(m.input.Focus(), m.reportTaskReview()) // a task's review reaches its ledger (experience.go)
 }
 
 func (m *chatModel) refreshViewport() {

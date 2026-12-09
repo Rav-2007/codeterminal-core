@@ -79,6 +79,26 @@ export const SLASH_CATALOG: SlashDef[] = [
   },
   { name: 'exit', kind: 'local', summary: 'close the chat panel' },
 
+  // MOCHIII ON GITHUB (githubCommands.ts). The daemon keeps the token for both
+  // clients. Words as in clients/tui/slash.go.
+  {
+    name: 'github',
+    kind: 'local',
+    summary: 'Mochiii on GitHub: who it is, and this project\'s repository (/github connect, use, disconnect)',
+  },
+  {
+    name: 'issue',
+    kind: 'local',
+    summary: 'a GitHub issue and its comments, attached to your next question (/issue <number>)',
+    needsArgs: true,
+  },
+  { name: 'issues', kind: 'local', summary: 'the open GitHub issues (/issues <label> narrows them)' },
+  {
+    name: 'pr',
+    kind: 'local',
+    summary: 'pull requests: /pr lists them, /pr <n> shows one, /pr <n> log says why its CI failed',
+  },
+
   // STAGE 6: THE COMMANDS THAT WERE MISSING.
   //
   // 0.1.1 shipped 27 entries of which 15 were `steered` -- a prompt prefix and

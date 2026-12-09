@@ -89,6 +89,7 @@
         "search_code": "allow",
         "repo_map": "allow",
         "read_skill": "allow",
+        "recall": "allow",
         "query_compiler_definition": "ask",
         "query_compiler_references": "ask",
         "propose_edit": "ask",

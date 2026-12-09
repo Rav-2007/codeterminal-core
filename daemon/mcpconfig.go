@@ -1228,6 +1228,8 @@ var builtinToolClasses = map[string]builtinClass{
 	// Reads a skill the user or the project wrote, inside its folder (skills.go).
 	"read_skill":       classConfined,
 	"run_skill_script": classExecutes,
+	// Reads this project's saved task ledgers, in this process (recall.go).
+	"recall": classConfined,
 }
 
 // builtinToolClass classifies a configured built-in name. An unknown name is

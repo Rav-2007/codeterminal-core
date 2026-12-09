@@ -123,7 +123,7 @@ var activityVerbs = map[string]string{
 	"web_fetch": "Fetch", "propose_edit": "Edit", "propose_ast_edit": "Edit", "rename_symbol": "Rename",
 	"query_compiler_definition": "Definition", "query_compiler_references": "References",
 	"git_history": "Git", "github": "GitHub", "investigate": "Investigate", "find_tools": "Find tools",
-	"checkpoint": "Checkpoint", "record_finding": "Finding", "finish_task": "Finish", "read_skill": "Skill",
+	"checkpoint": "Checkpoint", "record_finding": "Finding", "finish_task": "Finish", "read_skill": "Skill", "recall": "Recall",
 	"run_skill_script": "Run skill",
 	"update_tasks":     "Tasks", "record_criterion": "Criterion",
 }
