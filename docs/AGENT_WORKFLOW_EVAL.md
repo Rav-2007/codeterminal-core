@@ -1807,3 +1807,28 @@ go test ./... -v -tags=integration
 - Not handling the case where the slice is nil or empty.
 - Missing concurrent access protection if the store is used across goroutines.
 ````
+
+### The run, interrupted and resumed (2026-12-09)
+
+The smoke trial (`gen_codes`, arm B, not counted) passed in 16 requests. It neither called
+`recall` nor opened a skill, though both were offered. Its project path held task 1's saved task.
+
+The counted trials started at 15:10. Seven finished (runs #8 to #14). Run #15, arm B's first
+`money_rounding` trial, started at 15:26:45. At that second the laptop, on battery, was put to
+sleep by GNOME's idle timer (`sleep-inactive-battery-timeout` 900 s). The runner's
+`systemd-inhibit --what=sleep:handle-lid-switch` lock did not stop it. The machine woke at
+15:54:11, and the trial's first requests failed before the Wi-Fi was back ("lookup
+integrate.api.nvidia.com … server misbehaving"). The trial ended `TRANSPORT` after 3 requests.
+
+The eval then printed "VOID: every trial failed at the transport layer", as it does when a
+process's only trial is `TRANSPORT`. The runner took any `VOID:` line as a pre-flight VOID and
+ended the run there. The rules call this a `TRANSPORT` trial, to be run again after the probes,
+3 tries in all. Every pre-flight VOID the eval can print comes before a trial line, so the runner
+was changed to end the run on a `VOID:` only when there is no trial line. It also gained a
+resume mode, `R9_RESUME=1`. That mode keeps the log, skips each item the log shows finished,
+and carries each item's tries over. Both changes were checked on a fake trial before the
+resume: a `TRANSPORT` try is run again after the probes, and the 7 finished trials are kept.
+
+The 7 finished trials stand as they ran. Run #15 counts as try 1 of 3 for its trial. The resumed
+run also holds `gnome-session-inhibit --inhibit suspend:idle` for its length, so the idle timer
+cannot fire.
