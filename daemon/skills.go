@@ -169,8 +169,22 @@ func openSkillsRoot(base, rel string) (*os.Root, error) {
 }
 
 // readSkillsFolder is every skill in one folder (base/rel), with the folders
-// that are not used and why.
+// that are not used and why: from skillsCache while the folder's fingerprint
+// is unchanged.
 func readSkillsFolder(base, rel, source string) ([]skill, []skillProblem) {
+	return readSkillsFolderVia(base, rel, source, true)
+}
+
+// readSkillsFolderVia is readSkillsFolder, from the cache only when cached.
+//
+// A TRUST PRINT IS NEVER ANSWERED FROM THE CACHE (projectSkillPrints passes
+// false). The fingerprint is names, sizes and times, and a file can change
+// without changing those: two writes within the clock's tick (every time on
+// Windows, which is how CI caught it), or a copy that keeps the time (cp -p,
+// rsync -a, tar). The cache would then hand back the print from before the
+// change, and a changed script would go unreported. Reading afresh also puts
+// what it read in the cache, so turns see the change from then on.
+func readSkillsFolderVia(base, rel, source string, cached bool) ([]skill, []skillProblem) {
 	key := filepath.Join(base, rel)
 	root, err := openSkillsRoot(base, rel)
 	if err != nil {
@@ -182,7 +196,7 @@ func readSkillsFolder(base, rel, source string) ([]skill, []skillProblem) {
 	defer func() { _ = root.Close() }()
 	names, print := skillFolderNames(root)
 	skillsCache.Lock()
-	if e, ok := skillsCache.m[key]; ok && e.print == print {
+	if e, ok := skillsCache.m[key]; cached && ok && e.print == print {
 		skillsCache.Unlock()
 		return e.skills, e.problems
 	}
@@ -918,7 +932,7 @@ func projectSkillPrints(realRoot string) map[string]string {
 	if realRoot == "" {
 		return nil
 	}
-	skills, _ := readSkillsFolder(realRoot, filepath.FromSlash(protocol.ProjectSkillsDir), skillSourceProject)
+	skills, _ := readSkillsFolderVia(realRoot, filepath.FromSlash(protocol.ProjectSkillsDir), skillSourceProject, false)
 	if len(skills) == 0 {
 		return nil
 	}

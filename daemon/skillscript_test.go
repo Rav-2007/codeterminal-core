@@ -466,18 +466,40 @@ func TestTheIndexMarksScriptsAndSeesThemAdded(t *testing.T) {
 }
 
 // A CHANGED SCRIPT IN A PROJECT'S SKILL IS REPORTED like a changed SKILL.md:
-// what the yes was to is the whole folder.
+// what the yes was to is the whole folder. EVEN WHEN THE CHANGE KEEPS THE
+// FILE'S SIZE AND TIME (the same tick, or cp -p): each change below puts the
+// old time back, so the skills cache's fingerprint cannot see it, on any OS.
 //
-// Neuter check: print only SKILL.md's hash in projectSkillPrints.
+// Neuter checks: print only SKILL.md's hash in projectSkillPrints; let
+// projectSkillPrints read through the cache (readSkillsFolder).
 func TestAChangedProjectScriptIsReported(t *testing.T) {
 	root := t.TempDir()
 	base := filepath.Join(root, filepath.FromSlash(protocol.ProjectSkillsDir))
 	writeSkill(t, base, "deploy", "---\nname: deploy\ndescription: Deploy.\n---\nx\n")
 	writeSkillFile(t, base, "deploy", "scripts/go.py", "print(1)\n", 0o644)
+	sameSizeSameTime := func(rel, body string) {
+		t.Helper()
+		p := filepath.Join(base, "deploy", filepath.FromSlash(rel))
+		before, err := os.Stat(p)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Chtimes(p, before.ModTime(), before.ModTime()); err != nil {
+			t.Fatal(err)
+		}
+	}
 	seen := projectSkillPrints(root)
-	writeSkillFile(t, base, "deploy", "scripts/go.py", "print(2)\n", 0o644)
-	if got := skillsChanged(seen, projectSkillPrints(root)); !slices.Equal(got, []string{"~deploy"}) {
+	sameSizeSameTime("scripts/go.py", "print(2)\n")
+	now := projectSkillPrints(root)
+	if got := skillsChanged(seen, now); !slices.Equal(got, []string{"~deploy"}) {
 		t.Errorf("a changed script: %v", got)
+	}
+	sameSizeSameTime(skillFileName, "---\nname: deploy\ndescription: Deploy.\n---\ny\n")
+	if got := skillsChanged(now, projectSkillPrints(root)); !slices.Equal(got, []string{"~deploy"}) {
+		t.Errorf("a changed SKILL.md: %v", got)
 	}
 }
 
