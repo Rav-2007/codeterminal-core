@@ -1582,3 +1582,13 @@ waiting. What 2 protects still holds. The harness `06e6a1f` contains #165's head
 unchanged, so the request ceiling, the no-web switch, the probes and the contamination check
 used here are the ones #165 merges. If #165 changes before it merges, this round measured the
 `60452fc` versions.
+
+**The ceiling, raised to 850 before any task-2 trial (2026-12-09, about 14:35).** The budget
+above was wrong about task 1. It took about 15 calls for a long task and set a ceiling of 40
+each, held by `TASK_EVAL_TASK_CALLS=40`. That setting bounds only the agent's own steps: 20 calls
+a segment, two segments. The long task makes more model requests on top, and the eval counts
+every one. The first two task 1s took 62 and 56 requests, against 45 reserved, so the six would
+take about 380 of the 600. That would leave room for about 13 of the 24 counted trials. The owner
+raised the ceiling to 850 for the smoke and full phases, with the runner's `R9_CEILING=850`.
+Nothing else changes. The 5,000,000-token ceiling stands. The expected total is now about
+720 to 780 requests. Task 1's real cost is reported with the results, as the rules above ask.
