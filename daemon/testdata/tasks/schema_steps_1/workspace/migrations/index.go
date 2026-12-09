@@ -1,0 +1,8 @@
+package migrations
+
+// Index is the migrations in the order they run.
+var Index = []string{
+	"0001_init.sql",
+	"0002_orders.sql",
+	"0003_order_status.sql",
+}

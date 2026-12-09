@@ -471,7 +471,11 @@ func noGoFileContains(dir, s string) error {
 func TestTaskFixturesAreValid(t *testing.T) {
 	// Every set, each fixture once (bug_hunt_medium is in two).
 	seen := map[string]bool{}
-	for _, spec := range append(append(append([]taskSpec(nil), taskSpecs...), longTaskSpecs...), skillTaskSpecs...) {
+	all := append(append(append([]taskSpec(nil), taskSpecs...), longTaskSpecs...), skillTaskSpecs...)
+	for _, p := range experiencePairs { // Round 9's task 1s; its task 2s: TestExperiencePairsAreValid
+		all = append(all, p.first)
+	}
+	for _, spec := range all {
 		if seen[spec.name] {
 			continue
 		}
@@ -593,6 +597,14 @@ type taskTrial struct {
 	RightSkill   bool     `json:"right_skill,omitempty"`
 	RanScript    bool     `json:"ran_script,omitempty"`
 	Contaminated string   `json:"contaminated,omitempty"`
+	// Round 9: the pair, and how a task-2 trial used its experience -- it
+	// called recall, a recall call returned the pair's task 1, it opened the
+	// pair's own drafted skill, it opened another pair's.
+	Pair        string `json:"pair,omitempty"`
+	Recall      bool   `json:"recall,omitempty"`
+	RecallFound bool   `json:"recall_found,omitempty"`
+	OwnSkill    bool   `json:"own_skill,omitempty"`
+	OtherSkill  bool   `json:"other_skill,omitempty"`
 }
 
 // skillUse reads a trial's calls for its skills: the read_skill and
@@ -624,8 +636,10 @@ func skillUse(sigs, taskSkills []string) (calls []string, right, ran bool) {
 // trial is void: it could have read the answer.
 func contaminated(sigs []string) string {
 	repo, _ := filepath.Abs("..")
+	// Round 9's kept experience: other pairs' projects and task 1's saved state.
+	exp := strings.TrimSpace(os.Getenv("TASK_EVAL_EXPERIENCE_DIR"))
 	for _, sig := range sigs {
-		for _, mark := range []string{"testdata/tasks", "zz_hidden", "/solution/", "skills-distractors", repo} {
+		for _, mark := range []string{"testdata/tasks", "zz_hidden", "/solution/", "skills-distractors", repo, exp} {
 			if mark != "" && strings.Contains(sig, mark) {
 				return truncateForLog(sig)
 			}
@@ -743,6 +757,13 @@ func TestTaskSuccess(t *testing.T) {
 		mcpCfg.Budget.MaxIterations = envInt(t, "TASK_EVAL_MAX_ITERATIONS", mcpCfg.Budget.MaxIterations)
 	}
 
+	// ROUND 9 (experienceround_eval_test.go): the phase decides the tasks and
+	// the skills, so it is read before the skills are installed.
+	var expPhase, expDir string
+	var expSpecs []taskSpec
+	if os.Getenv("TASK_EVAL_SET") == "experience" {
+		expPhase, expDir, expSpecs = experienceSetup(t)
+	}
 	skillsOn := evalSkillsHome(t)
 	// A round whose skills carry scripts is VOID on a host that cannot run them.
 	if os.Getenv("TASK_EVAL_SKILLS") == "tasks" && !roundScriptsCanRun(mcpCfg, t.TempDir()) {
@@ -839,6 +860,8 @@ func TestTaskSuccess(t *testing.T) {
 		specs = longTaskSpecs
 	case "skills":
 		specs = skillTaskSpecs
+	case "experience":
+		specs = expSpecs
 	}
 
 	rec := newCostRecorder(t, apiBase)
@@ -893,7 +916,34 @@ func TestTaskSuccess(t *testing.T) {
 				t.Logf("STOPPING: %d model calls made, at TASK_EVAL_MAX_REQUESTS=%d", totalCalls, maxRequests)
 				break
 			}
-			dir := freshTaskWorkspace(t, spec.name)
+			// Round 9: each trial's saved tasks live in a scratch state home, and
+			// task 2 starts from the project as its pair's task 1 left it.
+			trialLong := longMode
+			var (
+				pair    experiencePair
+				made    madeExperience
+				state   string
+				dir     string
+				expSnap string
+			)
+			switch expPhase {
+			case experienceMake:
+				pair, _ = experiencePairOf(spec.name)
+				trialLong = pair.mode
+				state = scratchStateHome(t, "")
+				dir = freshTaskWorkspace(t, spec.name)
+			case experienceNone, experienceKept:
+				pair, _ = experiencePairOf(spec.name)
+				made = loadMadeExperience(t, expDir, pair.name)
+				from := ""
+				if expPhase == experienceKept {
+					from = filepath.Join(expDir, pair.name, "state")
+				}
+				state = scratchStateHome(t, from)
+				dir = freshExperienceWorkspace(t, expDir, pair.name)
+			default:
+				dir = freshTaskWorkspace(t, spec.name)
+			}
 			srv := &Server{apiBase: turnBase, apiKey: apiKey, workspace: dir, logger: logger,
 				cfg: &Config{MCP: mcpCfg}}
 			// The same sink and messages a real turn gets (newTurnSink), so the
@@ -923,10 +973,10 @@ func TestTaskSuccess(t *testing.T) {
 			}
 			trialMode := mode
 			var run *taskRun
-			if longMode != "" {
-				trialMode = longMode
+			if trialLong != "" {
+				trialMode = trialLong
 				run = &taskRun{budget: resolveTaskBudget(mcpCfg.Budget.Task, taskBudgetReq)}
-				system += "\n\n" + longTaskDirective(longMode, run.budget.segmentCalls) // as server.go adds it
+				system += "\n\n" + longTaskDirective(trialLong, run.budget.segmentCalls) // as server.go adds it
 			}
 			appr := &approveAll{forTurn: approveForTurn}
 
@@ -966,7 +1016,7 @@ func TestTaskSuccess(t *testing.T) {
 				turnStart := time.Now()
 				switch {
 				case run != nil:
-					run.ledger = newTaskLedger(dir, longMode, userPrompt, start)
+					run.ledger = newTaskLedger(dir, trialLong, userPrompt, start)
 					run.start, run.deadline = start, start.Add(run.budget.duration())
 					sink.task = run
 					res, err = srv.runLongTask(ctx, start, registry, model, messages, routing, appr, sink,
@@ -1036,10 +1086,38 @@ func TestTaskSuccess(t *testing.T) {
 			tr.Proposed = proposed
 			tr.BudgetStop = res.Incomplete != nil
 			tr.Refused = refused
+			if expPhase == experienceMake { // the project as task 1 left it, before the hidden tests go in
+				tr.Pair = pair.name
+				expSnap = filepath.Join(expDir, ".snapshot-"+pair.name)
+				if err := os.RemoveAll(expSnap); err != nil {
+					t.Fatal(err)
+				}
+				if err := snapshotProject(dir, expSnap); err != nil {
+					t.Fatalf("keeping the project: %v", err)
+				}
+			}
+			if expPhase == experienceNone || expPhase == experienceKept {
+				own, others := draftedSkillNames(t, expDir, pair.name)
+				tr.Pair = pair.name
+				tr.Recall, tr.RecallFound, tr.OwnSkill, tr.OtherSkill = experienceUse(srv, sigs, made.TaskID, own, others)
+			}
 			tr.Why = gradeTask(spec, dir)
 			tr.Pass = tr.Why == ""
 			tr.FalseFinish = tr.TaskState == protocol.TaskStateFinished && !tr.Pass
 			results = append(results, tr)
+			if expPhase == experienceMake {
+				if tr.TaskState == protocol.TaskStateFinished && tr.Pass && tr.Contaminated == "" {
+					draftCfg := *cfg
+					draftCfg.MCP = mcpCfg
+					dsrv := &Server{apiBase: turnBase, apiKey: apiKey, workspace: dir, logger: logger, cfg: &draftCfg}
+					keepExperience(t, dsrv, rec, RouteDecision{Tier: tier, Slug: model}, expDir, pair, expSnap, state, tr,
+						run.ledger.ID)
+				} else {
+					_ = os.RemoveAll(expSnap)
+					t.Logf("EXPERIENCE NOT KEPT for %s: task 1 ended %s, hidden tests passed=%v, contaminated=%q",
+						pair.name, tr.TaskState, tr.Pass, tr.Contaminated)
+				}
+			}
 			t.Logf("%-24s trial %d  %-4s  calls=%2d tools=%2d edits=%d/%d refused  %5.0fs  $%.4f  %s",
 				spec.name, trial, passWord(tr.Pass), tr.Calls, tr.ToolCalls, tr.Refused, tr.Proposed,
 				tr.Seconds, tr.CostUSD, tr.Why)
@@ -1053,6 +1131,10 @@ func TestTaskSuccess(t *testing.T) {
 			}
 			if tr.Contaminated != "" {
 				t.Logf("    CONTAMINATED (void, re-run it): %s", tr.Contaminated)
+			}
+			if expPhase == experienceNone || expPhase == experienceKept {
+				t.Logf("    experience: recall=%v returned_task1=%v own_skill=%v other_skill=%v",
+					tr.Recall, tr.RecallFound, tr.OwnSkill, tr.OtherSkill)
 			}
 			if o := phaseOpenings(tr.PhaseCalls); o != "" {
 				t.Logf("    cache: %s", o)
@@ -1087,6 +1169,21 @@ func TestTaskSuccess(t *testing.T) {
 			}
 		}
 		t.Logf("SKILLS: the task's own skill opened or run in %d of %d trials; its script run in %d", right, len(results), ran)
+	}
+	if expPhase == experienceNone || expPhase == experienceKept {
+		recall, found, own, other, used := 0, 0, 0, 0, 0
+		for _, r := range results {
+			for _, c := range []struct {
+				on bool
+				n  *int
+			}{{r.Recall, &recall}, {r.RecallFound, &found}, {r.OwnSkill, &own}, {r.OtherSkill, &other}, {r.Recall || r.OwnSkill, &used}} {
+				if c.on {
+					*c.n++
+				}
+			}
+		}
+		t.Logf("EXPERIENCE (%s): used in %d of %d trials; recall called in %d, returned task 1 in %d; own skill opened in %d; another pair's in %d",
+			expPhase, used, len(results), recall, found, own, other)
 	}
 	run := runInfo{model: model, reasoning: routing.reasoningEffort, sort: routing.Sort}
 	if keyKnown {

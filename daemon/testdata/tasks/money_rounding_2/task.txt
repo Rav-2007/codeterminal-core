@@ -1,0 +1,1 @@
+Refunds are sometimes off by a cent. For example, a customer who paid 91.99 for 30 days and cancels with 7 days left, less the 2.5% cancellation fee, should get 20.92 back, but refund.Net gives 20.93. Fix it. Keep the existing tests passing.

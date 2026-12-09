@@ -1388,8 +1388,8 @@ here is private:** every one can be found in the project itself, so the arm with
 can pass every task. What experience can give is the lesson without the search. The main
 measures are therefore cost and use, and passes only where the search does not fit in a turn.
 
-**Awaiting the owner's approval at about 450 requests** (the budget below). No trial runs before
-that, and none before the prerequisites at the end of this section.
+**Approved by the owner on 2026-12-09 at about 450 requests** (the budget below). No trial runs
+before the prerequisites at the end of this section.
 
 **The pairs.** Six pairs, one fixture project each. Task 1 leaves a lesson; task 2 needs the
 same lesson in another place. Neither prompt names the lesson. Both prompts use the words a
@@ -1513,12 +1513,41 @@ of 12 trials).
 - If the ceiling is reached, the run stops there and the round is reported INCOMPLETE. Nothing
   runs past it without the owner's further approval.
 
-**The harness, still to be built.** `TASK_EVAL_SET=experience` in `daemon/tasksuccess_eval_test.go`,
-the six pairs under `daemon/testdata/tasks/`, and `TASK_EVAL_EXPERIENCE=none|kept` for the arms.
-Task 1's ledger, review record and draft are kept in a scratch state home, never the user's.
-A check without a model confirms that arm A's tool menu has no `recall` and arm B's does. A dry
-run on the loopback stand-in (no key, no spend) goes end to end before the commit is recorded
-here, as Round 8's did.
+**The harness, as built (2026-12-09).** `TASK_EVAL_SET=experience` with
+`TASK_EVAL_EXPERIENCE=make|none|kept` and `TASK_EVAL_EXPERIENCE_DIR`
+(`daemon/experienceround_eval_test.go`, hooks in `daemon/tasksuccess_eval_test.go`). The pairs are
+`daemon/testdata/tasks/<pair>_1` (a whole fixture) and `<pair>_2` (a task, its hidden tests and
+its solution, with no project of its own). Decided while building, before any run:
+
+- **Task 1's mode:** `/task` for `gen_codes`, `schema_steps` and `golden_update`; `/fix` for
+  `money_rounding`, `slice_alias` and `tagged_checks`. It runs as arm A does: skills wiring on, no
+  skills, no web.
+- **The project task 2 starts from** is task 1's workspace after its changes were applied,
+  copied before its hidden tests go in, without `.mochiii/`. That folder holds Mochiii's own
+  backups of the edits it applied, not the project.
+- **Saved tasks:** every run gets a new, empty `XDG_STATE_HOME`. Arm B's gets a copy of task 1's
+  saved task (its ledger, diff and review record), and arm A's stays empty. The user's state
+  folder is never read or written.
+- **The review record** says every proposed change was offered and applied
+  (`saveTaskReview`, as the terminal reports a review).
+- **The draft** goes through `serveSkillDraft` itself, with the product's tiers, on the trial's
+  model. A call that fails counts as one of the two tries. If two pairs' drafts share a name,
+  the later one is installed with `-2` added, as a person adding both would have to.
+- **Use is measured from the trial's own calls:** `recall` was called; the pair's own skill was
+  opened with `read_skill`; another pair's skill was opened. Whether `recall` returned task 1 is
+  checked by asking `recall` again after the trial with the same arguments. It is read-only, and
+  a single-turn trial saves no task.
+- **Contamination** also covers any call naming the experience folder.
+- **Requests:** the runner counts every trial's calls, every draft call, the probes and any
+  stopped trial's reservation (45 for a task 1 with its drafts, 25 for a task-2 trial). It stops
+  at 600 requests or 5,000,000 tokens.
+
+Checks without a model: `TestTaskFixturesAreValid` covers each task 1.
+`TestExperiencePairsAreValid` checks that each task 2 fails on the untouched project and again
+after task 1's reference solution, and passes after both solutions. `TestExperienceArmsMenus`
+sets up both arms exactly as a trial does. Arm A's menu has neither `recall` nor `read_skill`.
+Arm B's has both, `recall` returns the pair's task 1, and the state home is the trial's scratch
+one.
 
 **Prerequisites, in order:**
 

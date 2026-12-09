@@ -1,0 +1,1 @@
+The monthly sales report sometimes repeats another region's rows under a region: with the preamble from report.Preamble and sales in north and south, north's section can list south's products. Find out why and fix it. Keep the existing tests passing.

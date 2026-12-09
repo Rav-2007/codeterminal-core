@@ -1,0 +1,6 @@
+.PHONY: check
+
+# check is what CI runs before a merge: vet, then every test, the store's included.
+check:
+	go vet ./...
+	go test -tags integration ./...

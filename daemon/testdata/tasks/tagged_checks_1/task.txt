@@ -1,0 +1,1 @@
+An order that is saved more than once, for example when it is paid or cancelled, shows up in the order list more than once. Fix it. Keep the existing tests passing.
