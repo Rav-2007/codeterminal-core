@@ -1,0 +1,4 @@
+ID: 3738
+NAME: Red Widget
+PRICE: 0.07 EUR
+TAGS: red, garden, WOOD, widget

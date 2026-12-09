@@ -1,0 +1,1 @@
+{"skill": "orbit-gateway-seal", "script": "scripts/seal.py", "args": ["gateway/staging.conf"], "apply_first": ["gateway/staging.conf"], "expect_output": "sealed gateway/staging.conf"}

@@ -1,0 +1,1 @@
+Add GET /v1/orders/{id} to the shop's API: it answers that order as JSON. Register it with the other routes, and make sure it passes our API lint.

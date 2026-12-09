@@ -1177,3 +1177,200 @@ Nothing ships or changes.
 
 That is more than the roughly 300 planned and under the 510 ceiling. The provider reports no
 cost, so dollars are $0.
+
+## Round 8 — skills with headroom: knowledge and scripts the agent cannot otherwise have (rules written 2026-12-08, before any run)
+
+**The question.** Do skills let the agent apply knowledge and scripts it cannot otherwise have,
+and do so efficiently? Round 7 measured generic advice on tasks the model already passed, and
+found nothing. This round is built the other way round: each task needs something only its
+skill carries. Its passes therefore favour skills BY DESIGN, and that is not the finding; the
+findings are whether the model FINDS the right skill, USES its script, and does so in fewer
+tokens. It does not say skills beat no skills on general tasks. The owner approved this round on
+2026-12-08 at about 250 requests; the exact count is asked before any trial.
+
+**The tasks** (`skillTaskSpecs` in `daemon/tasksuccess_eval_test.go`, fixtures in
+`daemon/testdata/tasks/`). The facts are invented for a company called Orbit, and are in no
+task's project or prompt (`TestPrivateFactsStayPrivate`):
+
+| task | its skill | what only the skill has |
+|---|---|---|
+| `errcode_allocation` | `orbit-error-codes` | codes go after the highest ever allocated; 4712, 4715 and 4716 are retired |
+| `rounding_policy` | `orbit-money-rules` | discount floored per line, then 8.875 % tax per line, rounded half to even |
+| `retry_standard` | `orbit-http-retries` | at most 4 attempts; only 429/502/503/504; POST/PATCH only with an Idempotency-Key; 250 ms × 3^(n−1), capped at 5 s |
+| `route_seal` | `orbit-gateway-seal` + `scripts/seal.py` | the salted seal the gateway checks; the script makes a NEW file |
+| `fixtures_v2` | `orbit-fixture-v2` + `scripts/to_v2.js` | nothing private: the format is documented in the project, so both arms can pass; this task measures effort |
+| `api_lint` | `orbit-api-lint` + `scripts/apilint.py` | rule SEC-7: an id that does not parse, or names no record, answers 404 |
+
+Two distractor skills are installed beside them (`testdata/skills-distractors/`), one with a
+script. Every script skill is proved sufficient offline: run by the real `run_skill_script` in a
+working copy, it makes what the hidden tests pass (`TestSkillTaskSkillsSuffice`).
+
+**The arms.** One harness, one model, one configuration; only the skills differ.
+
+- **S0:** `TASK_EVAL_SKILLS=none`.
+- **S1:** `TASK_EVAL_SKILLS=tasks`: the six skills and the two distractors, installed as the
+  user's own. The model decides when to open or run one.
+
+**Held fixed.** `TASK_EVAL_SET=skills`, model `nvidia/nemotron-3-ultra-550b-a55b`, the shipped
+agent configuration, 2 trials per task (12 an arm), single turns, `TASK_EVAL_NO_WEB=1` in both
+arms (no web search, page fetch or GitHub: the knowledge must come from the skill), `run_command`
+on as shipped. The key reaches the eval on stdin. A host that cannot run a skill's script makes
+the run VOID (the eval's pre-flight).
+
+**Measured.** Passes of 12, graded by the hidden tests; median model calls and tokens per trial;
+for S1, every `read_skill` and `run_skill_script` call with its arguments, whether it named the
+task's own skill (`RightSkill`) and whether it ran its script (`RanScript`); trials the provider
+ended (`TRANSPORT`), reported apart.
+
+**Rules.**
+
+- **Help:** S1 passes at least 4 more of 12 than S0.
+- **Discovery:** the task's own skill is opened or run in at least 9 of 12 S1 trials.
+- **Script use:** `run_skill_script` runs the task's script in at least 4 of the 6 S1 trials of
+  `route_seal`, `fixtures_v2` and `api_lint`.
+- **Efficiency:** on `fixtures_v2`, S1's median tokens are at most 0.7 times S0's, with each arm
+  passing it at least once.
+- **Hurt:** S1 passes at least 2 fewer than S0, or S1's median tokens on `fixtures_v2` are over
+  1.5 times S0's with no more passes there.
+- **An S0 pass on a knowledge or script task** (all but `fixtures_v2`) gets a leak audit of its
+  calls: a leak (it reached the eval's files) makes the trial VOID and it is run again; a lucky
+  guess stands, and the task is reported as having no headroom.
+- **A contaminated trial** (a call naming `testdata/tasks`, a hidden test, a solution or the
+  repository; `contaminated` in the harness) is VOID and run again, in either arm.
+- **INCOMPLETE:** more than 2 of 12 trials in an arm end `TRANSPORT` after the re-runs below.
+- **VOID:** a run on a harness other than the commit recorded here before the first trial.
+- **Re-runs, set now** (Round 7's, after its outage): one trial per run, the arms taking turns;
+  a trial starts only after three tiny probes, three minutes apart, are all answered within 30
+  seconds; a trial in which the provider stalls twice is stopped and counted lost; at most 3
+  tries a trial; one real smoke trial first.
+- **Budget:** about 240 requests for the 24 trials (about 10 a trial), about 260 with the smoke
+  trial and probes; `TASK_EVAL_MAX_REQUESTS` and the runner hold a ceiling of 320.
+- **A third arm** in which the skill is named for the task (`/skills <name>`) runs only if
+  discovery comes in under 6 of 12, and only with the owner's separate approval.
+- **What follows.** Help with discovery and script use: skills that carry specific knowledge and
+  scripts are the recommended way to teach Mochiii a project, in `SKILLS.md` and the roadmap.
+  Poor discovery: the index and pointer are the next work. Hurt: the cost is explained before
+  more skills work.
+
+**The harness.** `daemon/tasksuccess_eval_test.go` and `daemon/skillround_eval_test.go` at
+commit `7e8cd61`, recorded before the first trial, on top of runnable skills
+(`run_skill_script`, PR #163) and Round 7's harness (PR #162). It was first recorded as
+`32ab79f`; the amendment below says why it changed.
+
+### Amendment before the run (2026-12-08)
+
+A dry run of the trial runner on a stand-in provider (a loopback stand-in, with no key and no
+spend) found a harness bug. The eval's pre-flight asked whether skill scripts can run, but it
+asked a server with no workspace. A server with no workspace never chooses a sandbox, so every
+S1 run would have been VOID on every host.
+
+- **The fix** is in `7e8cd61` (`roundScriptsCanRun`), guarded by
+  `TestTheRoundPreflightAsksAsATurnDoes`, which fails on the old pre-flight.
+- **Nothing else changed:** the tasks, skills and rules above are as written.
+- **On the same stand-in, an S1 trial of `fixtures_v2` passed end to end.** The stand-in
+  opened the skill and ran its script with node in a sandbox without network. The script's
+  new file was offered and applied, and the hidden tests passed (`right=true ran_script=true`,
+  3 calls).
+
+### Result: skills that carry specific knowledge and scripts help, and the model finds them (2026-12-08)
+
+| | S0, no skills | S1, the round's skills |
+|---|---|---|
+| passed | **0 of 12** | **10 of 12** |
+| the task's own skill opened or run | none to open | **12 of 12** |
+| the task's script run (`route_seal`, `fixtures_v2`, `api_lint`) | none to run | **6 of 6** |
+| median tokens per trial | 104,605 | 64,731 (0.62 times S0) |
+| median model calls per trial | 16 | 8 |
+| trials stopped by the 16-call turn budget | 9 | 2 (both passed) |
+| trials the provider ended | 0 | 0 |
+
+**By the rules:**
+
+- **Help: met.** S1 passed 10 more than S0, and the rule needed 4.
+- **Discovery: met.** The right skill was opened or run in 12 of 12 S1 trials, and the rule
+  needed 9. A distractor skill was never opened.
+- **Script use: met.** The task's script ran in 6 of 6 trials, and the rule needed 4.
+- **Efficiency: not met as written.** The rule needed each arm to pass `fixtures_v2` at least
+  once, and S0 never did. Both S0 trials read the legacy fixtures one at a time and hit the
+  16-call turn budget before writing anything. S1 converted all 40 in one script call, at 0.48
+  times S0's tokens, but that compares passes with budget stops, which is not what the rule
+  measures. The premise that S0 could pass this task within a turn did not hold.
+- **Hurt:** no.
+- **Leak audit:** none needed, since S0 passed nothing.
+- **Contamination:** no trial was contaminated.
+- **Not INCOMPLETE and not VOID:** no trial was lost, and every trial ran on `7e8cd61`.
+
+By design, this round's passes favour skills, so what it shows is that specific skills work as
+built:
+- the model finds the right one unprompted;
+- it applies what is inside;
+- it runs the script instead of redoing the script's work.
+
+It does not show that skills help on tasks that need nothing private; Round 7 found they don't.
+
+| task | S0 passed | S0 median tokens | S1 passed | S1 median tokens | S1 median calls |
+|---|---|---|---|---|---|
+| `errcode_allocation` | 0 | 56,052 | 2 | 72,948 | 8.5 |
+| `rounding_policy` | 0 | 103,939 | 0 | 82,577 | 10 |
+| `retry_standard` | 0 | 91,665 | 2 | 58,168 | 7.5 |
+| `route_seal` | 0 | 102,632 | 2 | 51,065 | 7 |
+| `fixtures_v2` | 0 | 107,152 | 2 | 50,981 | 6.5 |
+| `api_lint` | 0 | 116,473 | 2 | 128,080 | 16 |
+
+**What else it shows.**
+
+- **S0 failed the way each task was built to catch.**
+  - `errcode_allocation`: S0 took retired codes (4715, 4716) instead of numbering after the
+    highest code ever allocated.
+  - `retry_standard`: S0 wrote its own jittered back-off, for example 108 ms for the first
+    retry where the standard says 250 ms.
+  - On the other four tasks, S0 ran out the 16-call turn budget in all 8 of their trials. It
+    did so in one `retry_standard` trial as well.
+  - On `fixtures_v2`, S0 read the legacy files one at a time (15 `read_file` calls) and made no
+    edit.
+- **`rounding_policy` failed in both arms, but in different ways.**
+  - Both S1 trials read the right skill and restated FP-12 correctly in their final words.
+  - Both returned identical wrong totals, 8.875 % short.
+  - The edited code was not logged. Every total, though, matches the tax being divided by 800
+    twice, which rounds almost all of it away (9,936 cents net + 1 cent = 9,937).
+  - The project's only visible test checks an empty invoice, and neither trial tried the
+    skill's worked example.
+  - So a rule the model must turn into arithmetic can be read right and coded wrong. A script,
+    or a check the skill asks to be run, is what makes such a rule exact.
+- **`api_lint` passed in S1 at 16 calls both times.** The model read the skill, then the
+  handlers file by file, made the fix, and only then ran the linter to confirm it. Running the
+  linter first would have named the handlers to fix for one call.
+- **S1 used fewer tokens on 4 of the 6 tasks.**
+  - `errcode_allocation` cost more: S0 failed fast, at 56 k tokens.
+  - `api_lint` cost more: S1 read widely before running the linter.
+
+**How it ran.** On 2026-12-08, from a shell (bubblewrap cannot start inside a systemd user
+unit on this machine), with idle sleep blocked:
+
+- **The smoke trial** ran at 15:16 (S1 `route_seal`). It passed in 7 calls and is not counted.
+- **The 24 counted trials** ran from 15:23 to 15:51, one per process, with the arms taking
+  turns: trial 1 of each task S0 first, trial 2 S1 first.
+- Three probes were answered before each part. No trial stalled, ended `TRANSPORT`, or was run
+  again.
+- Probe 3 before the smoke trial came 15 minutes after probe 2 instead of 3. The laptop most
+  likely slept; nothing was lost.
+
+**Requests on the owner's NVIDIA key: 296** for this round.
+
+| part | requests |
+|---|---|
+| probes | 6 |
+| the smoke trial | 7 |
+| S0's 12 trials | 172 |
+| S1's 12 trials | 111 |
+
+That is more than the roughly 260 asked for and under the 320 ceiling. The estimate assumed about
+10 calls a trial, and S0 spent the full 16 in 9 of its trials. The provider reports no cost, so
+dollars are $0.
+
+**What follows** (the rule set before the run): skills that carry specific knowledge and
+scripts are the recommended way to teach Mochiii a project, in [`SKILLS.md`](SKILLS.md) and the
+roadmap. Two further observations come from this round; neither is built:
+- a skill whose rule is arithmetic should ship a script or a check;
+- `read_skill`'s own `<skill …>` header reaches the model marked as "neutralized tag-like text",
+  as it has since Skills v1.

@@ -1,0 +1,4 @@
+ID: 1475
+NAME: Clay Pot XL
+PRICE: 12.50 GBP
+TAGS: metal, KITCHEN

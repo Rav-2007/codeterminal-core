@@ -1,0 +1,4 @@
+ID: 3548
+NAME: Paper Cup XL
+PRICE: 1,000.00 EUR
+TAGS: red, WOOD

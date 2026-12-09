@@ -148,6 +148,14 @@ exact. General advice the model already follows ("find the root cause first")
 was measured to change nothing ([`AGENT_WORKFLOW_EVAL.md`](AGENT_WORKFLOW_EVAL.md),
 Round 7).
 
+Specific skills were measured to work (Round 8). On six tasks that needed a
+team's private rules or a script, the model opened the right skill unprompted
+in 12 of 12 trials, ran the script in every trial that had one, and passed 10
+of 12; without the skills it passed none. Its one failure with the right skill
+open was a finance rule it restated correctly and then coded wrong. Where a rule
+comes down to arithmetic, ship a script that does it, or a worked example the
+skill says to check.
+
 ## Elsewhere
 
 - **VS Code** uses the same skills: the daemon lists them and the model opens

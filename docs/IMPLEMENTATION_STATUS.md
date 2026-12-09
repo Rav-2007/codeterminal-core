@@ -129,8 +129,9 @@ stated. *Absent*: nothing in the code.
   (`daemon/skillscript.go`) runs a skill's `.py`, `.js`/`.mjs` or `.sh` in a sandbox
   without network, in the turn's working copy, each call asked; new text files it
   makes are offered (`stagedWorkspace.byScript`). Only where bubblewrap is usable.
-  Built and tested offline. Left: a VS Code manager, a measurement of skills with
-  headroom (Round 8).
+  Built and tested offline. Measured in Round 8 (2026-12-08): with specific skills
+  the agent passed 10 of 12 tasks against 0 of 12 without, and ran the script in
+  6 of 6 trials that had one. Left: a VS Code manager.
 - **Skills proposed from finished tasks** (2026-12-08, `daemon/skillpropose.go`,
   `clients/tui/experience.go`): after a task the finish gate accepted, with a change
   kept, the terminal offers it; one model call drafts a `SKILL.md` that is shown and

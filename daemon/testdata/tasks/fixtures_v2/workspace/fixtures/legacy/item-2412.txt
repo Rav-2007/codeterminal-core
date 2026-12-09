@@ -1,0 +1,4 @@
+ID: 2412
+NAME: Cork Board XL
+PRICE: GBP 123.45
+TAGS: new, new

@@ -102,6 +102,10 @@ type taskSpec struct {
 	unchanged []string
 	// extra is any further check; nil means none.
 	extra func(dir string) error
+	// skills are the skills a Round 8 task is paired with (testdata/tasks/<name>/
+	// skills/): the one that carries what the task needs, so a trial can say
+	// whether it opened or ran the right one.
+	skills []string
 }
 
 var taskSpecs = []taskSpec{
@@ -178,6 +182,20 @@ var longTaskSpecs = []taskSpec{
 		return nil
 	}},
 	specNamed("bug_hunt_medium"),
+}
+
+// ROUND 8 (docs/AGENT_WORKFLOW_EVAL.md): tasks with HEADROOM, each failed
+// without its skill's private knowledge or script -- an invented company's
+// conventions, a salted seal, a converter, a lint. TASK_EVAL_SET=skills selects
+// them; TASK_EVAL_SKILLS=tasks installs their skills (and two distractors).
+var skillTaskSpecs = []taskSpec{
+	{name: "errcode_allocation", goProject: true, skills: []string{"orbit-error-codes"}},
+	{name: "rounding_policy", goProject: true, skills: []string{"orbit-money-rules"}},
+	{name: "retry_standard", goProject: true, skills: []string{"orbit-http-retries"}},
+	{name: "route_seal", goProject: true, skills: []string{"orbit-gateway-seal"},
+		unchanged: []string{"gateway/routes.conf", "gateway/routes.seal"}},
+	{name: "fixtures_v2", goProject: true, skills: []string{"orbit-fixture-v2"}},
+	{name: "api_lint", goProject: true, skills: []string{"orbit-api-lint"}},
 }
 
 func specNamed(name string) taskSpec {
@@ -451,9 +469,9 @@ func noGoFileContains(dir, s string) error {
 // solution. Without the first half a task can be passed by doing nothing;
 // without the second the check may be impossible.
 func TestTaskFixturesAreValid(t *testing.T) {
-	// Both sets, each fixture once (bug_hunt_medium is in both).
+	// Every set, each fixture once (bug_hunt_medium is in two).
 	seen := map[string]bool{}
-	for _, spec := range append(append([]taskSpec(nil), taskSpecs...), longTaskSpecs...) {
+	for _, spec := range append(append(append([]taskSpec(nil), taskSpecs...), longTaskSpecs...), skillTaskSpecs...) {
 		if seen[spec.name] {
 			continue
 		}
@@ -568,6 +586,52 @@ type taskTrial struct {
 	// FalseFinish is a task that said it was finished while the hidden tests
 	// fail: what the finish gate's passing run was worth.
 	FalseFinish bool `json:"false_finish,omitempty"`
+	// Round 8: every read_skill and run_skill_script call with its arguments;
+	// whether one named the task's own skill; whether one ran its script; and,
+	// when a call reached for the eval's own files, which.
+	SkillCalls   []string `json:"skill_calls,omitempty"`
+	RightSkill   bool     `json:"right_skill,omitempty"`
+	RanScript    bool     `json:"ran_script,omitempty"`
+	Contaminated string   `json:"contaminated,omitempty"`
+}
+
+// skillUse reads a trial's calls for its skills: the read_skill and
+// run_skill_script calls (arguments cut to 160 characters), whether one named
+// a skill of the task's, and whether one ran such a skill's script.
+func skillUse(sigs, taskSkills []string) (calls []string, right, ran bool) {
+	for _, sig := range sigs {
+		name, args, _ := strings.Cut(sig, "(")
+		name = strings.TrimPrefix(name, "builtin__")
+		if name != builtinReadSkillName && name != builtinRunSkillScriptName {
+			continue
+		}
+		calls = append(calls, truncateForLog(name+"("+args))
+		var a struct {
+			Name  string `json:"name"`
+			Skill string `json:"skill"`
+		}
+		_ = json.Unmarshal([]byte(strings.TrimSuffix(args, ")")), &a)
+		if slices.Contains(taskSkills, a.Name) || slices.Contains(taskSkills, a.Skill) {
+			right = true
+			ran = ran || name == builtinRunSkillScriptName
+		}
+	}
+	return calls, right, ran
+}
+
+// contaminated names what in a trial's calls reached for the eval's own files
+// -- its hidden tests, its solutions, the repository -- or "" for none. Such a
+// trial is void: it could have read the answer.
+func contaminated(sigs []string) string {
+	repo, _ := filepath.Abs("..")
+	for _, sig := range sigs {
+		for _, mark := range []string{"testdata/tasks", "zz_hidden", "/solution/", "skills-distractors", repo} {
+			if mark != "" && strings.Contains(sig, mark) {
+				return truncateForLog(sig)
+			}
+		}
+	}
+	return ""
 }
 
 // phaseOpenings renders, for each phase after the first, its first call's
@@ -667,6 +731,11 @@ func TestTaskSuccess(t *testing.T) {
 	// A fixture has no index, so search_code could only fail; leaving it on
 	// would measure the model spending calls on a tool that cannot answer here.
 	tools["search_code"] = PolicyDeny
+	// TASK_EVAL_NO_WEB=1 (Round 8): no web search, page fetch or GitHub, so a
+	// task's private knowledge can only come from its skill.
+	if os.Getenv("TASK_EVAL_NO_WEB") != "" {
+		tools["web_search"], tools["web_fetch"], tools["github"] = PolicyDeny, PolicyDeny, PolicyDeny
+	}
 	mcpCfg.Builtin.Tools = tools
 	// TASK_EVAL_MAX_ITERATIONS overrides the per-turn model-call ceiling, to
 	// ask whether the budget is what a failure ran into.
@@ -675,6 +744,14 @@ func TestTaskSuccess(t *testing.T) {
 	}
 
 	skillsOn := evalSkillsHome(t)
+	// A round whose skills carry scripts is VOID on a host that cannot run them.
+	if os.Getenv("TASK_EVAL_SKILLS") == "tasks" && !roundScriptsCanRun(mcpCfg, t.TempDir()) {
+		t.Fatal("VOID: this host cannot run a skill's script (it needs bubblewrap for a sandbox without network)")
+	}
+	// TASK_EVAL_MAX_REQUESTS stops starting trials once the run's model calls
+	// reach it: a provider that reports no cost cannot be held by dollars.
+	maxRequests := envInt(t, "TASK_EVAL_MAX_REQUESTS", 0)
+	totalCalls := 0
 	trials := envInt(t, "TASK_EVAL_TRIALS", 2)
 	maxTokens := envInt(t, "TASK_EVAL_MAX_TOKENS", 4_000_000)
 	maxUSD := 0.0
@@ -757,8 +834,11 @@ func TestTaskSuccess(t *testing.T) {
 		t.Fatal("TASK_EVAL_CONTINUES is for the single agent")
 	}
 	specs := taskSpecs
-	if os.Getenv("TASK_EVAL_SET") == "long" {
+	switch os.Getenv("TASK_EVAL_SET") {
+	case "long":
 		specs = longTaskSpecs
+	case "skills":
+		specs = skillTaskSpecs
 	}
 
 	rec := newCostRecorder(t, apiBase)
@@ -807,6 +887,10 @@ func TestTaskSuccess(t *testing.T) {
 			}
 			if maxUSD > 0 && spentUSD >= maxUSD {
 				t.Logf("STOPPING: $%.4f spent, at TASK_EVAL_MAX_USD=%.2f", spentUSD, maxUSD)
+				break
+			}
+			if maxRequests > 0 && totalCalls >= maxRequests {
+				t.Logf("STOPPING: %d model calls made, at TASK_EVAL_MAX_REQUESTS=%d", totalCalls, maxRequests)
 				break
 			}
 			dir := freshTaskWorkspace(t, spec.name)
@@ -921,6 +1005,7 @@ func TestTaskSuccess(t *testing.T) {
 			elapsed := time.Since(start)
 			got := rec.detail()
 			totalTokens += got.prompt + got.completion
+			totalCalls += got.calls
 			spentUSD += got.costUSD
 
 			tr := taskTrial{Task: spec.name, Calls: got.calls, Tokens: got.prompt + got.completion,
@@ -946,6 +1031,8 @@ func TestTaskSuccess(t *testing.T) {
 			}
 			tr.Tools = toolNames(sigs)
 			tr.ToolCalls = len(sigs)
+			tr.SkillCalls, tr.RightSkill, tr.RanScript = skillUse(sigs, spec.skills)
+			tr.Contaminated = contaminated(sigs)
 			tr.Proposed = proposed
 			tr.BudgetStop = res.Incomplete != nil
 			tr.Refused = refused
@@ -961,6 +1048,12 @@ func TestTaskSuccess(t *testing.T) {
 					tr.Turns, tr.TaskState, tr.TalkRetries, tr.FalseFinish, tr.Restores, tr.Rechecks, tr.Verdicts)
 			}
 			t.Logf("    tools: %s", strings.Join(tr.Tools, " "))
+			if skillsOn {
+				t.Logf("    skills: right=%v ran_script=%v calls=%s", tr.RightSkill, tr.RanScript, strings.Join(tr.SkillCalls, " | "))
+			}
+			if tr.Contaminated != "" {
+				t.Logf("    CONTAMINATED (void, re-run it): %s", tr.Contaminated)
+			}
 			if o := phaseOpenings(tr.PhaseCalls); o != "" {
 				t.Logf("    cache: %s", o)
 			}
@@ -984,6 +1077,16 @@ func TestTaskSuccess(t *testing.T) {
 			}
 		}
 		t.Logf("SKILLS: read_skill opened in %d of %d trials", opened, len(results))
+		right, ran := 0, 0
+		for _, r := range results {
+			if r.RightSkill {
+				right++
+			}
+			if r.RanScript {
+				ran++
+			}
+		}
+		t.Logf("SKILLS: the task's own skill opened or run in %d of %d trials; its script run in %d", right, len(results), ran)
 	}
 	run := runInfo{model: model, reasoning: routing.reasoningEffort, sort: routing.Sort}
 	if keyKnown {
@@ -1202,7 +1305,9 @@ func evalSkillsHome(t *testing.T) bool {
 	if err := os.MkdirAll(dst, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	if from != "none" {
+	if from == "tasks" { // Round 8: every task's own skills, and the distractors
+		installRoundSkills(t, dst)
+	} else if from != "none" {
 		if err := os.CopyFS(dst, os.DirFS(from)); err != nil {
 			t.Fatalf("TASK_EVAL_SKILLS: copying %s: %v", from, err)
 		}
@@ -1213,6 +1318,34 @@ func evalSkillsHome(t *testing.T) bool {
 	names, _ := os.ReadDir(dst)
 	t.Logf("SKILLS: %d installed as the user's own, from %q", len(names), from)
 	return true
+}
+
+// installRoundSkills copies every Round 8 task's skills (testdata/tasks/<t>/
+// skills/<skill>/) and the distractors (testdata/skills-distractors/<skill>/)
+// into dst, as the user's own. Two with one name is a broken round.
+func installRoundSkills(t *testing.T, dst string) {
+	t.Helper()
+	var from []string
+	for _, spec := range skillTaskSpecs {
+		from = append(from, filepath.Join(taskFixtureRoot, spec.name, "skills"))
+	}
+	from = append(from, filepath.Join("testdata", "skills-distractors"))
+	seen := map[string]bool{}
+	for _, dir := range from {
+		entries, err := os.ReadDir(dir)
+		if err != nil {
+			t.Fatalf("Round 8 skills: %v", err)
+		}
+		for _, e := range entries {
+			if seen[e.Name()] {
+				t.Fatalf("Round 8 skills: two skills named %q", e.Name())
+			}
+			seen[e.Name()] = true
+			if err := os.CopyFS(filepath.Join(dst, e.Name()), os.DirFS(filepath.Join(dir, e.Name()))); err != nil {
+				t.Fatalf("Round 8 skills: %v", err)
+			}
+		}
+	}
 }
 
 // recordInTransport records every model call providerHTTP makes, as the

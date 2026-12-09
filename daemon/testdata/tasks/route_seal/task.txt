@@ -1,0 +1,1 @@
+Create gateway/staging.conf with the same routes as gateway/routes.conf plus `/v2/refunds -> refunds-svc`, and give it a valid seal, gateway/staging.seal, so the gateway accepts it.
