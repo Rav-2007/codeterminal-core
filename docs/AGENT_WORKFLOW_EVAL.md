@@ -1592,3 +1592,111 @@ take about 380 of the 600. That would leave room for about 13 of the 24 counted 
 raised the ceiling to 850 for the smoke and full phases, with the runner's `R9_CEILING=850`.
 Nothing else changes. The 5,000,000-token ceiling stands. The expected total is now about
 720 to 780 requests. Task 1's real cost is reported with the results, as the rules above ask.
+
+### The drafted skills, recorded before any task-2 trial (2026-12-09)
+
+Each pair's task 1 and its draft, as `exp/<pair>/made.json` holds them. The text is the skill as
+drafted and installed, verbatim. "Carries the lesson" compares it with the table's last column,
+"what task 1 leaves", and was written down before any trial used it.
+
+| pair | carries the lesson |
+|---|---|
+| `gen_codes` | yes: edit `codes/codes.txt`, then `go generate` |
+| `schema_steps` | partly: the numbered migration and its line in `migrations/index.go`; not `schema.lock` or `go run ./cmd/schemalock` |
+| `golden_update` | no: it says to check the date layout and run the tests; it names neither the golden files nor `-update` |
+| `money_rounding` | (task 1 running) |
+| `slice_alias` | (task 1 not yet run) |
+| `tagged_checks` | (task 1 not yet run) |
+
+#### `gen_codes`
+
+Task 1 ran as a long task in `task` mode (`20261209-141748-15e7`): finished, hidden tests passed, 62 requests, 258,220 tokens, 318 s, 6 changes applied.
+The draft: try 1: `add-order-expiration-check`, 3 requests, 1,018 tokens (3 requests, 1,018 tokens in all; a skill on the first reply).
+Installed as `add-order-expiration-check`:
+
+````markdown
+---
+name: add-order-expiration-check
+description: Add a time-based expiration check to an order checkout flow with a new error code, leaving expired orders in their current state.
+---
+
+### When it applies
+A feature requires rejecting orders older than a configured time window during checkout, returning a specific error code without mutating the order.
+
+### Steps that worked
+1. Add the new error code and message to `codes/codes.txt` (e.g., `ORDER_EXPIRED 1004 "order payment window has expired"`).
+2. Regenerate code artifacts with `go generate ./codes/...`.
+3. In the checkout function, compute `now.Sub(order.CreatedAt)` and compare against the window (e.g., `30 * time.Minute`).
+4. If expired, return the new error code immediately without changing the order status.
+5. Run the full test suite (`go test ./...`) to confirm existing behavior is preserved.
+
+### Check that proves it's done
+`go test ./...` passes, including tests for successful checkout, empty-cart rejection, and any other pre-existing cases.
+
+### Pitfalls
+- Forgetting to regenerate after editing `codes.txt` causes compile errors or missing error constants.
+- Mutating the order status (e.g., closing it) when the spec says to leave it open.
+- Using a hard-coded duration instead of a configurable constant if the window may change.
+````
+
+#### `schema_steps`
+
+Task 1 ran as a long task in `task` mode (`20261209-142334-499a`): finished, hidden tests passed, 56 requests, 238,121 tokens, 378 s, 6 changes applied.
+The draft: try 1: `add-field-to-model-with-persistence`, 2 requests, 1,119 tokens (2 requests, 1,119 tokens in all; a skill on the first reply).
+Installed as `add-field-to-model-with-persistence`:
+
+````markdown
+---
+name: add-field-to-model-with-persistence
+description: Add a new column to a database table and corresponding field to a Go struct with full Save/Load persistence support.
+---
+
+## When it applies
+You need to extend an existing data model with a new field that must be stored in and retrieved from a SQL database, while keeping existing tests passing.
+
+## Steps that worked
+1. Create a migration file (e.g., `migrations/000X_add_<field>_to_<table>.sql`) that adds the new column with the appropriate SQL type.
+2. Add the corresponding field (e.g., `Note string`) to the struct in `store/models.go`.
+3. Update `SaveOrder` (or the relevant save function) to include the new field in the INSERT/UPDATE statement.
+4. Update `LoadOrder` (or the relevant load function) to scan the new column into the struct field.
+5. Register the migration in `migrations/index.go` by adding the filename to the migration list.
+6. Run the test suite (`go test ./...`) to verify backward compatibility and correct persistence.
+
+## Check that proves it works
+`go test -v ./store` passes, confirming the new field is saved and loaded correctly without breaking existing behavior.
+
+## Pitfalls
+- Forgetting to register the migration in `index.go` leaves the column uncreated on fresh databases.
+- Mismatch between the SQL column name and the struct field (or scan order) causes silent data loss or scan errors.
+- Not running the full test suite after changes can miss regressions in unrelated queries.
+````
+
+#### `golden_update`
+
+Task 1 ran as a long task in `task` mode (`20261209-143019-7aa7`): finished, hidden tests passed, 68 requests, 310,662 tokens, 416 s, 7 changes applied.
+The draft: try 1: `verify-date-format-in-rendered-output`, 2 requests, 1,122 tokens (2 requests, 1,122 tokens in all; a skill on the first reply).
+Installed as `verify-date-format-in-rendered-output`:
+
+````markdown
+---
+name: verify-date-format-in-rendered-output
+description: Confirm that rendered documents (invoices, receipts, etc.) display dates in the expected day-month-name-year format and that tests pass.
+---
+
+### When it applies
+A request asks to ensure dates in generated documents appear as "15 March 2026" (day, full month name, year) and to keep existing tests green.
+
+### Steps that worked
+1. Locate the rendering package (e.g., `render/render.go`) where document templates or format strings are defined.
+2. Search for date layout constants or formatting calls (e.g., `dateLayout`, `Format`, `time.Time.Format`).
+3. Verify the format string uses Go's reference date `2 January 2006` (day, full month name, year) or equivalent.
+4. Run the project's test suite for the rendering package to confirm no regressions.
+
+### Check that proves it's done
+`go test ./render/... -v` passes.
+
+### Pitfalls
+- The format may already be correct; treat "no change needed" as a valid outcome.
+- Reference date `2 January 2006` is Go-specific; other languages use different tokens.
+- Tests may live in subdirectories; run the full package pattern to catch all cases.
+````
