@@ -237,7 +237,8 @@ var allBuiltinNames = []string{
 	// A skill's text (skills.go): read inside its folder, never run.
 	"read_skill",
 	// This project's saved task ledgers (recall.go, 2026-12-08): read in this
-	// process, never run.
+	// process, never run. A long task's tool since 2026-12-09, so it is looked
+	// up in one (builtinModeFor).
 	"recall",
 	// A skill's own script (skillscript.go, 2026-12-08): it executes code, in a
 	// sandbox without network, and only where one can be had.
@@ -264,18 +265,27 @@ func TestEveryBuiltinAnswersTheConfinementQuestion(t *testing.T) {
 	// state this list describes.
 	s.cfg.MCP.Enabled = true
 	withASavedTask(t, s.workspace) // so recall, registered only then, is on the list (recall.go)
-	registry, _ := s.buildRegistry(context.Background(), s.logger, &proposalSink{}, "")
-	t.Cleanup(func() { _ = registry.Close() })
-
-	advertised, _ := registry.Advertised(context.Background())
-	var registered []string
-	for _, tool := range advertised {
-		if tool.Server == mcp.BuiltinServerName {
-			registered = append(registered, tool.Name)
+	advertisedIn := func(mode string) []string {
+		registry, _ := s.buildRegistry(context.Background(), s.logger, &proposalSink{}, mode)
+		t.Cleanup(func() { _ = registry.Close() })
+		advertised, _ := registry.Advertised(context.Background())
+		var names []string
+		for _, tool := range advertised {
+			if tool.Server == mcp.BuiltinServerName {
+				names = append(names, tool.Name)
+			}
 		}
+		return names
 	}
+	registered := advertisedIn("")
 	if len(registered) == 0 {
 		t.Fatal("no built-ins advertised; this test is comparing against nothing")
+	}
+	// recall is a long task's tool since 2026-12-09 (recall.go): it answers the
+	// question all the same, so it is taken from a long task's list. Missing
+	// there, the check below names it as a tool that no longer exists.
+	if slices.Contains(advertisedIn(builtinModeFor(builtinRecallName)), builtinRecallName) {
+		registered = append(registered, builtinRecallName)
 	}
 
 	listed := map[string]bool{}
@@ -302,13 +312,23 @@ func TestEveryBuiltinAnswersTheConfinementQuestion(t *testing.T) {
 func builtinSpec(t *testing.T, s *Server, name string) mcp.Tool {
 	t.Helper()
 	withASavedTask(t, s.workspace) // so recall, registered only then, can be looked up (recall.go)
-	registry, _ := s.buildRegistry(context.Background(), s.logger, &proposalSink{}, "")
+	registry, _ := s.buildRegistry(context.Background(), s.logger, &proposalSink{}, builtinModeFor(name))
 	t.Cleanup(func() { _ = registry.Close() })
 	spec, _, err := registry.Lookup(context.Background(), mcp.BuiltinServerName+"__"+name)
 	if err != nil {
 		t.Fatalf("looking up built-in %q: %v", name, err)
 	}
 	return spec
+}
+
+// builtinModeFor is the mode of a turn that registers name: an ordinary turn
+// for every tool on allBuiltinNames but recall, which only a long task is
+// offered since 2026-12-09 (recall.go).
+func builtinModeFor(name string) string {
+	if name == builtinRecallName {
+		return modeFix
+	}
+	return ""
 }
 
 // stubNoSandboxBackend makes the host look like one with neither bwrap nor a

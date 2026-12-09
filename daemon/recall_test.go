@@ -9,16 +9,32 @@ import (
 	"testing"
 	"time"
 
+	"mochiii/daemon/mcp"
 	"mochiii/protocol"
 )
 
 // RECALL (recall.go, E2): this project's past tasks, matched on words,
-// scrubbed, defused and fenced, and on the menu only when there are some.
+// scrubbed, defused and fenced, and on a long task's menu only when there are
+// some.
 
-// withASavedTask gives root one saved task, so recall is registered there.
+// withASavedTask gives root one saved task, so a long task registers recall there.
 func withASavedTask(t *testing.T, root string) {
 	t.Helper()
 	savedTask(t, root, time.Now(), func(l *taskLedger) { l.Goal = "a task, so recall is registered" })
+}
+
+// longTaskRecall is recall as a long task registers it, for the guards that walk
+// an ordinary turn's built-ins and have recall.go on their surface: a long
+// task's tool since 2026-12-09. Fatal when it is not registered, so a guard
+// cannot stop walking it without saying so.
+func longTaskRecall(t *testing.T, s *Server) []mcp.Builtin {
+	t.Helper()
+	withASavedTask(t, s.workspace)
+	tools := s.recallTools(&proposalSink{}, modeFix)
+	if len(tools) == 0 {
+		t.Fatal("recall is not registered in a long task with a past task, so it would not be walked")
+	}
+	return tools
 }
 
 // savedTask saves a task in root with the given fields, its ledger dated at.
@@ -216,14 +232,22 @@ func TestRecallReadsOnlyTheNewestTasks(t *testing.T) {
 	}
 }
 
-// REGISTERED ONLY WHEN THERE IS SOMETHING TO RECALL: with no saved task the
-// turn's tools are what they were before recall existed -- not merely withheld,
-// because the advertised cap counts every registered built-in.
-func TestRecallIsRegisteredOnlyWithSavedTasks(t *testing.T) {
+// A LONG TASK'S TOOL, AND ONLY WHEN THERE IS SOMETHING TO RECALL (owner,
+// 2026-12-09, after Round 9): every other turn's tools are what they were before
+// recall existed -- not merely withheld, because the advertised cap counts every
+// registered built-in -- and a long task is offered it only when the project has
+// a saved task other than the one running, the only kind recall returns.
+//
+// Neuter checks: drop the isLongTaskMode check from recallTools and the
+// ordinary, auto and plan rows fail; pass "" for except to hasSavedTask and
+// the resumed-alone row fails; drop the mode argument's use in builtinTools
+// (pass "") and every long-task row fails.
+func TestRecallIsALongTaskToolOfferedOnlyWithAPastTask(t *testing.T) {
 	s, root := stageProject(t, map[string]string{"a.go": "package a\n"})
 	s.cfg = &Config{MCP: MCPConfig{Enabled: true}}
-	registered := func() bool {
-		registry, _ := s.buildRegistry(context.Background(), quietLogger(), &proposalSink{}, "")
+	registered := func(mode string, p *proposalSink) bool {
+		t.Helper()
+		registry, _ := s.buildRegistry(context.Background(), quietLogger(), p, mode)
 		defer func() { _ = registry.Close() }()
 		tools, _ := registry.AdvertisedFor(context.Background(), "")
 		for _, tool := range tools {
@@ -233,11 +257,31 @@ func TestRecallIsRegisteredOnlyWithSavedTasks(t *testing.T) {
 		}
 		return false
 	}
-	if registered() {
-		t.Error("recall is registered in a project with no saved task")
+	longModes := []string{modeTask, modeFix, modeDebug, modeRefactor, modeHunt}
+	for _, mode := range append([]string{"", modeAuto, modeManual, modePlan}, longModes...) {
+		if registered(mode, &proposalSink{}) {
+			t.Errorf("mode %q: recall is registered in a project with no saved task", mode)
+		}
 	}
-	savedTask(t, root, time.Now(), func(l *taskLedger) { l.Goal = "anything" })
-	if !registered() {
-		t.Error("recall is not registered in a project with a saved task")
+
+	first := savedTask(t, root, time.Now().Add(-time.Hour), func(l *taskLedger) { l.Goal = "the first task" })
+	for _, mode := range []string{"", modeAuto, modeManual, modePlan, modeBuild} {
+		if registered(mode, &proposalSink{}) {
+			t.Errorf("mode %q: recall is offered outside a long task, where Round 9 measured it unused", mode)
+		}
+	}
+	for _, mode := range longModes {
+		if !registered(mode, &proposalSink{}) {
+			t.Errorf("mode %q: a new long task is not offered recall though the project has a past task", mode)
+		}
+	}
+	resumed := &proposalSink{task: &taskRun{ledger: first}}
+	if registered(modeFix, resumed) {
+		t.Error("a resumed task alone in its project is offered recall, which never returns the running task")
+	}
+
+	savedTask(t, root, time.Now(), func(l *taskLedger) { l.Goal = "the second task" })
+	if !registered(modeFix, resumed) {
+		t.Error("a resumed task is not offered recall though the project has another past task")
 	}
 }

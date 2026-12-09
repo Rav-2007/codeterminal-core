@@ -40,7 +40,7 @@ func classFromFlags(t mcp.Tool) builtinClass {
 // table, or delete sandbox_exec from it, and this fails naming the tool.
 func TestBuiltinClassTableMatchesTheTools(t *testing.T) {
 	s := builtinTestServer(t)
-	withASavedTask(t, s.workspace) // recall is registered only in a project with a saved task (recall.go)
+	withASavedTask(t, s.workspace) // recall: a long task's, with a past task (recall.go); modeDebug's list has it
 	// Every mode's tools, not only the default's: record_criterion and
 	// update_tasks exist only in /spec check and build turns, so a table checked
 	// against the default set alone missed them, and the startup warning called

@@ -548,20 +548,33 @@ func TestExperienceArmsMenus(t *testing.T) {
 				system = srv.withSkillsAs(useAnswer, system)
 			}
 			ctx := srv.withSkillTurn(context.Background(), protocol.HandshakeRequest{}, protocol.PromptRequest{})
-			sink, _ := srv.newTurnSink("auto", nil, srv.withSkillRun(ctx, buildChatMessages(system, nil, "go")))
-			t.Cleanup(sink.discard)
-			registry, _ := srv.buildRegistry(context.Background(), srv.logger, sink, "auto")
-			t.Cleanup(func() { _ = registry.Close() })
-			specs2, _, _ := srv.advertisedToolSpecsFor(ctx, registry, nil, "go", "auto")
-			var names []string
-			for _, s := range specs2 {
-				names = append(names, s.Function.Name)
+			menu := func(mode string) []string {
+				sink, _ := srv.newTurnSink(mode, nil, srv.withSkillRun(ctx, buildChatMessages(system, nil, "go")))
+				t.Cleanup(sink.discard)
+				registry, _ := srv.buildRegistry(context.Background(), srv.logger, sink, mode)
+				t.Cleanup(func() { _ = registry.Close() })
+				specs2, _, _ := srv.advertisedToolSpecsFor(ctx, registry, nil, "go", mode)
+				var names []string
+				for _, s := range specs2 {
+					names = append(names, s.Function.Name)
+				}
+				return names
 			}
-			hasRecall := slices.ContainsFunc(names, func(n string) bool { return strings.HasSuffix(n, builtinRecallName) })
-			hasSkill := slices.ContainsFunc(names, func(n string) bool { return strings.HasSuffix(n, builtinReadSkillName) })
+			offers := func(names []string, tool string) bool {
+				return slices.ContainsFunc(names, func(n string) bool { return strings.HasSuffix(n, tool) })
+			}
+			// Task 2 runs as an ordinary turn. Since 2026-12-09 recall is a long
+			// task's tool (recall.go), so that turn offers it in neither arm; Round 9
+			// ran on 06e6a1f, when arm B's ordinary turn offered it. A long task in
+			// arm B still is.
 			want := arm == experienceKept
-			if hasRecall != want || hasSkill != want {
-				t.Fatalf("arm %s offers recall=%v read_skill=%v, want %v: %v", arm, hasRecall, hasSkill, want, names)
+			names := menu(modeAuto)
+			if offers(names, builtinRecallName) || offers(names, builtinReadSkillName) != want {
+				t.Fatalf("arm %s's ordinary turn offers recall=%v read_skill=%v, want false and %v: %v",
+					arm, offers(names, builtinRecallName), offers(names, builtinReadSkillName), want, names)
+			}
+			if long := menu(modeFix); offers(long, builtinRecallName) != want {
+				t.Fatalf("arm %s's long task offers recall=%v, want %v: %v", arm, offers(long, builtinRecallName), want, long)
 			}
 			if !want {
 				return
