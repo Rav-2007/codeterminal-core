@@ -66,8 +66,14 @@ func allowInGitignore(projectRoot, exception string) (bool, error) {
 		return false, fmt.Errorf("%s is not a regular file", gitignoreFile)
 	default:
 		mode = fi.Mode().Perm()
-		if data, err = root.ReadFile(gitignoreFile); err != nil {
+		f, err := root.Open(gitignoreFile)
+		if err != nil {
 			return false, err
+		}
+		data, err = readAllBounded(f)
+		_ = f.Close() // read-only
+		if err != nil {
+			return false, fmt.Errorf("%s: %w", gitignoreFile, err)
 		}
 	}
 

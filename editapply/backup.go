@@ -175,7 +175,7 @@ func backupAfterReversible(backupDir, realWorkspaceRoot string, p *PreparedEdit)
 	}
 	dest := filepath.Join(backupDir, "after", rel)
 
-	previous, readErr := os.ReadFile(dest)
+	previous, readErr := readFileBounded(dest)
 	switch {
 	case readErr == nil:
 		rollback = func() { os.WriteFile(dest, previous, p.FileMode) }
@@ -248,7 +248,7 @@ func recordCreatedReversible(backupDir, realWorkspaceRoot string, p *PreparedEdi
 	}
 	manifest := filepath.Join(backupDir, createdManifestName)
 
-	previous, readErr := os.ReadFile(manifest)
+	previous, readErr := readFileBounded(manifest)
 	switch {
 	case readErr == nil:
 		rollback = func() { _ = os.WriteFile(manifest, previous, 0644) }
@@ -278,7 +278,7 @@ func recordCreatedReversible(backupDir, realWorkspaceRoot string, p *PreparedEdi
 // falls back to restore-everything, which is exactly right for a run that
 // created nothing.
 func CreatedInSession(sessionDir string) (map[string]bool, error) {
-	data, err := os.ReadFile(filepath.Join(sessionDir, createdManifestName))
+	data, err := readFileBounded(filepath.Join(sessionDir, createdManifestName))
 	if err != nil {
 		if os.IsNotExist(err) {
 			return map[string]bool{}, nil
@@ -375,7 +375,7 @@ func recordCreatedDirsReversible(backupDir, realWorkspaceRoot string, p *Prepare
 	}
 
 	manifest := filepath.Join(backupDir, createdDirsManifestName)
-	previous, readErr := os.ReadFile(manifest)
+	previous, readErr := readFileBounded(manifest)
 	switch {
 	case readErr == nil:
 		rollback = func() { _ = os.WriteFile(manifest, previous, 0644) }
@@ -414,7 +414,7 @@ func recordCreatedDirsReversible(backupDir, realWorkspaceRoot string, p *Prepare
 // leaves directories alone, which is the previous behaviour and is right for a
 // run that made none.
 func CreatedDirsInSession(sessionDir string) ([]string, error) {
-	data, err := os.ReadFile(filepath.Join(sessionDir, createdDirsManifestName))
+	data, err := readFileBounded(filepath.Join(sessionDir, createdDirsManifestName))
 	if err != nil {
 		if os.IsNotExist(err) {
 			return nil, nil
