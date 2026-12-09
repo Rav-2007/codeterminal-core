@@ -1,7 +1,8 @@
 # Experience — design
 
 **Status: approved by the owner 2026-12-08, with every default below; built in the
-order E1, E2, E3, one pull request each. E1 and E2 built 2026-12-08.** Roadmap item P2
+order E1, E2, E3, one pull request each. E1, E2 and E3 built 2026-12-08; Round 9 not
+run.** Roadmap item P2
 "Experience" ([`ROADMAP.md`](ROADMAP.md)).
 
 ## What it is for
@@ -104,6 +105,13 @@ How a task ended is already recorded (`State`, `Detail`); nothing is added for i
   and nothing is kept.
 - **Never in headless runs** (nobody is there to read it), and not yet in VS Code:
   its port goes on the client-parity list.
+
+*As built:* the yes sends a task action, `skill`, on the ordinary prompt path, after
+the spending limits are checked and the model is chosen; the draft returns on the
+turn's Done and goes into `/skills add`'s own review. The daemon refuses a task
+that did not finish, was never reviewed, had nothing kept or is running, and any
+unattended connection, before any model call. The task reaches the model as
+`recall` renders it, in its fence, now with its plan.
 
 **The risk, stated:** the draft is built from text the model and tools wrote during
 the task, so a planted instruction could reach it. The defences are that you read the

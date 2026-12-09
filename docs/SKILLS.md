@@ -96,6 +96,19 @@ in the same format, so they work here. Two ways to bring one in:
   (`~/.claude/skills/`) into yours; `/skills import` copies a project's
   `.claude/skills/`.
 
+## Skills from your own finished tasks
+
+When a long task (`/fix`, `/debug`, `/refactor`, `/hunt`, `/task`) finished
+with a passing check and you kept at least one of its changes at the review,
+the terminal asks once: *Save how task … was done as a skill?* A yes makes one
+model call, on your provider and within your spending limits, that writes a
+`SKILL.md` from the task's record. You see it the way `/skills add` shows a
+skill, and it is written to `~/.mochiii/skills/` only on a second yes, never
+over a skill that is there. A proposed skill is only text: its name, when it
+applies and the procedure. Any other key the model writes is dropped, and no
+script is ever proposed. `/task skill [id]` asks for one later. Headless runs
+never propose one.
+
 ## Skills with scripts
 
 A skill can carry scripts for its job's deterministic part: the team's checker,

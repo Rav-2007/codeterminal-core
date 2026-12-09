@@ -173,7 +173,7 @@ var slashCatalog = []slashDef{
 	{Name: "hunt", Kind: slashSteered, NeedsArgs: true, Mode: modeHunt,
 		Summary: "hunt for real bugs, each proved by a failing run: a long task"},
 	{Name: "task", Kind: slashLocal,
-		Summary: "run a long task (/task <goal>); /task shows it · resume [note] · review · discard · budget"},
+		Summary: "run a long task (/task <goal>); /task shows it · resume [note] · review · skill · discard · budget"},
 	{Name: "explore", Kind: slashSteered, NeedsArgs: true, Summary: "explore the codebase to gather context",
 		Preamble: "Explore the codebase to understand the following concept or component. Read files, grep for usages, and build a comprehensive understanding before answering.\n\n"},
 	{Name: "research", Kind: slashSteered, NeedsArgs: true, Summary: "research a topic comprehensively",

@@ -1727,6 +1727,7 @@ is usable. [`SKILLS.md`](SKILLS.md) has the format and the limits.
 /skills review <request>   # run one for this request
 /skills new review         # a project skill to fill in (--mine: one of yours)
 /skills add <github link>  # fetch a skill, show it, add it on your yes (--mine: to yours)
+/task skill [id]           # draft a skill from a finished task you kept, show it, add it to yours on your yes
 /skills import             # copy this project's .claude/skills/ here (--mine: your ~/.claude/skills/)
 /skills share              # let git see .mochiii/skills/
 ```
@@ -1739,6 +1740,11 @@ What a [long task](#long-tasks) saves is used again after it ends.
   task used. After the task's review, the terminal tells the daemon how many
   changes were offered and how many you applied; that is kept beside the
   ledger, in `review.json`.
+- **What worked can become a skill.** After the review of a task that finished
+  with a passing check, when you kept at least one change, the terminal asks once
+  whether to save how it was done as a skill. A yes drafts it with one model call
+  and shows it before anything is written; `/task skill [id]` does the same later
+  ([`SKILLS.md`](SKILLS.md)).
 - **Later work can look it up.** Once a project has a saved task, every agent
   turn offers `recall`: a read-only search of this project's saved tasks, never
   another project's. For up to 3 matching tasks it returns how each ended, the
