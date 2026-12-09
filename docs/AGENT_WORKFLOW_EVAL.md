@@ -1575,3 +1575,10 @@ process. It now also checks that task 2's project is the path task 1 saved its t
    and its contamination check.
 3. The harness is built, passes its checks without a model, and has its dry run.
 4. The owner says yes to the request count above.
+
+**How they stood when the run started (2026-12-09 14:11).** 1, 3 and 4 were met. 2 was not: #165
+was open, all its required checks green, waiting on review. The owner said to go ahead without
+waiting. What 2 protects still holds. The harness `06e6a1f` contains #165's head `60452fc`
+unchanged, so the request ceiling, the no-web switch, the probes and the contamination check
+used here are the ones #165 merges. If #165 changes before it merges, this round measured the
+`60452fc` versions.
