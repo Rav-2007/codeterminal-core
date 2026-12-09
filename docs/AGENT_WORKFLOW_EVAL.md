@@ -1919,5 +1919,9 @@ That is why some trials show more than 16 calls.
 **Decided (the owner, 2026-12-09).** `recall` is offered in long tasks only, and there only when
 the project has a saved task other than the one running. Ordinary turns no longer carry its
 description or lose a menu slot to it. Round 9 gives no number for long tasks: its task 2 was an
-ordinary turn, and its task 1s had no earlier task to recall. How a drafted skill reaches the
-skill list is still the owner's to decide.
+ordinary turn, and its task 1s had no earlier task to recall.
+
+**Decided (the owner, 2026-12-09).** A drafted skill reaches the skill list only after a person
+has read all of it and said yes, as E3 already does: `/skills add`'s review, and nothing is
+written on no. Round 9 used its drafts unread, as its rules required, and that arm passed 5 fewer.
+Nothing changes in the code.
