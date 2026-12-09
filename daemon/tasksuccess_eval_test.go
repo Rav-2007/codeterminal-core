@@ -257,6 +257,11 @@ func copyTree(src, dst string) error {
 	})
 }
 
+// taskWorkspaceDir, when set, is the scratch workspace's path instead of the
+// one under the cache: the package's TestMain gives every process its own
+// cache folder, and a saved task names its project by path.
+var taskWorkspaceDir string
+
 // freshTaskWorkspace resets the ONE scratch workspace every trial uses and
 // fills it with a task's starting project.
 //
@@ -272,6 +277,9 @@ func freshTaskWorkspace(t *testing.T, task string) string {
 		t.Fatal(err)
 	}
 	dir := filepath.Join(cache, "mochiii-taskeval", "ws")
+	if taskWorkspaceDir != "" { // Round 9: one path across processes (experienceSetup)
+		dir = taskWorkspaceDir
+	}
 	if err := os.RemoveAll(dir); err != nil {
 		t.Fatal(err)
 	}

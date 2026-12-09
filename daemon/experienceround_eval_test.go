@@ -102,6 +102,21 @@ func experienceSetup(t *testing.T) (phase, dir string, specs []taskSpec) {
 		t.Fatalf("TASK_EVAL_SKILLS=%q: in Round 9 the phase decides the skills", v)
 	}
 	t.Setenv("TASK_EVAL_SKILLS", skills)
+	// ONE PROJECT PATH FOR EVERY PROCESS. A saved task names its project by
+	// path (taskRootDir, loadTaskLedger), and the package's TestMain gives each
+	// process its own cache folder, where the workspace otherwise lives: task 2
+	// would be another project, with nothing to recall. Outside the experience
+	// folder, which the contamination check watches.
+	ws := strings.TrimSpace(os.Getenv("TASK_EVAL_EXPERIENCE_WS"))
+	if ws == "" || !filepath.IsAbs(ws) {
+		t.Fatalf("TASK_EVAL_SET=experience needs TASK_EVAL_EXPERIENCE_WS, an absolute path, not %q", ws)
+	}
+	if rel, err := filepath.Rel(dir, ws); err == nil && !strings.HasPrefix(rel, "..") {
+		t.Fatalf("TASK_EVAL_EXPERIENCE_WS=%s is inside the experience folder, which counts as contamination", ws)
+	}
+	old := taskWorkspaceDir
+	taskWorkspaceDir = ws
+	t.Cleanup(func() { taskWorkspaceDir = old })
 	if os.Getenv("TASK_EVAL_LONG") != "" || os.Getenv("TASK_EVAL_CONTINUES") != "" {
 		t.Fatal("Round 9 decides how each task runs: no TASK_EVAL_LONG, no TASK_EVAL_CONTINUES")
 	}
@@ -491,8 +506,10 @@ func fakeMade(t *testing.T, dir string, p experiencePair, skill string) {
 // both, recall returns the pair's task 1 and nothing of another project, and
 // the trial's state home is not the user's.
 func TestExperienceArmsMenus(t *testing.T) {
-	t.Setenv("XDG_CACHE_HOME", t.TempDir()) // the one scratch workspace, not the user's cache
-	dir := t.TempDir()
+	dir, ws := t.TempDir(), filepath.Join(t.TempDir(), "ws")
+	old := taskWorkspaceDir
+	taskWorkspaceDir = ws // as experienceSetup sets it, so fakeMade saves tasks for the same project
+	t.Cleanup(func() { taskWorkspaceDir = old })
 	for i, p := range experiencePairs {
 		fakeMade(t, dir, p, fmt.Sprintf("drafted-%d", i))
 	}
@@ -505,6 +522,7 @@ func TestExperienceArmsMenus(t *testing.T) {
 		t.Run(arm, func(t *testing.T) {
 			t.Setenv("TASK_EVAL_EXPERIENCE", arm)
 			t.Setenv("TASK_EVAL_EXPERIENCE_DIR", dir)
+			t.Setenv("TASK_EVAL_EXPERIENCE_WS", ws)
 			t.Setenv("TASK_EVAL_SKILLS", "")
 			_, _, specs := experienceSetup(t)
 			if specs[0].name != p.second.name {
@@ -519,9 +537,12 @@ func TestExperienceArmsMenus(t *testing.T) {
 			if real, _ := stateHome(); real != state {
 				t.Fatalf("the trial's state home is %s, not its scratch %s", real, state)
 			}
-			ws := freshExperienceWorkspace(t, dir, p.name)
+			proj := freshExperienceWorkspace(t, dir, p.name)
+			if real, _ := filepath.EvalSymlinks(ws); proj != real {
+				t.Fatalf("task 2's project is %s, not the one path task 1 saved its task for (%s)", proj, real)
+			}
 			mcpCfg := cfg.MCP
-			srv := &Server{workspace: ws, logger: log.New(io.Discard, "", 0), cfg: &Config{MCP: mcpCfg}}
+			srv := &Server{workspace: proj, logger: log.New(io.Discard, "", 0), cfg: &Config{MCP: mcpCfg}}
 			system := defaultSystemPrompt
 			if skillsOn {
 				system = srv.withSkillsAs(useAnswer, system)
