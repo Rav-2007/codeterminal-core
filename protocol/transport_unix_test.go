@@ -3,7 +3,9 @@
 package protocol
 
 import (
+	"errors"
 	"io"
+	"net"
 	"os"
 	"path/filepath"
 	"testing"
@@ -138,4 +140,41 @@ func TestListen_EmptyTransportMeansUnix(t *testing.T) {
 		t.Fatalf("an address with no transport should be treated as unix: %v", err)
 	}
 	ln.Close()
+}
+
+// A SOCKET REMOVED BETWEEN THE BIND AND THE CHMOD IS A LOST RACE, NOT A FAULT
+// (2026-12-09; CI on #165 exited 1 here), and closing the listener leaves the
+// path alone: by then it may be another daemon's socket.
+//
+// The dangling link stands in for "something else is at the path now": chmod
+// follows it and finds nothing, as it finds nothing where the socket was
+// removed, while a Close that unlinks would remove the link itself.
+//
+// Neuter checks: drop the fs.ErrNotExist branch in restrictSocket and the
+// errors.Is check fails; drop SetUnlinkOnClose(false) and the link is gone.
+func TestRestrictSocket_ARemovedSocketIsALostRace(t *testing.T) {
+	path := filepath.Join(shortTempDir(t), "d.sock")
+	ln, err := net.Listen("unix", path)
+	if err != nil {
+		t.Fatalf("Listen: %v", err)
+	}
+	defer ln.Close()
+	if err := os.Remove(path); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(filepath.Join(filepath.Dir(path), "gone"), path); err != nil {
+		t.Fatal(err)
+	}
+
+	err = restrictSocket(ln, path)
+	if !errors.Is(err, ErrSocketLost) {
+		t.Fatalf("restrictSocket on a removed socket: %v, want ErrSocketLost", err)
+	}
+	if _, err := os.Lstat(path); err != nil {
+		t.Errorf("closing the lost listener removed what is at its path now: %v", err)
+	}
+	if c, err := ln.Accept(); err == nil {
+		_ = c.Close()
+		t.Error("the lost listener is still open")
+	}
 }
