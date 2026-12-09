@@ -217,8 +217,9 @@ type Result struct {
 	// text through it and fails if a forged tag survives: web_fetch
 	// (TestHostilePageThroughTheRealFetchPath; its envelope,
 	// TestWebContentAttributesCannotEndTheTag), github
-	// (TestGitHubTextIsFencedForTheModel) and read_skill
-	// (TestReadSkillKeepsItsFenceAndDefusesForgedOnes). web_search's own result
+	// (TestGitHubTextIsFencedForTheModel), read_skill
+	// (TestReadSkillKeepsItsFenceAndDefusesForgedOnes) and recall
+	// (TestRecallFencesAndScrubsWhatALedgerSays). web_search's own result
 	// lines (title, address, snippet) have none yet; its pages share
 	// web_fetch's envelope. A tool that sets this without defusing its own
 	// input is the one way to reopen the hole this closed.
