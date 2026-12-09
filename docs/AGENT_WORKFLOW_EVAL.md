@@ -1549,6 +1549,25 @@ sets up both arms exactly as a trial does. Arm A's menu has neither `recall` nor
 Arm B's has both, `recall` returns the pair's task 1, and the state home is the trial's scratch
 one.
 
+**The harness is commit `06e6a1f`**, recorded here on 2026-12-09 before any run. Every trial runs
+from a clean checkout of it, or the run is VOID. Its dry run on a loopback stand-in for the model
+(no key, nothing spent) went end to end: make, smoke and full. That covered 6 task 1s, 33
+trials and 207 counted requests. Detours were planned into it, and each took the path the rules
+give:
+
+- a task 1 that finished but failed its hidden tests was not kept, and was run again;
+- a draft that was not a skill was drafted again;
+- a pair whose drafts never were a skill ran arm B with `recall` only;
+- a contaminated trial was run again;
+- an arm-A wrong fix was graded FAIL.
+
+Arm A's menu never offered `recall` (12 of 12 first requests). Arm B's always did (14 of 14).
+
+The first dry run found a fault, fixed in `06e6a1f`. The package's `TestMain` gives each process
+its own cache folder, where the workspace lived, so task 1 and task 2 were different projects
+and arm B would have had nothing to recall. The menu check had missed it because it runs in one
+process. It now also checks that task 2's project is the path task 1 saved its task for.
+
 **Prerequisites, in order:**
 
 1. #170 (E3) is merged, so the draft path the round measures is the one on `main`.
