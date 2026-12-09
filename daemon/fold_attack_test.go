@@ -401,6 +401,14 @@ func TestFold_AStalledSummaryDoesNotHoldTheQuestion(t *testing.T) {
 
 	free()
 	restore()
+	// THE SUMMARY HAS CARRIED ON TO THE END before question 9 asks for it. A
+	// question does not wait again for a summary an earlier one waited out
+	// (awaitFold, errFoldSlow); that is the design, and the test above holds it.
+	// Asked the moment the provider is released, question 9 raced the reply on
+	// its way back: on a slow runner it found the job still running and went
+	// ahead without it, and this failed with folds = [] (macOS CI on #154 twice
+	// and #166 once; made certain with a 300 ms delay after the release).
+	waitForFoldJobs(t, d)
 	c.ask(t, question(9))
 	if len(c.folds) != 1 || c.folds[0].Folded != 12 || c.folds[0].Kept != 4 {
 		t.Fatalf("folds = %+v, want one of 12 messages keeping 4", c.folds)
