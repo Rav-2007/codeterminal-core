@@ -94,7 +94,7 @@ func activityTarget(server, tool, arguments string) string {
 		if line, ok := num("line"); ok && t != "" {
 			t += fmt.Sprintf(":%d", line)
 		}
-	case "search_code", "web_search":
+	case "search_code", "web_search", builtinRecallName:
 		t = quoted(str("query"))
 	case "grep":
 		t = within(quoted(str("pattern")), str("path"))

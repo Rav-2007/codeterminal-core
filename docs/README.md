@@ -157,7 +157,7 @@ on every push**. Editing a status cell in one of them changes what CI asserts.
 | [`MULTI_AGENT_DESIGN.md`](MULTI_AGENT_DESIGN.md) | Multi-agent orchestration: the pipeline, and the `/team` command that replaced automatic shape routing |
 | [`SYNTAX_GATE_TIER_C_DESIGN.md`](SYNTAX_GATE_TIER_C_DESIGN.md) | LSP diagnostics as a third syntax tier. **Design, not shipped.** |
 | [`CHAT_STORAGE_SPLIT_DESIGN_2026-11-14.md`](CHAT_STORAGE_SPLIT_DESIGN_2026-11-14.md) | Splitting the chat store by client (terminal, VS Code): schema v6, per-surface revision and lock, saved-chat folders and their migration. **Built; section 9 records where it differs.** |
-| [`EXPERIENCE_DESIGN.md`](EXPERIENCE_DESIGN.md) | Experience (roadmap P2): long-task ledgers record the skills used and what the person kept, a read-only `recall` over this project's past tasks, and skills proposed from finished tasks, written only on a yes. **Approved 2026-12-08; E1 built.** |
+| [`EXPERIENCE_DESIGN.md`](EXPERIENCE_DESIGN.md) | Experience (roadmap P2): long-task ledgers record the skills used and what the person kept, a read-only `recall` over this project's past tasks, and skills proposed from finished tasks, written only on a yes. **Approved 2026-12-08; E1 and E2 built.** |
 
 ---
 

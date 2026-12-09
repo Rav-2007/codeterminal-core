@@ -1,7 +1,7 @@
 # Experience — design
 
 **Status: approved by the owner 2026-12-08, with every default below; built in the
-order E1, E2, E3, one pull request each. E1 built 2026-12-08.** Roadmap item P2
+order E1, E2, E3, one pull request each. E1 and E2 built 2026-12-08.** Roadmap item P2
 "Experience" ([`ROADMAP.md`](ROADMAP.md)).
 
 ## What it is for
@@ -77,6 +77,13 @@ How a task ended is already recorded (`State`, `Detail`); nothing is added for i
   registered, so the system message and the tool list stay byte-identical for
   everyone who has never run a long task. It competes for the 24-tool menu like any
   other tool.
+  *As built:* registered only then, as designed: registered-and-withheld (as
+  `read_skill` is) was tried and dropped, because the advertised cap keeps every
+  registered built-in and cuts only third-party tools, so a withheld built-in still
+  costs a user's MCP tool its slot. Each task
+  is its own `<recalled_task>`, a family registered in `protectedTagFamilies`, and
+  the result is `PreNeutralized` as `web_fetch`'s is, so the fence survives the
+  result's rendering. The task running now is left out.
 
 ### E3. A skill proposed from a finished task, written only on your yes
 

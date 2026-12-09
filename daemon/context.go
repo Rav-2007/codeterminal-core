@@ -114,8 +114,8 @@ var protectedTagFamilies = []string{
 	// a standing instruction written by a file or a web page.
 	"userrules",
 	// Text from the project's GitHub repository (githubtools.go): anyone can
-	// write an issue or a comment on a public one. Then MOCHIII.md and skills, whoever can push (skills.go).
-	"githubcontent", "projectinstructions", "skill",
+	// write an issue or a comment on a public one. Then MOCHIII.md and skills, whoever can push (skills.go); past tasks' ledgers (recall.go).
+	"githubcontent", "projectinstructions", "skill", "recalledtask",
 }
 
 var protectedTagPatterns = compileProtectedTagPatterns()
@@ -183,7 +183,7 @@ var envelopeTagsInUse = []string{
 	userRulesOpenTag,
 	userRulesCloseTag,
 	githubContentOpenTagPrefix + `o/r" item="issue #1">`,
-	githubContentCloseTag,
+	githubContentCloseTag, recalledTaskOpenTagPrefix + `20261208-000000-0000">`, recalledTaskCloseTag,
 }
 
 // neutralizeDelimiters defuses any tag-like text inside untrusted retrieved
