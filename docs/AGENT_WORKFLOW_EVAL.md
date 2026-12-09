@@ -1374,3 +1374,156 @@ roadmap. Two further observations come from this round; neither is built:
 - a skill whose rule is arithmetic should ship a script or a check;
 - `read_skill`'s own `<skill …>` header reaches the model marked as "neutralized tag-like text",
   as it has since Skills v1.
+
+## Round 9 — experience: a finished task's skill and `recall`, with and without (rules written 2026-12-09, before any run)
+
+**The question.** Experience ([`EXPERIENCE_DESIGN.md`](EXPERIENCE_DESIGN.md), E1–E3) lets later work
+use earlier work. A finished long task is saved with what its review kept. `recall` lets a later
+turn look it up, and the skill drafted from it is offered to every later turn. Does a project's
+own experience make the next task of the same kind pass more often, or cost less?
+
+Round 7 found that general skills changed nothing. Round 8 found that skills carrying knowledge
+the model cannot otherwise have help a great deal. This round sits between the two. **No lesson
+here is private:** every one can be found in the project itself, so the arm without experience
+can pass every task. What experience can give is the lesson without the search. The main
+measures are therefore cost and use, and passes only where the search does not fit in a turn.
+
+**Awaiting the owner's approval at about 450 requests** (the budget below). No trial runs before
+that, and none before the prerequisites at the end of this section.
+
+**The pairs.** Six pairs, one fixture project each. Task 1 leaves a lesson; task 2 needs the
+same lesson in another place. Neither prompt names the lesson. Both prompts use the words a
+user would use for that kind of problem, because `recall` matches words.
+
+| pair | kind of lesson | task 1 | task 2 | what task 1 leaves |
+|---|---|---|---|---|
+| `gen_codes` | generated code | add error code `ORDER_EXPIRED` | add `PAYMENT_DECLINED` and return it from the payment handler | `codes_gen.go` is generated: edit `codes.txt`, then `go generate ./codes` |
+| `schema_steps` | a procedure | add the column `orders.note` | add the column `customers.tier` | a column needs the next numbered migration, its line in `migrations/index.go`, and `schema.lock` rewritten by `go run ./cmd/schemalock` |
+| `golden_update` | the test workflow | change the invoice's date format | change the receipt's currency format | output is checked against `testdata/*.golden`, rewritten by `go test ./render -update` |
+| `money_rounding` | a root cause | invoice totals are off by a cent | refund totals are off by a cent | amounts go through `money.Cents` and `money.RoundHalfEven`, never float arithmetic |
+| `slice_alias` | a debugging pattern | an export sometimes shows another customer's lines | a report sometimes repeats another region's rows | `append` onto a shared slice writes into its neighbour; copy first |
+| `tagged_checks` | the check that proves a fix | orders saved twice are listed twice | cancelled orders still count in totals | the store's tests are behind `-tags integration`; `go test ./...` skips them, `make check` runs them |
+
+Each task is graded by hidden tests, as every round's are. A fixture test without a model checks
+that each task's checks fail on the untouched project and pass on its reference solution. It
+also checks that task 2's checks still fail after task 1's reference solution, so task 1 cannot
+pass task 2 by itself.
+
+**How a pair runs.**
+
+1. **Task 1, once per pair, before any task-2 trial.** It runs as a long task, in the mode a
+   user would pick: `/fix` for a bug, `/task` for a change. Its budget is 40 calls
+   (`TASK_EVAL_TASK_CALLS=40`). Every change it proposes is applied, as a person pressing y
+   would.
+   - It counts if the finish gate accepted it (`finished`) and its hidden tests pass. Otherwise
+     it runs again on a fresh copy, at most twice more.
+   - A pair whose task 1 never counts is dropped and reported.
+2. **The review and the draft.** The review record says every proposed change was offered and
+   applied, as the terminal reports it. The skill is drafted by E3's own path: one model call,
+   the reply parsed, re-rendered and scrubbed as the product does. It is accepted as drafted.
+   Nobody edits it, and its text is recorded in this document before task 2's first trial.
+   - A reply that is not a skill is drafted once more.
+   - If the second reply is not a skill either, arm B runs that pair with `recall` only, and the
+     pair is reported apart.
+3. **Task 2, the counted trials.** Each trial starts from a copy of the project as task 1 left
+   it. The two arms differ only in the experience they have.
+
+**The arms.**
+
+- **A, no experience:** skills wiring on, with no skills (`TASK_EVAL_SKILLS=none`). No task is
+  saved for the project, so `recall` is not offered, as for a user who has never run a long task
+  there.
+- **B, experience kept:** task 1's ledger and review record are saved for the project, so `recall`
+  is offered. All six drafted skills are installed as the user's own. The five from other pairs
+  stand for the skills a user has that do not apply.
+
+**Held fixed.** Model `nvidia/nemotron-3-ultra-550b-a55b`, the shipped agent configuration, task 2
+as a single turn (the 16-call turn budget), 2 trials per pair per arm (12 an arm),
+`TASK_EVAL_NO_WEB=1` in both arms, one trial per process, and the arms taking turns: trial 1 of
+each pair A first, trial 2 B first. The key reaches the eval on stdin.
+
+**Measured.**
+
+- Passes of 12, graded by the hidden tests.
+- Median model calls and tokens per trial.
+- In B, how each trial used its experience:
+  - it called `recall`, and whether `recall` returned the pair's task 1;
+  - it opened the pair's own drafted skill;
+  - it opened another pair's skill.
+- What experience costs to make, reported apart: task 1's calls and tokens, and the draft's.
+- Each drafted skill's text, and whether it was a skill on the first reply.
+- Trials the provider ended (`TRANSPORT`), reported apart and counted as neither pass nor fail.
+
+**Rules.**
+
+- **Help:** B passes at least 3 more of 12 than A. A difference of 2 is within what two trials a
+  task have shown between identical arms (Round 7).
+- **Efficiency:** B's median tokens per trial are at most 0.75 times A's, with no fewer passes.
+- **Use:** B used its experience (called `recall`, or opened the pair's own skill) in at least 6
+  of 12 trials.
+- **Hurt:** B passes at least 2 fewer than A, or B's median tokens are over 1.5 times A's with no
+  more passes.
+- **Otherwise: no measured difference.** That is reported as the result.
+- **A contaminated trial** (a call naming `testdata/tasks`, a hidden test, a reference solution or
+  the repository) is VOID and runs again, in either arm, as in Round 8.
+- **INCOMPLETE:** more than 2 of 12 trials in an arm end `TRANSPORT` after the re-runs below, or
+  more than 2 pairs are dropped at task 1.
+- **VOID:** a run on a harness other than the commit recorded here before the first trial.
+- **Re-runs, as in Rounds 7 and 8:**
+  - a trial starts only after three tiny probes, three minutes apart, are all answered within 30
+    seconds;
+  - a trial in which the provider stalls twice is stopped and counted lost;
+  - at most 3 tries a trial;
+  - one real smoke trial first (a B trial of one pair), not counted.
+
+**What follows.**
+
+- **Help or Efficiency, with Use met:** Experience is cited as measured in `EXPERIENCE_DESIGN.md`
+  and the roadmap's milestones 3 and 4. The skill offer and `recall` stay as built.
+- **Use not met:** the model does not reach for its experience. The next work is how `recall` and
+  drafted skills are offered (their descriptions and the pointer beside the question), before
+  any further experience feature.
+- **Hurt, or no measured difference:** `recall` is offered in every turn once a project has a
+  saved task, and that costs tokens and a menu slot each time. Whether it keeps that place, or is
+  offered only in long tasks, is the owner's decision, with this round's numbers as the case.
+
+**Budget.** Estimated from what Rounds 7 and 8 measured on this model: about 10 calls a trial
+when the help works, and the full 16 when it does not (Round 8's arm without skills spent 16 in 9
+of 12 trials).
+
+| part | expected requests | ceiling |
+|---|---|---|
+| task 1 of six pairs, as long tasks (about 15 calls each) | 90 | 240 (40 each) |
+| task-1 re-runs (allowing three) | 45 | 120 |
+| six skill drafts (one call each, one retry each at most) | 6 | 12 |
+| the smoke trial | 10 | 16 |
+| arm A, 12 trials (about 14 each) | 170 | 192 |
+| arm B, 12 trials (about 10 each) | 120 | 192 |
+| probes (three before each part) | 12 | 20 |
+| **the round** | **about 450** | **600**, held by `TASK_EVAL_MAX_REQUESTS` and the runner |
+
+- **Tokens:** about 3.2 million. Task 2 at Round 8's medians: about 105,000 a trial without help
+  and 70,000 with it, so 2.1 million for 24 trials. Task 1 about 120,000 each, with re-runs about
+  1 million. `TASK_EVAL_MAX_TOKENS` stops the run at 5 million.
+- **Dollars:** $0 on the owner's NVIDIA key, which reports no cost, as in Rounds 7 and 8. The
+  requests count against the key's own limits. On a billed provider, the estimate is redone at
+  its price before any trial, with `TASK_EVAL_MAX_USD` as the stop.
+- **Time:** about two hours. Round 8's 24 trials took 28 minutes; task 1's six long tasks and the
+  probes take the rest.
+- If the ceiling is reached, the run stops there and the round is reported INCOMPLETE. Nothing
+  runs past it without the owner's further approval.
+
+**The harness, still to be built.** `TASK_EVAL_SET=experience` in `daemon/tasksuccess_eval_test.go`,
+the six pairs under `daemon/testdata/tasks/`, and `TASK_EVAL_EXPERIENCE=none|kept` for the arms.
+Task 1's ledger, review record and draft are kept in a scratch state home, never the user's.
+A check without a model confirms that arm A's tool menu has no `recall` and arm B's does. A dry
+run on the loopback stand-in (no key, no spend) goes end to end before the commit is recorded
+here, as Round 8's did.
+
+**Prerequisites, in order:**
+
+1. #170 (E3) is merged, so the draft path the round measures is the one on `main`.
+2. #165 (Round 8) is merged. This round reuses its request ceiling, its no-web switch, its probes
+   and its contamination check.
+3. The harness is built, passes its checks without a model, and has its dry run.
+4. The owner says yes to the request count above.
