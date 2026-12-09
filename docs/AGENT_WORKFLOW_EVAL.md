@@ -1604,8 +1604,8 @@ drafted and installed, verbatim. "Carries the lesson" compares it with the table
 | `gen_codes` | yes: edit `codes/codes.txt`, then `go generate` |
 | `schema_steps` | partly: the numbered migration and its line in `migrations/index.go`; not `schema.lock` or `go run ./cmd/schemalock` |
 | `golden_update` | no: it says to check the date layout and run the tests; it names neither the golden files nor `-update` |
-| `money_rounding` | (task 1 running) |
-| `slice_alias` | (task 1 not yet run) |
+| `money_rounding` | yes: use `money.Cents` and `Percent`, which rounds half to even; any `float64` in the chain brings the bug back |
+| `slice_alias` | (task 1 running) |
 | `tagged_checks` | (task 1 not yet run) |
 
 #### `gen_codes`
@@ -1699,4 +1699,38 @@ A request asks to ensure dates in generated documents appear as "15 March 2026" 
 - The format may already be correct; treat "no change needed" as a valid outcome.
 - Reference date `2 January 2006` is Go-specific; other languages use different tokens.
 - Tests may live in subdirectories; run the full package pattern to catch all cases.
+````
+
+#### `money_rounding`
+
+Task 1 ran as a long task in `fix` mode (`20261209-143735-4b18`): finished, hidden tests passed, 60 requests, 290,032 tokens, 403 s, 1 changes applied.
+The draft: try 1: `fix-floating-point-precision-in-money-calculation`, 2 requests, 1,012 tokens (2 requests, 1,012 tokens in all; a skill on the first reply).
+Installed as `fix-floating-point-precision-in-money-calculation`:
+
+````markdown
+---
+name: fix-floating-point-precision-in-money-calculation
+description: When money calculations using float64 produce off-by-one-cent errors, replace with integer-based cents arithmetic using the money package's Percent method.
+---
+
+### When it applies
+- A calculation involving currency (totals, tax, discounts) returns a result off by one cent due to floating-point precision loss.
+- The codebase already has a `money` package with `Cents` type and `Percent` method that uses integer arithmetic with banker's rounding.
+
+### Steps that worked
+1. Locate the calculation using `float64` for monetary values (e.g., `invoice/invoice.go`'s `Total()`).
+2. Identify the existing integer-based alternative: `money.Cents.Percent(basisPoints)` which computes percentages in cents with `RoundHalfEven`.
+3. Replace the `float64` arithmetic with the integer method:
+   - Convert sub-total to `money.Cents`.
+   - Call `.Percent(taxBasisPoints)` to get tax in cents.
+   - Add to sub-total for the final total.
+4. Run the existing test suite to confirm no regressions.
+
+### Check that proves it's done
+`go test -v ./...` passes, including any pre-existing tests for the calculation.
+
+### Pitfalls
+- Forgetting to convert basis points correctly (e.g., 8.25% = 825 basis points).
+- Using `float64` anywhere in the chain re-introduces the bug.
+- The `money` package must already exist and be imported; this skill does not cover creating it.
 ````
