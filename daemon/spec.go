@@ -319,7 +319,9 @@ func tickSpecInCopy(st *stagedWorkspace, sp *activeSpec, verdicts map[string]spe
 		return
 	}
 	rel := filepath.FromSlash(sp.Path)
-	data, exists, err := st.readCopyFile(rel, 0)
+	// maxFileSize, not maxSpecBytes: the build may have grown the spec, and its
+	// ticks still reach it; no larger file is read (readCopyFile).
+	data, exists, err := st.readCopyFile(rel, maxFileSize)
 	if err != nil || !exists {
 		return
 	}

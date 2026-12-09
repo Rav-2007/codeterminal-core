@@ -424,8 +424,19 @@ func (st *stagedWorkspace) apply(block editapply.EditBlock) (*editapply.Prepared
 // one. Every by-name read, write and removal in the copy goes through these.
 
 // readCopyFile reads one regular file of the copy, refusing one larger than max
-// (0: no bound). exists is false when there is no such file.
+// bytes. exists is false when there is no such file.
+//
+// ALWAYS BOUNDED, AND BY THE READ (2026-12-09). max was optional, "0: no bound",
+// and three callers took that: checkpoint's snapshots (which sandbox_exec and
+// run_command reach too, through the snapshot a passing check keeps), a resumed
+// task's re-applied edits, and the spec's ticks. A command can make a file of
+// any size in the copy, and a sparse one costs no disk, so the next of those
+// read all of it into memory. Lstat's size is the first refusal; a file that
+// grows after it is read only to max+1 bytes, and refused.
 func (st *stagedWorkspace) readCopyFile(rel string, max int64) (data []byte, exists bool, err error) {
+	if max <= 0 {
+		return nil, false, fmt.Errorf("reading %s from the working copy without a size bound", filepath.ToSlash(rel))
+	}
 	root, err := os.OpenRoot(st.root)
 	if err != nil {
 		return nil, false, err
@@ -441,11 +452,22 @@ func (st *stagedWorkspace) readCopyFile(rel string, max int64) (data []byte, exi
 	if !info.Mode().IsRegular() {
 		return nil, false, fmt.Errorf("%s is no longer a regular file in the working copy", filepath.ToSlash(rel))
 	}
-	if max > 0 && info.Size() > max {
+	if info.Size() > max {
 		return nil, false, fmt.Errorf("%s is larger than %d bytes", filepath.ToSlash(rel), max)
 	}
-	data, err = root.ReadFile(rel)
-	return data, err == nil, err
+	f, err := root.Open(rel)
+	if err != nil {
+		return nil, false, err
+	}
+	defer func() { _ = f.Close() }() // read-only
+	data, err = io.ReadAll(io.LimitReader(f, max+1))
+	if err != nil {
+		return nil, false, err
+	}
+	if int64(len(data)) > max {
+		return nil, false, fmt.Errorf("%s is larger than %d bytes", filepath.ToSlash(rel), max)
+	}
+	return data, true, nil
 }
 
 // writeCopyFile replaces one file of the copy.

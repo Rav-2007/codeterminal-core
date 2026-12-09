@@ -250,6 +250,29 @@ var allBuiltinNames = []string{
 	// Since 2026-10-15 (findfiles.go): grep's walk and gate, names only. It runs
 	// nothing and reaches nothing.
 	"find_files",
+	// THE TOOLS ONLY A LONG TASK, OR SPEC AND BUILD, IS OFFERED, asked on
+	// 2026-12-09, when the test below began reading every mode's list
+	// (everyTurnMode). Registered for months and never asked until then.
+	//
+	// A long task's ledger (longtask.go): record_finding and finish_task write
+	// the task's own record in this process. They run nothing.
+	"record_finding", "finish_task",
+	// Snapshots of the working copy (checkpoint.go), restored through the edit
+	// gates. It runs nothing.
+	"checkpoint",
+	// git's log, show, diff and blame, read-only (githistory.go). It starts git, a
+	// program this daemon does not confine, so it declares LaunchesSubprocess;
+	// it does not execute the project's code.
+	"git_history",
+	// A rename through the language server (rename.go), as the query_compiler
+	// pair starts one: LaunchesSubprocess. The edits go through the edit gates.
+	"rename_symbol",
+	// A sub-run with the read tools only (investigate.go, roleInvestigator,
+	// enforced in resolveExecutable). It runs nothing itself.
+	"investigate",
+	// A spec's task list and criteria (spec.go), kept in this process. They run
+	// nothing.
+	"update_tasks", "record_criterion",
 }
 
 // AND THE LIST HAS TO BE COMPLETE, or the sentence above is not true.
@@ -277,15 +300,20 @@ func TestEveryBuiltinAnswersTheConfinementQuestion(t *testing.T) {
 		}
 		return names
 	}
-	registered := advertisedIn("")
+	// EVERY MODE'S, not an ordinary turn's alone (2026-12-09). A long task's
+	// tools -- recall, record_finding, finish_task, git_history and the rest --
+	// were registered in no mode this test built, so none of them had been asked
+	// the question. everyTurnMode is in builtinmodes_test.go.
+	var registered []string
+	for _, mode := range everyTurnMode(t) {
+		for _, name := range advertisedIn(mode) {
+			if !slices.Contains(registered, name) {
+				registered = append(registered, name)
+			}
+		}
+	}
 	if len(registered) == 0 {
 		t.Fatal("no built-ins advertised; this test is comparing against nothing")
-	}
-	// recall is a long task's tool since 2026-12-09 (recall.go): it answers the
-	// question all the same, so it is taken from a long task's list. Missing
-	// there, the check below names it as a tool that no longer exists.
-	if slices.Contains(advertisedIn(builtinModeFor(builtinRecallName)), builtinRecallName) {
-		registered = append(registered, builtinRecallName)
 	}
 
 	listed := map[string]bool{}
@@ -312,23 +340,13 @@ func TestEveryBuiltinAnswersTheConfinementQuestion(t *testing.T) {
 func builtinSpec(t *testing.T, s *Server, name string) mcp.Tool {
 	t.Helper()
 	withASavedTask(t, s.workspace) // so recall, registered only then, can be looked up (recall.go)
-	registry, _ := s.buildRegistry(context.Background(), s.logger, &proposalSink{}, builtinModeFor(name))
+	registry, _ := s.buildRegistry(context.Background(), s.logger, &proposalSink{}, builtinModeFor(t, s, name))
 	t.Cleanup(func() { _ = registry.Close() })
 	spec, _, err := registry.Lookup(context.Background(), mcp.BuiltinServerName+"__"+name)
 	if err != nil {
 		t.Fatalf("looking up built-in %q: %v", name, err)
 	}
 	return spec
-}
-
-// builtinModeFor is the mode of a turn that registers name: an ordinary turn
-// for every tool on allBuiltinNames but recall, which only a long task is
-// offered since 2026-12-09 (recall.go).
-func builtinModeFor(name string) string {
-	if name == builtinRecallName {
-		return modeFix
-	}
-	return ""
 }
 
 // stubNoSandboxBackend makes the host look like one with neither bwrap nor a

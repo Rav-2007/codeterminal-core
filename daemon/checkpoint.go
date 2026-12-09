@@ -104,7 +104,8 @@ func (st *stagedWorkspace) checkpointNames() string {
 // (a command can leave a link where a file was) or that lies past a link out
 // of the copy (readCopyFile).
 func (st *stagedWorkspace) readStageFile(rel string) (*string, error) {
-	data, exists, err := st.readCopyFile(rel, 0)
+	// One file can hold no more than every snapshot together may (readCopyFile).
+	data, exists, err := st.readCopyFile(rel, maxCheckpointBytes)
 	if err != nil || !exists {
 		return nil, err
 	}

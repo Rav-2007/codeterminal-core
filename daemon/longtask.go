@@ -650,7 +650,14 @@ func (s *Server) reapplyTaskDiff(run *taskRun, p *proposalSink) []string {
 	var notes []string
 	for _, b := range blocks {
 		rel := filepath.FromSlash(b.FilePath)
-		if current, exists, err := st.readCopyFile(rel, 0); err == nil && exists {
+		// Read to maxFileSize (readCopyFile). A file past it, or no longer a
+		// plain file, is reported and left alone: apply would read all of it.
+		current, exists, err := st.readCopyFile(rel, maxFileSize)
+		if err != nil {
+			notes = append(notes, fmt.Sprintf("%s (%v)", b.FilePath, err))
+			continue
+		}
+		if exists {
 			have := string(current)
 			if (b.Search == "" && have == b.Replace) ||
 				(b.Replace != "" && b.Search != "" && strings.Contains(have, b.Replace) && !strings.Contains(have, b.Search)) {
