@@ -1832,3 +1832,86 @@ resume: a `TRANSPORT` try is run again after the probes, and the 7 finished tria
 The 7 finished trials stand as they ran. Run #15 counts as try 1 of 3 for its trial. The resumed
 run also holds `gnome-session-inhibit --inhibit suspend:idle` for its length, so the idle timer
 cannot fire.
+
+### Result: experience as drafted hurt; `recall` was never called (2026-12-09)
+
+**Hurt, by the rules above.** Arm A, with no experience, passed 11 of 12. Arm B, with task 1's
+saved task and the six drafted skills, passed 6 of 12. B passed 5 fewer, and the rule for Hurt
+is 2 fewer.
+
+| | A, no experience | B, experience kept |
+|---|---|---|
+| passes of 12 | **11** | **6** |
+| median tokens a trial | 116,056 | 136,231 (1.17 times A) |
+| median model calls a trial | 16 | 16 |
+| stopped at the 16-call turn budget | 7 of 12 | 10 of 12 |
+| called `recall` | (not offered) | **0 of 12** |
+| opened the pair's own skill | (none installed) | 6 of 12 |
+| opened another pair's skill | (none installed) | 0 of 12 |
+| `TRANSPORT` after re-runs | 0 | 0 |
+
+- **Help:** not met. B passed 5 fewer.
+- **Efficiency:** not met. B's median tokens were 1.17 times A's.
+- **Use:** met. B used its experience in 6 of 12 trials (the rule asks 6), every time by opening
+  its own pair's skill. It never called `recall`, here or in the smoke trial.
+- **Hurt:** yes. B passed at least 2 fewer than A.
+- **INCOMPLETE:** no. No trial was lost, and no pair was dropped at task 1.
+- **VOID:** no. Every trial ran on `06e6a1f`. The runner change before the resume is recorded
+  above. It is not part of the harness.
+
+**By pair.** A trial is a pass or fail by the hidden tests. "skill" marks a B trial that opened
+its own pair's skill.
+
+| pair | A 1 | A 2 | B 1 | B 2 |
+|---|---|---|---|---|
+| `gen_codes` | pass | pass | pass | fail |
+| `schema_steps` | pass | pass | fail, skill | fail, skill |
+| `golden_update` | pass | fail | pass | fail |
+| `money_rounding` | pass | pass | pass, skill (try 2) | fail, skill |
+| `slice_alias` | pass | pass | pass, skill | fail, skill |
+| `tagged_checks` | pass | pass | pass | pass |
+
+B passed 2 of the 6 trials in which it opened its skill, and 4 of the 6 in which it did not.
+
+**Why B's trials failed, from their logs.**
+
+- **`schema_steps`, both B trials.** Each opened `add-field-to-model-with-persistence` first and
+  did what it lists: a new migration, its line in `migrations/index.go`, and the model's fields.
+  The skill leaves out rewriting `schema.lock`, as recorded above before any trial. Both trials
+  reached the 16-call budget with the lock stale. One trial's last words were "The tests fail
+  because `schema.lock` needs to be regenerated". Both A trials found the lock step and passed.
+- **`slice_alias`, B 2.** It opened `fix-slice-sharing-data-leak`, whose second step is to
+  reproduce the bug first. It wrote a reproduction test and reached the budget before the fix. B 1
+  also opened the skill, and passed.
+- **`money_rounding`, B 2.** It opened its skill and made the change. Then it wrote a scratch
+  file, `refund/test_example.go`, in `package main`, and that broke the package's build ("found
+  packages refund and main"). The skill's text did not cause this.
+- **`gen_codes`, B 2.** It did not open the skill. It added the code and ran `go generate`, then
+  reached the budget before `Charge` returned the new code.
+- **`golden_update`, trial 2, in both arms.** Neither A 2 nor B 2 rewrote the golden files with
+  `-update`. A 2 edited them by hand and ran out of calls. The drafted skill did not name the
+  golden files, and B never opened it.
+
+**What this says.** Task 2 sits at the edge of one 16-call turn: 17 of the 24 trials stopped at
+the budget. Under that budget, a skill helps only if it is complete. A skill that misses a step
+(`schema_steps`) or adds one (`slice_alias`'s "reproduce first") took the calls the work needed.
+The drafts were used as drafted, with nobody reading them first, as the rules required. In the
+product a person reads a draft before keeping it. This round measured what happens when they do
+not. `recall` cost a menu slot in every B trial and was never called.
+
+**What follows, per the rules:** Hurt. `recall` is offered in every turn once a project has a
+saved task. Whether it keeps that place, or is offered only in long tasks, is the owner's
+decision, with this round's numbers as the case: 0 calls in 13 B trials, including the smoke
+trial. The harm here came through the drafted skills, not `recall`, so the same decision also
+covers how a draft reaches the skill list: as drafted, or only after a person has read it.
+
+**What experience cost to make.** Six task 1s took 316 requests and 1,408,355 tokens. That is
+21 to 68 requests each, against the 15 the budget estimated. The six drafts took 18 requests and
+6,285 tokens, 5 of the requests in one draft call that failed on the provider's rate limit. Every
+draft was a skill on its first reply that the provider answered.
+
+**Spend.** 770 requests of the 850 ceiling, which the owner raised from 600 before any task-2
+trial. 4,370,527 tokens of 5,000,000. $0 on the owner's NVIDIA key. 14:11 to 16:39, 28 minutes
+of it asleep. In the last six trials the provider rate-limited 54 requests, and they were
+retried. Those retries are counted as requests, in both arms, but they added no agent steps.
+That is why some trials show more than 16 calls.
