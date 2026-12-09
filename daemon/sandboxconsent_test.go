@@ -236,6 +236,9 @@ var allBuiltinNames = []string{
 	"run_command",
 	// A skill's text (skills.go): read inside its folder, never run.
 	"read_skill",
+	// This project's saved task ledgers (recall.go, 2026-12-08): read in this
+	// process, never run.
+	"recall",
 	// A skill's own script (skillscript.go, 2026-12-08): it executes code, in a
 	// sandbox without network, and only where one can be had.
 	"run_skill_script",
@@ -260,6 +263,7 @@ func TestEveryBuiltinAnswersTheConfinementQuestion(t *testing.T) {
 	// Built-ins are registered only when agent mode is configured, which is the
 	// state this list describes.
 	s.cfg.MCP.Enabled = true
+	withASavedTask(t, s.workspace) // so recall, registered only then, is on the list (recall.go)
 	registry, _ := s.buildRegistry(context.Background(), s.logger, &proposalSink{}, "")
 	t.Cleanup(func() { _ = registry.Close() })
 
@@ -297,6 +301,7 @@ func TestEveryBuiltinAnswersTheConfinementQuestion(t *testing.T) {
 // reads what the approval prompt is actually built from.
 func builtinSpec(t *testing.T, s *Server, name string) mcp.Tool {
 	t.Helper()
+	withASavedTask(t, s.workspace) // so recall, registered only then, can be looked up (recall.go)
 	registry, _ := s.buildRegistry(context.Background(), s.logger, &proposalSink{}, "")
 	t.Cleanup(func() { _ = registry.Close() })
 	spec, _, err := registry.Lookup(context.Background(), mcp.BuiltinServerName+"__"+name)

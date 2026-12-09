@@ -1,0 +1,1 @@
+Convert the legacy catalog fixtures in fixtures/legacy/ into fixtures/items.v2.json, in the v2 format docs/fixtures-v2.md describes.

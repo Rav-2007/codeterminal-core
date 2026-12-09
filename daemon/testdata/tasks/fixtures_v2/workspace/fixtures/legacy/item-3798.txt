@@ -1,0 +1,4 @@
+ID: 3798
+NAME:   Jade Ring XL  
+PRICE: 4.99 GBP
+TAGS: GIFT, kitchen, widget

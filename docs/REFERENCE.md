@@ -1421,7 +1421,7 @@ first three.
   - when two segments in a row change nothing (it is stuck);
   - when you press esc.
 - **Saved as it goes.** The ledger and the diff are saved after every segment,
-  under `~/.local/state/mochiii/tasks/`, never inside the project.
+  under `~/.local/state/mochiii/tasks/`, never inside the project ([what reads it later](#what-a-long-task-leaves-behind)).
   - `/task resume [note]` carries on from the last saved point. Anything you add
     goes into the ledger.
   - `/task review` offers the saved changes without calling the model.
@@ -1727,9 +1727,30 @@ is usable. [`SKILLS.md`](SKILLS.md) has the format and the limits.
 /skills review <request>   # run one for this request
 /skills new review         # a project skill to fill in (--mine: one of yours)
 /skills add <github link>  # fetch a skill, show it, add it on your yes (--mine: to yours)
+/task skill [id]           # draft a skill from a finished task you kept, show it, add it to yours on your yes
 /skills import             # copy this project's .claude/skills/ here (--mine: your ~/.claude/skills/)
 /skills share              # let git see .mochiii/skills/
 ```
+
+### What a long task leaves behind
+
+What a [long task](#long-tasks) saves is used again after it ends.
+
+- **The skills it used, and what you kept.** The ledger lists the skills the
+  task used. After the task's review, the terminal tells the daemon how many
+  changes were offered and how many you applied; that is kept beside the
+  ledger, in `review.json`.
+- **What worked can become a skill.** After the review of a task that finished
+  with a passing check, when you kept at least one change, the terminal asks once
+  whether to save how it was done as a skill. A yes drafts it with one model call
+  and shows it before anything is written; `/task skill [id]` does the same later
+  ([`SKILLS.md`](SKILLS.md)).
+- **Later work can look it up.** Once a project has a saved task, every agent
+  turn offers `recall`: a read-only search of this project's saved tasks, never
+  another project's. For up to 3 matching tasks it returns how each ended, the
+  check that proved it, what you kept at review, what it found and which files it
+  changed. Not their diffs or command output. Matching is on words, so it works
+  without the code index.
 
 ### GitHub
 

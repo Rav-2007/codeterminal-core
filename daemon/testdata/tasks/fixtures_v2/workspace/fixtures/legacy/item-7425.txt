@@ -1,0 +1,4 @@
+ID: 7425
+NAME: Silk Tie
+PRICE: 12.50 USD
+TAGS: new, blue, SALE

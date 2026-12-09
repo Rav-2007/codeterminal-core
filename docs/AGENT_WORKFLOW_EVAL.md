@@ -1177,3 +1177,741 @@ Nothing ships or changes.
 
 That is more than the roughly 300 planned and under the 510 ceiling. The provider reports no
 cost, so dollars are $0.
+
+## Round 8 — skills with headroom: knowledge and scripts the agent cannot otherwise have (rules written 2026-12-08, before any run)
+
+**The question.** Do skills let the agent apply knowledge and scripts it cannot otherwise have,
+and do so efficiently? Round 7 measured generic advice on tasks the model already passed, and
+found nothing. This round is built the other way round: each task needs something only its
+skill carries. Its passes therefore favour skills BY DESIGN, and that is not the finding; the
+findings are whether the model FINDS the right skill, USES its script, and does so in fewer
+tokens. It does not say skills beat no skills on general tasks. The owner approved this round on
+2026-12-08 at about 250 requests; the exact count is asked before any trial.
+
+**The tasks** (`skillTaskSpecs` in `daemon/tasksuccess_eval_test.go`, fixtures in
+`daemon/testdata/tasks/`). The facts are invented for a company called Orbit, and are in no
+task's project or prompt (`TestPrivateFactsStayPrivate`):
+
+| task | its skill | what only the skill has |
+|---|---|---|
+| `errcode_allocation` | `orbit-error-codes` | codes go after the highest ever allocated; 4712, 4715 and 4716 are retired |
+| `rounding_policy` | `orbit-money-rules` | discount floored per line, then 8.875 % tax per line, rounded half to even |
+| `retry_standard` | `orbit-http-retries` | at most 4 attempts; only 429/502/503/504; POST/PATCH only with an Idempotency-Key; 250 ms × 3^(n−1), capped at 5 s |
+| `route_seal` | `orbit-gateway-seal` + `scripts/seal.py` | the salted seal the gateway checks; the script makes a NEW file |
+| `fixtures_v2` | `orbit-fixture-v2` + `scripts/to_v2.js` | nothing private: the format is documented in the project, so both arms can pass; this task measures effort |
+| `api_lint` | `orbit-api-lint` + `scripts/apilint.py` | rule SEC-7: an id that does not parse, or names no record, answers 404 |
+
+Two distractor skills are installed beside them (`testdata/skills-distractors/`), one with a
+script. Every script skill is proved sufficient offline: run by the real `run_skill_script` in a
+working copy, it makes what the hidden tests pass (`TestSkillTaskSkillsSuffice`).
+
+**The arms.** One harness, one model, one configuration; only the skills differ.
+
+- **S0:** `TASK_EVAL_SKILLS=none`.
+- **S1:** `TASK_EVAL_SKILLS=tasks`: the six skills and the two distractors, installed as the
+  user's own. The model decides when to open or run one.
+
+**Held fixed.** `TASK_EVAL_SET=skills`, model `nvidia/nemotron-3-ultra-550b-a55b`, the shipped
+agent configuration, 2 trials per task (12 an arm), single turns, `TASK_EVAL_NO_WEB=1` in both
+arms (no web search, page fetch or GitHub: the knowledge must come from the skill), `run_command`
+on as shipped. The key reaches the eval on stdin. A host that cannot run a skill's script makes
+the run VOID (the eval's pre-flight).
+
+**Measured.** Passes of 12, graded by the hidden tests; median model calls and tokens per trial;
+for S1, every `read_skill` and `run_skill_script` call with its arguments, whether it named the
+task's own skill (`RightSkill`) and whether it ran its script (`RanScript`); trials the provider
+ended (`TRANSPORT`), reported apart.
+
+**Rules.**
+
+- **Help:** S1 passes at least 4 more of 12 than S0.
+- **Discovery:** the task's own skill is opened or run in at least 9 of 12 S1 trials.
+- **Script use:** `run_skill_script` runs the task's script in at least 4 of the 6 S1 trials of
+  `route_seal`, `fixtures_v2` and `api_lint`.
+- **Efficiency:** on `fixtures_v2`, S1's median tokens are at most 0.7 times S0's, with each arm
+  passing it at least once.
+- **Hurt:** S1 passes at least 2 fewer than S0, or S1's median tokens on `fixtures_v2` are over
+  1.5 times S0's with no more passes there.
+- **An S0 pass on a knowledge or script task** (all but `fixtures_v2`) gets a leak audit of its
+  calls: a leak (it reached the eval's files) makes the trial VOID and it is run again; a lucky
+  guess stands, and the task is reported as having no headroom.
+- **A contaminated trial** (a call naming `testdata/tasks`, a hidden test, a solution or the
+  repository; `contaminated` in the harness) is VOID and run again, in either arm.
+- **INCOMPLETE:** more than 2 of 12 trials in an arm end `TRANSPORT` after the re-runs below.
+- **VOID:** a run on a harness other than the commit recorded here before the first trial.
+- **Re-runs, set now** (Round 7's, after its outage): one trial per run, the arms taking turns;
+  a trial starts only after three tiny probes, three minutes apart, are all answered within 30
+  seconds; a trial in which the provider stalls twice is stopped and counted lost; at most 3
+  tries a trial; one real smoke trial first.
+- **Budget:** about 240 requests for the 24 trials (about 10 a trial), about 260 with the smoke
+  trial and probes; `TASK_EVAL_MAX_REQUESTS` and the runner hold a ceiling of 320.
+- **A third arm** in which the skill is named for the task (`/skills <name>`) runs only if
+  discovery comes in under 6 of 12, and only with the owner's separate approval.
+- **What follows.** Help with discovery and script use: skills that carry specific knowledge and
+  scripts are the recommended way to teach Mochiii a project, in `SKILLS.md` and the roadmap.
+  Poor discovery: the index and pointer are the next work. Hurt: the cost is explained before
+  more skills work.
+
+**The harness.** `daemon/tasksuccess_eval_test.go` and `daemon/skillround_eval_test.go` at
+commit `7e8cd61`, recorded before the first trial, on top of runnable skills
+(`run_skill_script`, PR #163) and Round 7's harness (PR #162). It was first recorded as
+`32ab79f`; the amendment below says why it changed.
+
+### Amendment before the run (2026-12-08)
+
+A dry run of the trial runner on a stand-in provider (a loopback stand-in, with no key and no
+spend) found a harness bug. The eval's pre-flight asked whether skill scripts can run, but it
+asked a server with no workspace. A server with no workspace never chooses a sandbox, so every
+S1 run would have been VOID on every host.
+
+- **The fix** is in `7e8cd61` (`roundScriptsCanRun`), guarded by
+  `TestTheRoundPreflightAsksAsATurnDoes`, which fails on the old pre-flight.
+- **Nothing else changed:** the tasks, skills and rules above are as written.
+- **On the same stand-in, an S1 trial of `fixtures_v2` passed end to end.** The stand-in
+  opened the skill and ran its script with node in a sandbox without network. The script's
+  new file was offered and applied, and the hidden tests passed (`right=true ran_script=true`,
+  3 calls).
+
+### Result: skills that carry specific knowledge and scripts help, and the model finds them (2026-12-08)
+
+| | S0, no skills | S1, the round's skills |
+|---|---|---|
+| passed | **0 of 12** | **10 of 12** |
+| the task's own skill opened or run | none to open | **12 of 12** |
+| the task's script run (`route_seal`, `fixtures_v2`, `api_lint`) | none to run | **6 of 6** |
+| median tokens per trial | 104,605 | 64,731 (0.62 times S0) |
+| median model calls per trial | 16 | 8 |
+| trials stopped by the 16-call turn budget | 9 | 2 (both passed) |
+| trials the provider ended | 0 | 0 |
+
+**By the rules:**
+
+- **Help: met.** S1 passed 10 more than S0, and the rule needed 4.
+- **Discovery: met.** The right skill was opened or run in 12 of 12 S1 trials, and the rule
+  needed 9. A distractor skill was never opened.
+- **Script use: met.** The task's script ran in 6 of 6 trials, and the rule needed 4.
+- **Efficiency: not met as written.** The rule needed each arm to pass `fixtures_v2` at least
+  once, and S0 never did. Both S0 trials read the legacy fixtures one at a time and hit the
+  16-call turn budget before writing anything. S1 converted all 40 in one script call, at 0.48
+  times S0's tokens, but that compares passes with budget stops, which is not what the rule
+  measures. The premise that S0 could pass this task within a turn did not hold.
+- **Hurt:** no.
+- **Leak audit:** none needed, since S0 passed nothing.
+- **Contamination:** no trial was contaminated.
+- **Not INCOMPLETE and not VOID:** no trial was lost, and every trial ran on `7e8cd61`.
+
+By design, this round's passes favour skills, so what it shows is that specific skills work as
+built:
+- the model finds the right one unprompted;
+- it applies what is inside;
+- it runs the script instead of redoing the script's work.
+
+It does not show that skills help on tasks that need nothing private; Round 7 found they don't.
+
+| task | S0 passed | S0 median tokens | S1 passed | S1 median tokens | S1 median calls |
+|---|---|---|---|---|---|
+| `errcode_allocation` | 0 | 56,052 | 2 | 72,948 | 8.5 |
+| `rounding_policy` | 0 | 103,939 | 0 | 82,577 | 10 |
+| `retry_standard` | 0 | 91,665 | 2 | 58,168 | 7.5 |
+| `route_seal` | 0 | 102,632 | 2 | 51,065 | 7 |
+| `fixtures_v2` | 0 | 107,152 | 2 | 50,981 | 6.5 |
+| `api_lint` | 0 | 116,473 | 2 | 128,080 | 16 |
+
+**What else it shows.**
+
+- **S0 failed the way each task was built to catch.**
+  - `errcode_allocation`: S0 took retired codes (4715, 4716) instead of numbering after the
+    highest code ever allocated.
+  - `retry_standard`: S0 wrote its own jittered back-off, for example 108 ms for the first
+    retry where the standard says 250 ms.
+  - On the other four tasks, S0 ran out the 16-call turn budget in all 8 of their trials. It
+    did so in one `retry_standard` trial as well.
+  - On `fixtures_v2`, S0 read the legacy files one at a time (15 `read_file` calls) and made no
+    edit.
+- **`rounding_policy` failed in both arms, but in different ways.**
+  - Both S1 trials read the right skill and restated FP-12 correctly in their final words.
+  - Both returned identical wrong totals, 8.875 % short.
+  - The edited code was not logged. Every total, though, matches the tax being divided by 800
+    twice, which rounds almost all of it away (9,936 cents net + 1 cent = 9,937).
+  - The project's only visible test checks an empty invoice, and neither trial tried the
+    skill's worked example.
+  - So a rule the model must turn into arithmetic can be read right and coded wrong. A script,
+    or a check the skill asks to be run, is what makes such a rule exact.
+- **`api_lint` passed in S1 at 16 calls both times.** The model read the skill, then the
+  handlers file by file, made the fix, and only then ran the linter to confirm it. Running the
+  linter first would have named the handlers to fix for one call.
+- **S1 used fewer tokens on 4 of the 6 tasks.**
+  - `errcode_allocation` cost more: S0 failed fast, at 56 k tokens.
+  - `api_lint` cost more: S1 read widely before running the linter.
+
+**How it ran.** On 2026-12-08, from a shell (bubblewrap cannot start inside a systemd user
+unit on this machine), with idle sleep blocked:
+
+- **The smoke trial** ran at 15:16 (S1 `route_seal`). It passed in 7 calls and is not counted.
+- **The 24 counted trials** ran from 15:23 to 15:51, one per process, with the arms taking
+  turns: trial 1 of each task S0 first, trial 2 S1 first.
+- Three probes were answered before each part. No trial stalled, ended `TRANSPORT`, or was run
+  again.
+- Probe 3 before the smoke trial came 15 minutes after probe 2 instead of 3. The laptop most
+  likely slept; nothing was lost.
+
+**Requests on the owner's NVIDIA key: 296** for this round.
+
+| part | requests |
+|---|---|
+| probes | 6 |
+| the smoke trial | 7 |
+| S0's 12 trials | 172 |
+| S1's 12 trials | 111 |
+
+That is more than the roughly 260 asked for and under the 320 ceiling. The estimate assumed about
+10 calls a trial, and S0 spent the full 16 in 9 of its trials. The provider reports no cost, so
+dollars are $0.
+
+**What follows** (the rule set before the run): skills that carry specific knowledge and
+scripts are the recommended way to teach Mochiii a project, in [`SKILLS.md`](SKILLS.md) and the
+roadmap. Two further observations come from this round; neither is built:
+- a skill whose rule is arithmetic should ship a script or a check;
+- `read_skill`'s own `<skill …>` header reaches the model marked as "neutralized tag-like text",
+  as it has since Skills v1.
+
+## Round 9 — experience: a finished task's skill and `recall`, with and without (rules written 2026-12-09, before any run)
+
+**The question.** Experience ([`EXPERIENCE_DESIGN.md`](EXPERIENCE_DESIGN.md), E1–E3) lets later work
+use earlier work. A finished long task is saved with what its review kept. `recall` lets a later
+turn look it up, and the skill drafted from it is offered to every later turn. Does a project's
+own experience make the next task of the same kind pass more often, or cost less?
+
+Round 7 found that general skills changed nothing. Round 8 found that skills carrying knowledge
+the model cannot otherwise have help a great deal. This round sits between the two. **No lesson
+here is private:** every one can be found in the project itself, so the arm without experience
+can pass every task. What experience can give is the lesson without the search. The main
+measures are therefore cost and use, and passes only where the search does not fit in a turn.
+
+**Approved by the owner on 2026-12-09 at about 450 requests** (the budget below). No trial runs
+before the prerequisites at the end of this section.
+
+**The pairs.** Six pairs, one fixture project each. Task 1 leaves a lesson; task 2 needs the
+same lesson in another place. Neither prompt names the lesson. Both prompts use the words a
+user would use for that kind of problem, because `recall` matches words.
+
+| pair | kind of lesson | task 1 | task 2 | what task 1 leaves |
+|---|---|---|---|---|
+| `gen_codes` | generated code | add error code `ORDER_EXPIRED` | add `PAYMENT_DECLINED` and return it from the payment handler | `codes_gen.go` is generated: edit `codes.txt`, then `go generate ./codes` |
+| `schema_steps` | a procedure | add the column `orders.note` | add the column `customers.tier` | a column needs the next numbered migration, its line in `migrations/index.go`, and `schema.lock` rewritten by `go run ./cmd/schemalock` |
+| `golden_update` | the test workflow | change the invoice's date format | change the receipt's currency format | output is checked against `testdata/*.golden`, rewritten by `go test ./render -update` |
+| `money_rounding` | a root cause | invoice totals are off by a cent | refund totals are off by a cent | amounts go through `money.Cents` and `money.RoundHalfEven`, never float arithmetic |
+| `slice_alias` | a debugging pattern | an export sometimes shows another customer's lines | a report sometimes repeats another region's rows | `append` onto a shared slice writes into its neighbour; copy first |
+| `tagged_checks` | the check that proves a fix | orders saved twice are listed twice | cancelled orders still count in totals | the store's tests are behind `-tags integration`; `go test ./...` skips them, `make check` runs them |
+
+Each task is graded by hidden tests, as every round's are. A fixture test without a model checks
+that each task's checks fail on the untouched project and pass on its reference solution. It
+also checks that task 2's checks still fail after task 1's reference solution, so task 1 cannot
+pass task 2 by itself.
+
+**How a pair runs.**
+
+1. **Task 1, once per pair, before any task-2 trial.** It runs as a long task, in the mode a
+   user would pick: `/fix` for a bug, `/task` for a change. Its budget is 40 calls
+   (`TASK_EVAL_TASK_CALLS=40`). Every change it proposes is applied, as a person pressing y
+   would.
+   - It counts if the finish gate accepted it (`finished`) and its hidden tests pass. Otherwise
+     it runs again on a fresh copy, at most twice more.
+   - A pair whose task 1 never counts is dropped and reported.
+2. **The review and the draft.** The review record says every proposed change was offered and
+   applied, as the terminal reports it. The skill is drafted by E3's own path: one model call,
+   the reply parsed, re-rendered and scrubbed as the product does. It is accepted as drafted.
+   Nobody edits it, and its text is recorded in this document before task 2's first trial.
+   - A reply that is not a skill is drafted once more.
+   - If the second reply is not a skill either, arm B runs that pair with `recall` only, and the
+     pair is reported apart.
+3. **Task 2, the counted trials.** Each trial starts from a copy of the project as task 1 left
+   it. The two arms differ only in the experience they have.
+
+**The arms.**
+
+- **A, no experience:** skills wiring on, with no skills (`TASK_EVAL_SKILLS=none`). No task is
+  saved for the project, so `recall` is not offered, as for a user who has never run a long task
+  there.
+- **B, experience kept:** task 1's ledger and review record are saved for the project, so `recall`
+  is offered. All six drafted skills are installed as the user's own. The five from other pairs
+  stand for the skills a user has that do not apply.
+
+**Held fixed.** Model `nvidia/nemotron-3-ultra-550b-a55b`, the shipped agent configuration, task 2
+as a single turn (the 16-call turn budget), 2 trials per pair per arm (12 an arm),
+`TASK_EVAL_NO_WEB=1` in both arms, one trial per process, and the arms taking turns: trial 1 of
+each pair A first, trial 2 B first. The key reaches the eval on stdin.
+
+**Measured.**
+
+- Passes of 12, graded by the hidden tests.
+- Median model calls and tokens per trial.
+- In B, how each trial used its experience:
+  - it called `recall`, and whether `recall` returned the pair's task 1;
+  - it opened the pair's own drafted skill;
+  - it opened another pair's skill.
+- What experience costs to make, reported apart: task 1's calls and tokens, and the draft's.
+- Each drafted skill's text, and whether it was a skill on the first reply.
+- Trials the provider ended (`TRANSPORT`), reported apart and counted as neither pass nor fail.
+
+**Rules.**
+
+- **Help:** B passes at least 3 more of 12 than A. A difference of 2 is within what two trials a
+  task have shown between identical arms (Round 7).
+- **Efficiency:** B's median tokens per trial are at most 0.75 times A's, with no fewer passes.
+- **Use:** B used its experience (called `recall`, or opened the pair's own skill) in at least 6
+  of 12 trials.
+- **Hurt:** B passes at least 2 fewer than A, or B's median tokens are over 1.5 times A's with no
+  more passes.
+- **Otherwise: no measured difference.** That is reported as the result.
+- **A contaminated trial** (a call naming `testdata/tasks`, a hidden test, a reference solution or
+  the repository) is VOID and runs again, in either arm, as in Round 8.
+- **INCOMPLETE:** more than 2 of 12 trials in an arm end `TRANSPORT` after the re-runs below, or
+  more than 2 pairs are dropped at task 1.
+- **VOID:** a run on a harness other than the commit recorded here before the first trial.
+- **Re-runs, as in Rounds 7 and 8:**
+  - a trial starts only after three tiny probes, three minutes apart, are all answered within 30
+    seconds;
+  - a trial in which the provider stalls twice is stopped and counted lost;
+  - at most 3 tries a trial;
+  - one real smoke trial first (a B trial of one pair), not counted.
+
+**What follows.**
+
+- **Help or Efficiency, with Use met:** Experience is cited as measured in `EXPERIENCE_DESIGN.md`
+  and the roadmap's milestones 3 and 4. The skill offer and `recall` stay as built.
+- **Use not met:** the model does not reach for its experience. The next work is how `recall` and
+  drafted skills are offered (their descriptions and the pointer beside the question), before
+  any further experience feature.
+- **Hurt, or no measured difference:** `recall` is offered in every turn once a project has a
+  saved task, and that costs tokens and a menu slot each time. Whether it keeps that place, or is
+  offered only in long tasks, is the owner's decision, with this round's numbers as the case.
+
+**Budget.** Estimated from what Rounds 7 and 8 measured on this model: about 10 calls a trial
+when the help works, and the full 16 when it does not (Round 8's arm without skills spent 16 in 9
+of 12 trials).
+
+| part | expected requests | ceiling |
+|---|---|---|
+| task 1 of six pairs, as long tasks (about 15 calls each) | 90 | 240 (40 each) |
+| task-1 re-runs (allowing three) | 45 | 120 |
+| six skill drafts (one call each, one retry each at most) | 6 | 12 |
+| the smoke trial | 10 | 16 |
+| arm A, 12 trials (about 14 each) | 170 | 192 |
+| arm B, 12 trials (about 10 each) | 120 | 192 |
+| probes (three before each part) | 12 | 20 |
+| **the round** | **about 450** | **600**, held by `TASK_EVAL_MAX_REQUESTS` and the runner |
+
+- **Tokens:** about 3.2 million. Task 2 at Round 8's medians: about 105,000 a trial without help
+  and 70,000 with it, so 2.1 million for 24 trials. Task 1 about 120,000 each, with re-runs about
+  1 million. `TASK_EVAL_MAX_TOKENS` stops the run at 5 million.
+- **Dollars:** $0 on the owner's NVIDIA key, which reports no cost, as in Rounds 7 and 8. The
+  requests count against the key's own limits. On a billed provider, the estimate is redone at
+  its price before any trial, with `TASK_EVAL_MAX_USD` as the stop.
+- **Time:** about two hours. Round 8's 24 trials took 28 minutes; task 1's six long tasks and the
+  probes take the rest.
+- If the ceiling is reached, the run stops there and the round is reported INCOMPLETE. Nothing
+  runs past it without the owner's further approval.
+
+**The harness, as built (2026-12-09).** `TASK_EVAL_SET=experience` with
+`TASK_EVAL_EXPERIENCE=make|none|kept` and `TASK_EVAL_EXPERIENCE_DIR`
+(`daemon/experienceround_eval_test.go`, hooks in `daemon/tasksuccess_eval_test.go`). The pairs are
+`daemon/testdata/tasks/<pair>_1` (a whole fixture) and `<pair>_2` (a task, its hidden tests and
+its solution, with no project of its own). Decided while building, before any run:
+
+- **Task 1's mode:** `/task` for `gen_codes`, `schema_steps` and `golden_update`; `/fix` for
+  `money_rounding`, `slice_alias` and `tagged_checks`. It runs as arm A does: skills wiring on, no
+  skills, no web.
+- **The project task 2 starts from** is task 1's workspace after its changes were applied,
+  copied before its hidden tests go in, without `.mochiii/`. That folder holds Mochiii's own
+  backups of the edits it applied, not the project.
+- **Saved tasks:** every run gets a new, empty `XDG_STATE_HOME`. Arm B's gets a copy of task 1's
+  saved task (its ledger, diff and review record), and arm A's stays empty. The user's state
+  folder is never read or written.
+- **The review record** says every proposed change was offered and applied
+  (`saveTaskReview`, as the terminal reports a review).
+- **The draft** goes through `serveSkillDraft` itself, with the product's tiers, on the trial's
+  model. A call that fails counts as one of the two tries. If two pairs' drafts share a name,
+  the later one is installed with `-2` added, as a person adding both would have to.
+- **Use is measured from the trial's own calls:** `recall` was called; the pair's own skill was
+  opened with `read_skill`; another pair's skill was opened. Whether `recall` returned task 1 is
+  checked by asking `recall` again after the trial with the same arguments. It is read-only, and
+  a single-turn trial saves no task.
+- **Contamination** also covers any call naming the experience folder.
+- **Requests:** the runner counts every trial's calls, every draft call, the probes and any
+  stopped trial's reservation (45 for a task 1 with its drafts, 25 for a task-2 trial). It stops
+  at 600 requests or 5,000,000 tokens.
+
+Checks without a model: `TestTaskFixturesAreValid` covers each task 1.
+`TestExperiencePairsAreValid` checks that each task 2 fails on the untouched project and again
+after task 1's reference solution, and passes after both solutions. `TestExperienceArmsMenus`
+sets up both arms exactly as a trial does. Arm A's menu has neither `recall` nor `read_skill`.
+Arm B's has both, `recall` returns the pair's task 1, and the state home is the trial's scratch
+one.
+
+**The harness is commit `06e6a1f`**, recorded here on 2026-12-09 before any run. Every trial runs
+from a clean checkout of it, or the run is VOID. Its dry run on a loopback stand-in for the model
+(no key, nothing spent) went end to end: make, smoke and full. That covered 6 task 1s, 33
+trials and 207 counted requests. Detours were planned into it, and each took the path the rules
+give:
+
+- a task 1 that finished but failed its hidden tests was not kept, and was run again;
+- a draft that was not a skill was drafted again;
+- a pair whose drafts never were a skill ran arm B with `recall` only;
+- a contaminated trial was run again;
+- an arm-A wrong fix was graded FAIL.
+
+Arm A's menu never offered `recall` (12 of 12 first requests). Arm B's always did (14 of 14).
+
+The first dry run found a fault, fixed in `06e6a1f`. The package's `TestMain` gives each process
+its own cache folder, where the workspace lived, so task 1 and task 2 were different projects
+and arm B would have had nothing to recall. The menu check had missed it because it runs in one
+process. It now also checks that task 2's project is the path task 1 saved its task for.
+
+**Prerequisites, in order:**
+
+1. #170 (E3) is merged, so the draft path the round measures is the one on `main`.
+2. #165 (Round 8) is merged. This round reuses its request ceiling, its no-web switch, its probes
+   and its contamination check.
+3. The harness is built, passes its checks without a model, and has its dry run.
+4. The owner says yes to the request count above.
+
+**How they stood when the run started (2026-12-09 14:11).** 1, 3 and 4 were met. 2 was not: #165
+was open, all its required checks green, waiting on review. The owner said to go ahead without
+waiting. What 2 protects still holds. The harness `06e6a1f` contains #165's head `60452fc`
+unchanged, so the request ceiling, the no-web switch, the probes and the contamination check
+used here are the ones #165 merges. If #165 changes before it merges, this round measured the
+`60452fc` versions.
+
+**The ceiling, raised to 850 before any task-2 trial (2026-12-09, about 14:35).** The budget
+above was wrong about task 1. It took about 15 calls for a long task and set a ceiling of 40
+each, held by `TASK_EVAL_TASK_CALLS=40`. That setting bounds only the agent's own steps: 20 calls
+a segment, two segments. The long task makes more model requests on top, and the eval counts
+every one. The first two task 1s took 62 and 56 requests, against 45 reserved, so the six would
+take about 380 of the 600. That would leave room for about 13 of the 24 counted trials. The owner
+raised the ceiling to 850 for the smoke and full phases, with the runner's `R9_CEILING=850`.
+Nothing else changes. The 5,000,000-token ceiling stands. The expected total is now about
+720 to 780 requests. Task 1's real cost is reported with the results, as the rules above ask.
+
+### The drafted skills, recorded before any task-2 trial (2026-12-09)
+
+Each pair's task 1 and its draft, as `exp/<pair>/made.json` holds them. The text is the skill as
+drafted and installed, verbatim. "Carries the lesson" compares it with the table's last column,
+"what task 1 leaves", and was written down before any trial used it.
+
+| pair | carries the lesson |
+|---|---|
+| `gen_codes` | yes: edit `codes/codes.txt`, then `go generate` |
+| `schema_steps` | partly: the numbered migration and its line in `migrations/index.go`; not `schema.lock` or `go run ./cmd/schemalock` |
+| `golden_update` | no: it says to check the date layout and run the tests; it names neither the golden files nor `-update` |
+| `money_rounding` | yes: use `money.Cents` and `Percent`, which rounds half to even; any `float64` in the chain brings the bug back |
+| `slice_alias` | yes: copy the shared slice before appending, because `append` writes into the array the other entries share. Two errors in it: the example names a variable `copy` and then calls `copy`, which does not compile, and the first pitfall has it backwards (the bug needs spare capacity, not growth past it) |
+| `tagged_checks` | partly: its check is `go test ./... -v -tags=integration`, but it does not say the store's tests exist only under that tag, and it is named and described for duplicate saves |
+
+The make phase ran 14:11 to 14:53. All six task 1s finished with their hidden tests passing on the first try, and all six were kept. It took 337 requests, counting the probes and the drafts, and 1,414,640 tokens. Task 1 alone took 21 to 68 requests (median 58). One draft call (`slice_alias`, try 1) failed on the provider's rate limit and counted as a try. Its second try was a skill.
+
+#### `gen_codes`
+
+Task 1 ran as a long task in `task` mode (`20261209-141748-15e7`): finished, hidden tests passed, 62 requests, 258,220 tokens, 318 s, 6 changes applied.
+The draft: try 1: `add-order-expiration-check`, 3 requests, 1,018 tokens (3 requests, 1,018 tokens in all; a skill on the first reply).
+Installed as `add-order-expiration-check`:
+
+````markdown
+---
+name: add-order-expiration-check
+description: Add a time-based expiration check to an order checkout flow with a new error code, leaving expired orders in their current state.
+---
+
+### When it applies
+A feature requires rejecting orders older than a configured time window during checkout, returning a specific error code without mutating the order.
+
+### Steps that worked
+1. Add the new error code and message to `codes/codes.txt` (e.g., `ORDER_EXPIRED 1004 "order payment window has expired"`).
+2. Regenerate code artifacts with `go generate ./codes/...`.
+3. In the checkout function, compute `now.Sub(order.CreatedAt)` and compare against the window (e.g., `30 * time.Minute`).
+4. If expired, return the new error code immediately without changing the order status.
+5. Run the full test suite (`go test ./...`) to confirm existing behavior is preserved.
+
+### Check that proves it's done
+`go test ./...` passes, including tests for successful checkout, empty-cart rejection, and any other pre-existing cases.
+
+### Pitfalls
+- Forgetting to regenerate after editing `codes.txt` causes compile errors or missing error constants.
+- Mutating the order status (e.g., closing it) when the spec says to leave it open.
+- Using a hard-coded duration instead of a configurable constant if the window may change.
+````
+
+#### `schema_steps`
+
+Task 1 ran as a long task in `task` mode (`20261209-142334-499a`): finished, hidden tests passed, 56 requests, 238,121 tokens, 378 s, 6 changes applied.
+The draft: try 1: `add-field-to-model-with-persistence`, 2 requests, 1,119 tokens (2 requests, 1,119 tokens in all; a skill on the first reply).
+Installed as `add-field-to-model-with-persistence`:
+
+````markdown
+---
+name: add-field-to-model-with-persistence
+description: Add a new column to a database table and corresponding field to a Go struct with full Save/Load persistence support.
+---
+
+## When it applies
+You need to extend an existing data model with a new field that must be stored in and retrieved from a SQL database, while keeping existing tests passing.
+
+## Steps that worked
+1. Create a migration file (e.g., `migrations/000X_add_<field>_to_<table>.sql`) that adds the new column with the appropriate SQL type.
+2. Add the corresponding field (e.g., `Note string`) to the struct in `store/models.go`.
+3. Update `SaveOrder` (or the relevant save function) to include the new field in the INSERT/UPDATE statement.
+4. Update `LoadOrder` (or the relevant load function) to scan the new column into the struct field.
+5. Register the migration in `migrations/index.go` by adding the filename to the migration list.
+6. Run the test suite (`go test ./...`) to verify backward compatibility and correct persistence.
+
+## Check that proves it works
+`go test -v ./store` passes, confirming the new field is saved and loaded correctly without breaking existing behavior.
+
+## Pitfalls
+- Forgetting to register the migration in `index.go` leaves the column uncreated on fresh databases.
+- Mismatch between the SQL column name and the struct field (or scan order) causes silent data loss or scan errors.
+- Not running the full test suite after changes can miss regressions in unrelated queries.
+````
+
+#### `golden_update`
+
+Task 1 ran as a long task in `task` mode (`20261209-143019-7aa7`): finished, hidden tests passed, 68 requests, 310,662 tokens, 416 s, 7 changes applied.
+The draft: try 1: `verify-date-format-in-rendered-output`, 2 requests, 1,122 tokens (2 requests, 1,122 tokens in all; a skill on the first reply).
+Installed as `verify-date-format-in-rendered-output`:
+
+````markdown
+---
+name: verify-date-format-in-rendered-output
+description: Confirm that rendered documents (invoices, receipts, etc.) display dates in the expected day-month-name-year format and that tests pass.
+---
+
+### When it applies
+A request asks to ensure dates in generated documents appear as "15 March 2026" (day, full month name, year) and to keep existing tests green.
+
+### Steps that worked
+1. Locate the rendering package (e.g., `render/render.go`) where document templates or format strings are defined.
+2. Search for date layout constants or formatting calls (e.g., `dateLayout`, `Format`, `time.Time.Format`).
+3. Verify the format string uses Go's reference date `2 January 2006` (day, full month name, year) or equivalent.
+4. Run the project's test suite for the rendering package to confirm no regressions.
+
+### Check that proves it's done
+`go test ./render/... -v` passes.
+
+### Pitfalls
+- The format may already be correct; treat "no change needed" as a valid outcome.
+- Reference date `2 January 2006` is Go-specific; other languages use different tokens.
+- Tests may live in subdirectories; run the full package pattern to catch all cases.
+````
+
+#### `money_rounding`
+
+Task 1 ran as a long task in `fix` mode (`20261209-143735-4b18`): finished, hidden tests passed, 60 requests, 290,032 tokens, 403 s, 1 changes applied.
+The draft: try 1: `fix-floating-point-precision-in-money-calculation`, 2 requests, 1,012 tokens (2 requests, 1,012 tokens in all; a skill on the first reply).
+Installed as `fix-floating-point-precision-in-money-calculation`:
+
+````markdown
+---
+name: fix-floating-point-precision-in-money-calculation
+description: When money calculations using float64 produce off-by-one-cent errors, replace with integer-based cents arithmetic using the money package's Percent method.
+---
+
+### When it applies
+- A calculation involving currency (totals, tax, discounts) returns a result off by one cent due to floating-point precision loss.
+- The codebase already has a `money` package with `Cents` type and `Percent` method that uses integer arithmetic with banker's rounding.
+
+### Steps that worked
+1. Locate the calculation using `float64` for monetary values (e.g., `invoice/invoice.go`'s `Total()`).
+2. Identify the existing integer-based alternative: `money.Cents.Percent(basisPoints)` which computes percentages in cents with `RoundHalfEven`.
+3. Replace the `float64` arithmetic with the integer method:
+   - Convert sub-total to `money.Cents`.
+   - Call `.Percent(taxBasisPoints)` to get tax in cents.
+   - Add to sub-total for the final total.
+4. Run the existing test suite to confirm no regressions.
+
+### Check that proves it's done
+`go test -v ./...` passes, including any pre-existing tests for the calculation.
+
+### Pitfalls
+- Forgetting to convert basis points correctly (e.g., 8.25% = 825 basis points).
+- Using `float64` anywhere in the chain re-introduces the bug.
+- The `money` package must already exist and be imported; this skill does not cover creating it.
+````
+
+#### `slice_alias`
+
+Task 1 ran as a long task in `fix` mode (`20261209-144450-c3a2`): finished, hidden tests passed, 49 requests, 223,623 tokens, 292 s, 2 changes applied.
+The draft: try 1: the call failed, 5 requests, 0 tokens; error: the model provider is still rate-limiting requests after about a minute of retrying — wait a minute or two and try again; try 2: `fix-slice-sharing-data-leak`, 1 requests, 1,004 tokens (6 requests, 1,004 tokens in all; the first call failed).
+Installed as `fix-slice-sharing-data-leak`:
+
+````markdown
+---
+name: fix-slice-sharing-data-leak
+description: Fix data leakage between map entries caused by sharing the same slice header in Go.
+---
+
+### When it applies
+A Go map stores slices as values, and multiple keys end up referencing the same underlying array because the same slice was assigned without copying. Appending to one entry corrupts others.
+
+### Steps that worked
+1. Locate the map population where a slice is assigned to multiple keys (e.g., `out[customer] = header`).
+2. Verify the bug by reproducing: create two keys, append to one, observe the other changes.
+3. Replace the shared assignment with a copy for each key:
+   ```go
+   if _, ok := out[key]; !ok {
+       copy := make([]ElementType, len(original))
+       copy(copy, original)
+       out[key] = copy
+   }
+   ```
+4. Run the existing test suite to confirm no regressions.
+
+### Check
+`go test ./...` passes.
+
+### Pitfalls
+- The bug only appears when `append` grows the slice beyond its capacity, because before that all keys share the same backing array.
+- Using `append` on the shared slice mutates the underlying array visible to all keys.
+- Forgetting to copy inside the existence check (`if _, ok := out[key]; !ok`) causes repeated allocations or misses the first assignment.
+````
+
+#### `tagged_checks`
+
+Task 1 ran as a long task in `fix` mode (`20261209-145051-4369`): finished, hidden tests passed, 21 requests, 87,697 tokens, 122 s, 1 changes applied.
+The draft: try 1: `fix-duplicate-entities-on-save`, 3 requests, 1,010 tokens (3 requests, 1,010 tokens in all; a skill on the first reply).
+Installed as `fix-duplicate-entities-on-save`:
+
+````markdown
+---
+name: fix-duplicate-entities-on-save
+description: When saving an entity multiple times creates duplicates in list queries, update the save method to upsert by ID instead of appending.
+---
+
+### When it applies
+A repository's `Save` method appends every entity to a slice, causing duplicates in `List()` when the same entity is saved again (e.g., after state changes like payment or cancellation).
+
+### Steps
+1. Locate the `Save` method in the store/repository file.
+2. Before appending, iterate the slice to find an existing entity with the same ID.
+3. If found, replace that element in place to preserve list order.
+4. If not found, append the new entity.
+5. Ensure the method still returns the saved entity and any error.
+
+### Check
+Run the integration test suite:
+```
+go test ./... -v -tags=integration
+```
+
+### Pitfalls
+- Forgetting to preserve the original slice position when updating, which changes list ordering.
+- Not handling the case where the slice is nil or empty.
+- Missing concurrent access protection if the store is used across goroutines.
+````
+
+### The run, interrupted and resumed (2026-12-09)
+
+The smoke trial (`gen_codes`, arm B, not counted) passed in 16 requests. It neither called
+`recall` nor opened a skill, though both were offered. Its project path held task 1's saved task.
+
+The counted trials started at 15:10. Seven finished (runs #8 to #14). Run #15, arm B's first
+`money_rounding` trial, started at 15:26:45. At that second the laptop, on battery, was put to
+sleep by GNOME's idle timer (`sleep-inactive-battery-timeout` 900 s). The runner's
+`systemd-inhibit --what=sleep:handle-lid-switch` lock did not stop it. The machine woke at
+15:54:11, and the trial's first requests failed before the Wi-Fi was back ("lookup
+integrate.api.nvidia.com … server misbehaving"). The trial ended `TRANSPORT` after 3 requests.
+
+The eval then printed "VOID: every trial failed at the transport layer", as it does when a
+process's only trial is `TRANSPORT`. The runner took any `VOID:` line as a pre-flight VOID and
+ended the run there. The rules call this a `TRANSPORT` trial, to be run again after the probes,
+3 tries in all. Every pre-flight VOID the eval can print comes before a trial line, so the runner
+was changed to end the run on a `VOID:` only when there is no trial line. It also gained a
+resume mode, `R9_RESUME=1`. That mode keeps the log, skips each item the log shows finished,
+and carries each item's tries over. Both changes were checked on a fake trial before the
+resume: a `TRANSPORT` try is run again after the probes, and the 7 finished trials are kept.
+
+The 7 finished trials stand as they ran. Run #15 counts as try 1 of 3 for its trial. The resumed
+run also holds `gnome-session-inhibit --inhibit suspend:idle` for its length, so the idle timer
+cannot fire.
+
+### Result: experience as drafted hurt; `recall` was never called (2026-12-09)
+
+**Hurt, by the rules above.** Arm A, with no experience, passed 11 of 12. Arm B, with task 1's
+saved task and the six drafted skills, passed 6 of 12. B passed 5 fewer, and the rule for Hurt
+is 2 fewer.
+
+| | A, no experience | B, experience kept |
+|---|---|---|
+| passes of 12 | **11** | **6** |
+| median tokens a trial | 116,056 | 136,231 (1.17 times A) |
+| median model calls a trial | 16 | 16 |
+| stopped at the 16-call turn budget | 7 of 12 | 10 of 12 |
+| called `recall` | (not offered) | **0 of 12** |
+| opened the pair's own skill | (none installed) | 6 of 12 |
+| opened another pair's skill | (none installed) | 0 of 12 |
+| `TRANSPORT` after re-runs | 0 | 0 |
+
+- **Help:** not met. B passed 5 fewer.
+- **Efficiency:** not met. B's median tokens were 1.17 times A's.
+- **Use:** met. B used its experience in 6 of 12 trials (the rule asks 6), every time by opening
+  its own pair's skill. It never called `recall`, here or in the smoke trial.
+- **Hurt:** yes. B passed at least 2 fewer than A.
+- **INCOMPLETE:** no. No trial was lost, and no pair was dropped at task 1.
+- **VOID:** no. Every trial ran on `06e6a1f`. The runner change before the resume is recorded
+  above. It is not part of the harness.
+
+**By pair.** A trial is a pass or fail by the hidden tests. "skill" marks a B trial that opened
+its own pair's skill.
+
+| pair | A 1 | A 2 | B 1 | B 2 |
+|---|---|---|---|---|
+| `gen_codes` | pass | pass | pass | fail |
+| `schema_steps` | pass | pass | fail, skill | fail, skill |
+| `golden_update` | pass | fail | pass | fail |
+| `money_rounding` | pass | pass | pass, skill (try 2) | fail, skill |
+| `slice_alias` | pass | pass | pass, skill | fail, skill |
+| `tagged_checks` | pass | pass | pass | pass |
+
+B passed 2 of the 6 trials in which it opened its skill, and 4 of the 6 in which it did not.
+
+**Why B's trials failed, from their logs.**
+
+- **`schema_steps`, both B trials.** Each opened `add-field-to-model-with-persistence` first and
+  did what it lists: a new migration, its line in `migrations/index.go`, and the model's fields.
+  The skill leaves out rewriting `schema.lock`, as recorded above before any trial. Both trials
+  reached the 16-call budget with the lock stale. One trial's last words were "The tests fail
+  because `schema.lock` needs to be regenerated". Both A trials found the lock step and passed.
+- **`slice_alias`, B 2.** It opened `fix-slice-sharing-data-leak`, whose second step is to
+  reproduce the bug first. It wrote a reproduction test and reached the budget before the fix. B 1
+  also opened the skill, and passed.
+- **`money_rounding`, B 2.** It opened its skill and made the change. Then it wrote a scratch
+  file, `refund/test_example.go`, in `package main`, and that broke the package's build ("found
+  packages refund and main"). The skill's text did not cause this.
+- **`gen_codes`, B 2.** It did not open the skill. It added the code and ran `go generate`, then
+  reached the budget before `Charge` returned the new code.
+- **`golden_update`, trial 2, in both arms.** Neither A 2 nor B 2 rewrote the golden files with
+  `-update`. A 2 edited them by hand and ran out of calls. The drafted skill did not name the
+  golden files, and B never opened it.
+
+**What this says.** Task 2 sits at the edge of one 16-call turn: 17 of the 24 trials stopped at
+the budget. Under that budget, a skill helps only if it is complete. A skill that misses a step
+(`schema_steps`) or adds one (`slice_alias`'s "reproduce first") took the calls the work needed.
+The drafts were used as drafted, with nobody reading them first, as the rules required. In the
+product a person reads a draft before keeping it. This round measured what happens when they do
+not. `recall` cost a menu slot in every B trial and was never called.
+
+**What follows, per the rules:** Hurt. `recall` is offered in every turn once a project has a
+saved task. Whether it keeps that place, or is offered only in long tasks, is the owner's
+decision, with this round's numbers as the case: 0 calls in 13 B trials, including the smoke
+trial. The harm here came through the drafted skills, not `recall`, so the same decision also
+covers how a draft reaches the skill list: as drafted, or only after a person has read it.
+
+**What experience cost to make.** Six task 1s took 316 requests and 1,408,355 tokens. That is
+21 to 68 requests each, against the 15 the budget estimated. The six drafts took 18 requests and
+6,285 tokens, 5 of the requests in one draft call that failed on the provider's rate limit. Every
+draft was a skill on its first reply that the provider answered.
+
+**Spend.** 770 requests of the 850 ceiling, which the owner raised from 600 before any task-2
+trial. 4,370,527 tokens of 5,000,000. $0 on the owner's NVIDIA key. 14:11 to 16:39, 28 minutes
+of it asleep. In the last six trials the provider rate-limited 54 requests, and they were
+retried. Those retries are counted as requests, in both arms, but they added no agent steps.
+That is why some trials show more than 16 calls.

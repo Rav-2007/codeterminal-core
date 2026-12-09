@@ -129,8 +129,13 @@ stated. *Absent*: nothing in the code.
   (`daemon/skillscript.go`) runs a skill's `.py`, `.js`/`.mjs` or `.sh` in a sandbox
   without network, in the turn's working copy, each call asked; new text files it
   makes are offered (`stagedWorkspace.byScript`). Only where bubblewrap is usable.
-  Built and tested offline. Left: proposals of new skills from finished tasks, a VS
-  Code manager, a measurement of skills with headroom (Round 8).
+  Built and tested offline. Measured in Round 8 (2026-12-08): with specific skills
+  the agent passed 10 of 12 tasks against 0 of 12 without, and ran the script in
+  6 of 6 trials that had one. Left: a VS Code manager.
+- **Skills proposed from finished tasks** (2026-12-08, `daemon/skillpropose.go`,
+  `clients/tui/experience.go`): after a task the finish gate accepted, with a change
+  kept, the terminal offers it; one model call drafts a `SKILL.md` that is shown and
+  written to the user's own skills only on a yes. Terminal only; never headless.
 - User commands exist since 2026-12-01: a Markdown file in
   `.mochiii/commands/` (the project's, offered after the same yes as `MOCHIII.md`) or
   `~/.mochiii/commands/` (the user's) is a slash command whose body is the prompt; its
@@ -178,11 +183,15 @@ stated. *Absent*: nothing in the code.
   fused and reranked (`daemon/chunker.go`, `daemon/vectorstore.go`,
   `daemon/lexicalstore.go`, `daemon/rerank.go`).
 - **Long-task ledgers** hold the goal, plan, findings with their evidence, last check,
-  files changed, spend and state (`daemon/taskledger.go`).
+  files changed, spend and state (`daemon/taskledger.go`), and since 2026-12-08 the
+  skills the task used; how the review of its changes ended (offered, applied, by
+  auto-approve or not) is kept beside it in `review.json` (`daemon/taskexperience.go`,
+  [`EXPERIENCE_DESIGN.md`](EXPERIENCE_DESIGN.md) E1).
 
 **Gaps**
-- Nothing records past tasks and their outcomes across tasks, and nothing brings a past
-  episode into a new session.
+- Past long tasks are searchable by the model with `recall` (2026-12-08, `daemon/recall.go`),
+  this project's only and by words. Ordinary chat turns leave no ledger, so they are not
+  recalled.
 - The model cannot search past conversations. `/search` is the user's alone.
 - A fact is remembered only when the user types it (`/remember`).
 - The terminal erases its stored chat at launch (`clients/tui/freshchat.go`). VS Code

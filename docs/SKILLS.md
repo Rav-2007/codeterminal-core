@@ -96,6 +96,19 @@ in the same format, so they work here. Two ways to bring one in:
   (`~/.claude/skills/`) into yours; `/skills import` copies a project's
   `.claude/skills/`.
 
+## Skills from your own finished tasks
+
+When a long task (`/fix`, `/debug`, `/refactor`, `/hunt`, `/task`) finished
+with a passing check and you kept at least one of its changes at the review,
+the terminal asks once: *Save how task … was done as a skill?* A yes makes one
+model call, on your provider and within your spending limits, that writes a
+`SKILL.md` from the task's record. You see it the way `/skills add` shows a
+skill, and it is written to `~/.mochiii/skills/` only on a second yes, never
+over a skill that is there. A proposed skill is only text: its name, when it
+applies and the procedure. Any other key the model writes is dropped, and no
+script is ever proposed. `/task skill [id]` asks for one later. Headless runs
+never propose one.
+
 ## Skills with scripts
 
 A skill can carry scripts for its job's deterministic part: the team's checker,
@@ -134,6 +147,14 @@ exact commands, the order of the steps, and a script for the part that must be
 exact. General advice the model already follows ("find the root cause first")
 was measured to change nothing ([`AGENT_WORKFLOW_EVAL.md`](AGENT_WORKFLOW_EVAL.md),
 Round 7).
+
+Specific skills were measured to work (Round 8). On six tasks that needed a
+team's private rules or a script, the model opened the right skill unprompted
+in 12 of 12 trials, ran the script in every trial that had one, and passed 10
+of 12; without the skills it passed none. Its one failure with the right skill
+open was a finance rule it restated correctly and then coded wrong. Where a rule
+comes down to arithmetic, ship a script that does it, or a worked example the
+skill says to check.
 
 ## Elsewhere
 

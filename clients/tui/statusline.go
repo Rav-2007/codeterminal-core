@@ -84,6 +84,9 @@ type chatExtras struct {
 	// instr is this project's MOCHIII.md: whether to use it, the question that
 	// asks, and /instructions' panel and box (instructions.go, 2026-12-01).
 	instr instructionsUI
+	// exp is the long task this turn is about, so the review it ends in can
+	// be reported to the daemon (experience.go, 2026-12-08).
+	exp experienceUI
 }
 
 // connInfo is what the daemon last said it is sending to.
@@ -237,6 +240,10 @@ func (m chatModel) handleSideAnswer(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m.handleInstructionsResult(msg)
 	case instructionsTurnMsg: // the file's state, as a question's handshake found it
 		return m.handleInstructionsTurn(msg)
+	case taskReviewedMsg: // a task's review reached its ledger; a skill may be offered (experience.go)
+		return m.handleTaskReviewed(msg)
+	case skillDraftMsg: // a skill drafted from a finished task, for review (experience.go)
+		return m.handleSkillDraft(msg)
 	}
 	return m, nil
 }

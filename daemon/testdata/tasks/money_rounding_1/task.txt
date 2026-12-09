@@ -1,0 +1,1 @@
+Invoice totals are sometimes off by a cent. For example, 3 notebooks at 19.99 with 8.25% tax should total 64.92, but invoice.Total gives 64.91. Fix it. Keep the existing tests passing.

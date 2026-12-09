@@ -1,0 +1,4 @@
+ID: 2920
+NAME:   Paper Cup  
+PRICE: 0.99 GBP
+TAGS: GIFT, red

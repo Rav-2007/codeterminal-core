@@ -1,0 +1,4 @@
+ID: 3819
+NAME:   Brass Hook XL  
+PRICE: 1,000.00 EUR
+TAGS: NEW, new

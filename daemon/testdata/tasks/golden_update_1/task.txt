@@ -1,0 +1,1 @@
+Customers find dates like 2026-03-15 hard to read. Show every date on invoices and receipts as day, month name and year, like 15 March 2026. Keep the existing tests passing.

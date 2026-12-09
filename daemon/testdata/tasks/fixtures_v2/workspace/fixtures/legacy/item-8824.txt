@@ -1,0 +1,4 @@
+ID: 8824
+NAME: Felt Hat
+PRICE: EUR 12.50
+TAGS: new, widget, RED, wood

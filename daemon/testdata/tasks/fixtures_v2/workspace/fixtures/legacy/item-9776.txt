@@ -1,0 +1,4 @@
+ID: 9776
+NAME: Copper Wire
+PRICE: EUR 12.50
+TAGS: RED, garden, new

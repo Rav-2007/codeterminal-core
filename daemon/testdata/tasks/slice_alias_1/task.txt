@@ -1,0 +1,1 @@
+A customer's statement sometimes shows another customer's orders. For example, with the usual header from export.Header and orders from ada and bob, ada's statement can end with bob's order instead of her own. Find out why and fix it. Keep the existing tests passing.
