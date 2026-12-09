@@ -1605,8 +1605,10 @@ drafted and installed, verbatim. "Carries the lesson" compares it with the table
 | `schema_steps` | partly: the numbered migration and its line in `migrations/index.go`; not `schema.lock` or `go run ./cmd/schemalock` |
 | `golden_update` | no: it says to check the date layout and run the tests; it names neither the golden files nor `-update` |
 | `money_rounding` | yes: use `money.Cents` and `Percent`, which rounds half to even; any `float64` in the chain brings the bug back |
-| `slice_alias` | (task 1 running) |
-| `tagged_checks` | (task 1 not yet run) |
+| `slice_alias` | yes: copy the shared slice before appending, because `append` writes into the array the other entries share. Two errors in it: the example names a variable `copy` and then calls `copy`, which does not compile, and the first pitfall has it backwards (the bug needs spare capacity, not growth past it) |
+| `tagged_checks` | partly: its check is `go test ./... -v -tags=integration`, but it does not say the store's tests exist only under that tag, and it is named and described for duplicate saves |
+
+The make phase ran 14:11 to 14:53. All six task 1s finished with their hidden tests passing on the first try, and all six were kept. It took 337 requests, counting the probes and the drafts, and 1,414,640 tokens. Task 1 alone took 21 to 68 requests (median 58). One draft call (`slice_alias`, try 1) failed on the provider's rate limit and counted as a try. Its second try was a skill.
 
 #### `gen_codes`
 
@@ -1733,4 +1735,75 @@ description: When money calculations using float64 produce off-by-one-cent error
 - Forgetting to convert basis points correctly (e.g., 8.25% = 825 basis points).
 - Using `float64` anywhere in the chain re-introduces the bug.
 - The `money` package must already exist and be imported; this skill does not cover creating it.
+````
+
+#### `slice_alias`
+
+Task 1 ran as a long task in `fix` mode (`20261209-144450-c3a2`): finished, hidden tests passed, 49 requests, 223,623 tokens, 292 s, 2 changes applied.
+The draft: try 1: the call failed, 5 requests, 0 tokens; error: the model provider is still rate-limiting requests after about a minute of retrying — wait a minute or two and try again; try 2: `fix-slice-sharing-data-leak`, 1 requests, 1,004 tokens (6 requests, 1,004 tokens in all; the first call failed).
+Installed as `fix-slice-sharing-data-leak`:
+
+````markdown
+---
+name: fix-slice-sharing-data-leak
+description: Fix data leakage between map entries caused by sharing the same slice header in Go.
+---
+
+### When it applies
+A Go map stores slices as values, and multiple keys end up referencing the same underlying array because the same slice was assigned without copying. Appending to one entry corrupts others.
+
+### Steps that worked
+1. Locate the map population where a slice is assigned to multiple keys (e.g., `out[customer] = header`).
+2. Verify the bug by reproducing: create two keys, append to one, observe the other changes.
+3. Replace the shared assignment with a copy for each key:
+   ```go
+   if _, ok := out[key]; !ok {
+       copy := make([]ElementType, len(original))
+       copy(copy, original)
+       out[key] = copy
+   }
+   ```
+4. Run the existing test suite to confirm no regressions.
+
+### Check
+`go test ./...` passes.
+
+### Pitfalls
+- The bug only appears when `append` grows the slice beyond its capacity, because before that all keys share the same backing array.
+- Using `append` on the shared slice mutates the underlying array visible to all keys.
+- Forgetting to copy inside the existence check (`if _, ok := out[key]; !ok`) causes repeated allocations or misses the first assignment.
+````
+
+#### `tagged_checks`
+
+Task 1 ran as a long task in `fix` mode (`20261209-145051-4369`): finished, hidden tests passed, 21 requests, 87,697 tokens, 122 s, 1 changes applied.
+The draft: try 1: `fix-duplicate-entities-on-save`, 3 requests, 1,010 tokens (3 requests, 1,010 tokens in all; a skill on the first reply).
+Installed as `fix-duplicate-entities-on-save`:
+
+````markdown
+---
+name: fix-duplicate-entities-on-save
+description: When saving an entity multiple times creates duplicates in list queries, update the save method to upsert by ID instead of appending.
+---
+
+### When it applies
+A repository's `Save` method appends every entity to a slice, causing duplicates in `List()` when the same entity is saved again (e.g., after state changes like payment or cancellation).
+
+### Steps
+1. Locate the `Save` method in the store/repository file.
+2. Before appending, iterate the slice to find an existing entity with the same ID.
+3. If found, replace that element in place to preserve list order.
+4. If not found, append the new entity.
+5. Ensure the method still returns the saved entity and any error.
+
+### Check
+Run the integration test suite:
+```
+go test ./... -v -tags=integration
+```
+
+### Pitfalls
+- Forgetting to preserve the original slice position when updating, which changes list ordering.
+- Not handling the case where the slice is nil or empty.
+- Missing concurrent access protection if the store is used across goroutines.
 ````
