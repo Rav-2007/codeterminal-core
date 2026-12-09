@@ -54,7 +54,7 @@ func TestNoBuiltinSpawnsWithoutDeclaringIt(t *testing.T) {
 	}
 
 	s := builtinTestServer(t)
-	tools := s.builtinTools(&proposalSink{}, "")
+	tools := everyBuiltin(t, s) // every mode's, a long task's included (builtinmodes_test.go)
 	if len(tools) == 0 {
 		t.Fatal("no built-ins to check")
 	}

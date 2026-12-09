@@ -9,7 +9,6 @@ import (
 	"testing"
 	"time"
 
-	"mochiii/daemon/mcp"
 	"mochiii/protocol"
 )
 
@@ -21,20 +20,6 @@ import (
 func withASavedTask(t *testing.T, root string) {
 	t.Helper()
 	savedTask(t, root, time.Now(), func(l *taskLedger) { l.Goal = "a task, so recall is registered" })
-}
-
-// longTaskRecall is recall as a long task registers it, for the guards that walk
-// an ordinary turn's built-ins and have recall.go on their surface: a long
-// task's tool since 2026-12-09. Fatal when it is not registered, so a guard
-// cannot stop walking it without saying so.
-func longTaskRecall(t *testing.T, s *Server) []mcp.Builtin {
-	t.Helper()
-	withASavedTask(t, s.workspace)
-	tools := s.recallTools(&proposalSink{}, modeFix)
-	if len(tools) == 0 {
-		t.Fatal("recall is not registered in a long task with a past task, so it would not be walked")
-	}
-	return tools
 }
 
 // savedTask saves a task in root with the given fields, its ledger dated at.
