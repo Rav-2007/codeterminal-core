@@ -155,7 +155,7 @@ func TestWithoutTheChatsRestartAGoneDaemonIsAnError(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), "daemon not found") {
 		t.Fatalf("error = %v, want the plain \"daemon not found\"", err)
 	}
-	if !isDaemonGone(err) {
+	if !foundNoDaemon(err) {
 		t.Fatalf("a missing lockfile is not marked gone: %v", err)
 	}
 }
@@ -183,8 +183,8 @@ func TestADaemonThatRefusesTheHandshakeIsNotStartedAgain(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), "rejected handshake") {
 		t.Fatalf("error = %v, want the handshake refusal", err)
 	}
-	if isDaemonGone(err) || starts.Load() != 0 {
-		t.Fatalf("a refusing daemon counted as gone (gone=%v, starts=%d)", isDaemonGone(err), starts.Load())
+	if foundNoDaemon(err) || starts.Load() != 0 {
+		t.Fatalf("a refusing daemon counted as gone (gone=%v, starts=%d)", foundNoDaemon(err), starts.Load())
 	}
 }
 
@@ -202,10 +202,10 @@ func TestNothingButAQuestionStartsADaemon(t *testing.T) {
 		answeringDaemon(t, lockPath, true)
 		return nil
 	})
-	if _, err := connectToDaemon("mochiii-tui"); !isDaemonGone(err) {
+	if _, err := connectToDaemon("mochiii-tui"); !foundNoDaemon(err) {
 		t.Errorf("connectToDaemon = %v, want the gone error at once", err)
 	}
-	if _, err := sendHistory("mochiii-tui", protocol.HistoryRequest{Action: protocol.HistoryCurrent}); !isDaemonGone(err) {
+	if _, err := sendHistory("mochiii-tui", protocol.HistoryRequest{Action: protocol.HistoryCurrent}); !foundNoDaemon(err) {
 		t.Errorf("the catch-up's request = %v, want the gone error at once", err)
 	}
 	if daemonAnswers() {
@@ -282,7 +282,7 @@ func TestTheRestartStartsThisFoldersDaemonQuietly(t *testing.T) {
 		got.daemon, got.config, got.root, got.status = daemon, config, root, status
 		return nil
 	}
-	restartWhenGone("/opt/mochiii/mochiii", "/opt/mochiii/models.json", "/home/u/proj")
+	armDaemonRestart("/opt/mochiii/mochiii", "/opt/mochiii/models.json", "/home/u/proj")
 	if err := daemonRestart(); err != nil {
 		t.Fatal(err)
 	}
@@ -315,7 +315,7 @@ func TestOnlyTheChatArmsTheRestart(t *testing.T) {
 			if strings.HasPrefix(code, "//") {
 				continue
 			}
-			if strings.Contains(code, "restartWhenGone(") || strings.Contains(code, "daemonRestart =") {
+			if strings.Contains(code, "armDaemonRestart(") || strings.Contains(code, "daemonRestart =") {
 				sites = append(sites, f)
 				src := strings.Split(string(data), "\n")
 				if f != "launch.go" || i < 1 || !strings.Contains(strings.Join(src[max(0, i-4):i], "\n"), "if interactive {") {

@@ -32,9 +32,9 @@ func prepareDaemon(workspaceRoot string, launch launchOptions, interactive bool)
 		return false
 	}
 	if interactive {
-		// The chat only: a question that finds the daemon gone starts it again
-		// (daemonrestart.go). A script's run must hear that it is gone.
-		restartWhenGone(daemon, config, workspaceRoot)
+		// The chat only: a question whose dial finds no daemon starts one
+		// (daemonrestart.go). A script's run must hear that there is none.
+		armDaemonRestart(daemon, config, workspaceRoot)
 	}
 	if !CodeSearch {
 		if launch.forceIndex {

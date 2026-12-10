@@ -7,47 +7,46 @@ import (
 	"sync"
 )
 
-// THE CHAT BRINGS ITS BACKGROUND SERVICE BACK (2026-12-10).
+// THE CHAT STARTS ITS BACKGROUND SERVICE AGAIN (2026-12-10).
 //
-// The chat connects to the daemon once per question. Until now a daemon that
-// had gone -- a crash, `mochiii --stop` from another shell, a scheduled job that
-// started it and stopped it when the job ended -- left the chat answering every
-// question with "could not connect to daemon ... restart it and try again", and
-// only quitting and launching again brought it back.
+// The chat dials the daemon once per question. When a crash, `mochiii --stop`
+// in another shell, or a scheduled job that started the daemon and stopped it
+// at its end left no daemon behind, every later question failed with "could
+// not connect to daemon ... restart it and try again" until the chat was
+// closed and opened again.
 //
-// Now a question the chat asks starts it again, as the launch did, and is
-// asked of the new one. prepareDaemon arms this for the chat alone. A headless
-// run and a one-shot -p never arm it, because a script must hear that the
-// service is gone.
+// Now the question's own connection starts it, as the launch did, and asks
+// the new one. prepareDaemon arms this for the chat alone; headless runs and
+// one-shot -p never arm it, because a script must hear that there is no
+// service.
 //
-// ONLY A QUESTION'S OWN CONNECTION RESTARTS (connectForQuestion, from the
-// stream goroutine). Every other request goes through connectToDaemon, which
-// never does, and fails at once as it always has. Some of those run on the UI
-// goroutine -- the catch-up with the shared chat just before a question is
-// sent, most commands -- and a restart there would freeze the chat for as long
-// as the start takes (up to daemonStartTimeout). The probes that manage a
-// daemon (daemonAnswers, probeServing, stopDaemon) must never start one
-// either: a probe that started what it probes would answer its own question.
-// The question, which runs off the UI goroutine with its spinner showing,
-// starts the daemon for everything after it.
+// ONLY connectForQuestion STARTS ONE, and only the stream goroutine calls it.
+// Every other request uses connectToDaemon, which never starts a daemon and
+// fails at once, as before. Some of those run on the UI goroutine (the
+// catch-up with the shared chat just before a question is sent, most
+// commands), where waiting for a start (up to daemonStartTimeout) would freeze
+// the screen. The probes that manage a daemon (daemonAnswers, probeServing,
+// stopDaemon) never start one either: a probe that started what it probes
+// would answer its own question.
 //
-// GONE is the two ways a dial fails before any daemon answers: no lockfile, or
-// a lockfile whose socket nobody accepts on (connectToDaemon marks both). A
-// daemon that answers and then refuses the handshake is there, and is not
-// restarted.
+// NO DAEMON is one of the two ways a dial fails before any daemon answers: no
+// lockfile, or a lockfile whose socket accepts nothing (connectToDaemon marks
+// both). A daemon that answers and refuses the handshake is running, and is
+// left alone.
 
-// daemonRestart starts this folder's daemon again and waits until it answers.
-// Nil except in the interactive chat (restartWhenGone).
+// daemonRestart starts this folder's daemon and waits until it answers. Nil
+// except in the interactive chat (armDaemonRestart).
 var daemonRestart func() error
 
-// restartMu makes questions that find the daemon gone at the same moment share
-// one restart: the first starts it, and the rest find it answering.
+// restartMu makes questions that find no daemon at the same moment share one
+// start: the first starts it, and the rest find it answering.
 var restartMu sync.Mutex
 
-// restartWhenGone arms daemonRestart for the chat: the installed daemon, started
-// for root the way the launch started it, and saying nothing, because the chat
-// is on the screen and a line written to the terminal would land in it.
-func restartWhenGone(daemon, config, root string) {
+// armDaemonRestart sets daemonRestart for the chat: the installed daemon,
+// started for root the way the launch started it, and saying nothing, because
+// the chat is on the screen and a line written to the terminal would land in
+// it.
+func armDaemonRestart(daemon, config, root string) {
 	daemonRestart = func() error { return startDaemonFor(daemon, config, root, io.Discard) }
 }
 
@@ -55,34 +54,33 @@ func restartWhenGone(daemon, config, root string) {
 // restart asks of it without starting a process.
 var startDaemonFor = startInstalledDaemon
 
-// daemonGone marks a dial that found no daemon at all. Its text is the dial's.
-type daemonGone struct{ err error }
+// noDaemon marks a dial that found no daemon at all. Its text is the dial's.
+type noDaemon struct{ err error }
 
-func (g daemonGone) Error() string { return g.err.Error() }
-func (g daemonGone) Unwrap() error { return g.err }
+func (n noDaemon) Error() string { return n.err.Error() }
+func (n noDaemon) Unwrap() error { return n.err }
 
-// isDaemonGone reports whether err is a dial that found no daemon.
-func isDaemonGone(err error) bool {
-	var g daemonGone
-	return errors.As(err, &g)
+// foundNoDaemon reports whether err is a dial that found no daemon.
+func foundNoDaemon(err error) bool {
+	var n noDaemon
+	return errors.As(err, &n)
 }
 
-// connectForQuestion is connectToDaemon for a question, from the goroutine that
-// streams it: in the chat, a daemon found gone is started again and dialled
-// once more. st is the question's trace (nil for none; traceemit_on.go): the
-// dial that found the daemon gone is written there as failed, with its class,
-// as it always was, and the dial after the restart as a second one whose time
-// includes the restart.
+// connectForQuestion is connectToDaemon for a question, called from the
+// goroutine that streams it. In the chat, a dial that finds no daemon starts
+// one and dials again. st is the question's trace (nil for none;
+// traceemit_on.go): the failed dial is written there with its class, as
+// before, then a second dial, whose time includes the start.
 func connectForQuestion(st *streamTrace, clientName string, capabilities ...string) (*daemonSession, error) {
 	sess, err := connectToDaemon(clientName, capabilities...)
 	restart := daemonRestart
-	if err == nil || restart == nil || !isDaemonGone(err) {
+	if err == nil || restart == nil || !foundNoDaemon(err) {
 		return sess, err
 	}
 	st.dialAgain(err)
 	restartMu.Lock()
 	defer restartMu.Unlock()
-	// Another question may have brought it back while this one waited its turn.
+	// Another question may have started it while this one waited for the lock.
 	if sess, again := connectToDaemon(clientName, capabilities...); again == nil {
 		return sess, nil
 	}

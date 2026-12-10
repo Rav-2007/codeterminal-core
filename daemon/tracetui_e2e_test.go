@@ -44,7 +44,6 @@ package main
 
 import (
 	"bytes"
-	"encoding/json"
 	"fmt"
 	"net"
 	"os"
@@ -60,7 +59,6 @@ import (
 	"golang.org/x/sys/unix"
 
 	"mochiii/daemon/trace/tracecheck"
-	"mochiii/protocol"
 )
 
 // --- a terminal for the client ----------------------------------------------------
@@ -488,16 +486,8 @@ func TestADeniedApprovalIsSeenFromBothSides(t *testing.T) {
 
 // A daemon that has stopped: the client's dial fails, and says how. Stopped
 // gracefully the lockfile is gone (no_lockfile); killed it is left behind with
-// nothing listening (unreachable). The chat then starts the daemon again
-// (clients/tui/daemonrestart.go) and dials once more, and the new daemon answers
-// the question under the same turn id: the trace shows the failed dial, then the
-// second one, whose time includes the restart.
-//
-// The client is given the scripted provider and the dummy key the first daemon
-// had, because the daemon it starts again inherits the client's environment: a
-// daemon restarted without them would ask the default provider, over the
-// network, with no key.
-func TestAStoppedDaemonIsAFailedDialWithTheRightClassAndIsStartedAgain(t *testing.T) {
+// nothing listening (unreachable). Then the chat starts it again.
+func TestAStoppedDaemonIsADialFailureWithTheRightClass(t *testing.T) {
 	for _, c := range []struct {
 		name, class string
 		stop        func(t *testing.T, d *e2eDaemon)
@@ -525,51 +515,19 @@ func TestAStoppedDaemonIsAFailedDialWithTheRightClassAndIsStartedAgain(t *testin
 		t.Run(c.name, func(t *testing.T) {
 			onLAN(t)
 			model := newE2EModel(t, saysHi)
-			d, p := startPair(t, model, "MOCHIII_API_BASE="+model.srv.URL+"/api/v1", "MOCHIII_API_KEY="+dummyKey)
+			d, p := startPairForARestart(t, model)
 			c.stop(t, d)
-			t.Cleanup(func() { stopRestartedDaemon(t, d) })
 			p.typeLine("are you there")
-			daemon, tui := waitForTrace(t, "the question to be answered by the daemon started again", 60*time.Second, func(_, tui []string) bool { return has(tui, `"stage":"result_rendered"`) })
+			_, tui := waitForTrace(t, "the dial to fail", 30*time.Second, func(_, tui []string) bool { return has(tui, `"stage":"dial","status":"fail"`) })
 			got := stagesOf(tui)
-			want := []string{"dial:start:prompt", "dial:fail:prompt:" + c.class, "dial:start:prompt", "dial:ok:prompt",
-				"request_sent:start:prompt", "request_sent:ok:prompt", "result_rendered:ok"}
-			if strings.Join(got, " ") != strings.Join(want, " ") {
-				t.Errorf("the client's lines were %q, want %q\nscreen:\n%s", got, want, p.sc.tail(3000))
+			want := []string{"dial:start:prompt", "dial:fail:prompt:" + c.class}
+			if strings.Join(got[:min(len(got), 2)], " ") != strings.Join(want, " ") {
+				t.Errorf("the client's lines began %q, want %q\nscreen:\n%s", got, want, p.sc.tail(3000))
 			}
-			if dt, tt := promptTurns(daemon), turnIDs(tui); len(dt) != 1 || len(tt) != 1 || dt[firstKey(tt)] == 0 {
-				t.Errorf("not one joined turn across the restart: the daemon's prompt %v, client %v", dt, tt)
-			}
-			if lock := readLockFileAt(t, lockPathIn(t, d.runtimeDir, d.workspace)); lock.PID == d.pid {
-				t.Errorf("the lockfile still names the daemon that was %s (pid %d)", c.name, d.pid)
-			}
-			checkAll(t)
+			checkTheChatStartedIt(t, d, p, c.class)
 			writeEvidence(t, "dial-"+c.name)
 		})
 	}
-}
-
-// stopRestartedDaemon stops the daemon the client started again, which is not
-// the test's child: it runs in a session of its own and would outlive the test.
-func stopRestartedDaemon(t *testing.T, d *e2eDaemon) {
-	t.Helper()
-	raw, err := os.ReadFile(lockPathIn(t, d.runtimeDir, d.workspace))
-	if err != nil {
-		return // none was started, or it has already gone
-	}
-	var lock protocol.LockFile
-	if json.Unmarshal(raw, &lock) != nil || lock.PID <= 0 || lock.PID == d.pid {
-		return
-	}
-	_ = syscall.Kill(lock.PID, syscall.SIGTERM)
-	deadline := time.Now().Add(15 * time.Second)
-	for time.Now().Before(deadline) {
-		if syscall.Kill(lock.PID, 0) != nil {
-			return
-		}
-		time.Sleep(50 * time.Millisecond)
-	}
-	_ = syscall.Kill(lock.PID, syscall.SIGKILL)
-	t.Errorf("the daemon started again (pid %d) did not stop on SIGTERM", lock.PID)
 }
 
 // A model that never answers: the daemon is waiting on it and the client on the

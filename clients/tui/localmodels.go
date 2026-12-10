@@ -197,7 +197,8 @@ func promptCapabilities() []string {
 // exactly as before.
 //
 // It is a question's connection (daemonrestart.go connectForQuestion): in the
-// chat it starts a daemon found gone. st is the question's trace, nil for none.
+// chat, a dial that finds no daemon starts one. st is the question's trace, nil
+// for none.
 func connectWithPolicy(st *streamTrace, clientName string, caps []string) (*daemonSession, error) {
 	sess, err := connectForQuestion(st, clientName, caps...)
 	if err != nil || !hasFeature(sess.handshake, protocol.FeatureLocalModels) {
