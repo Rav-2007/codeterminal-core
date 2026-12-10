@@ -62,6 +62,9 @@ type pagesRead struct {
 	mu     sync.Mutex
 	read   []string // addresses whose text reached the model, in the order read
 	listed []string // addresses a search returned, kept for a turn that could open none
+	// webSearches and webMisses are this turn's searches, and lookups that
+	// found nothing (webbudget.go).
+	webSearches, webMisses int
 }
 
 type pagesReadKey struct{}

@@ -249,7 +249,7 @@ type MCPWebConfig struct {
 
 	// Endpoint overrides the search endpoint. For a user behind a filtered
 	// network, or one who runs their own SearxNG. Empty means DuckDuckGo's
-	// keyless HTML endpoint.
+	// keyless HTML endpoint, then Wikipedia and DuckDuckGo's instant answers.
 	//
 	// IT IS NOT A WAY PAST THE ADDRESS GATE. A self-hosted SearxNG on
 	// 192.168.1.10 is still refused by guardedDialContext, and that is the
