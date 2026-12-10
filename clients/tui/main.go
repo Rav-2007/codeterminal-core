@@ -138,7 +138,7 @@ func runChat(workspace string, launch launchOptions) {
 	sayIfNotAProject(os.Stderr, workspaceRoot)
 	prepareDaemon(workspaceRoot, launch, true)
 
-	preflight, err := connectToDaemon("mochiii-tui", protocol.CapInstructions) // its handshake says whether there is a MOCHIII.md to ask about
+	preflight, err := connectToDaemon("mochiii-tui", protocol.CapInstructions, protocol.CapTaskOffer) // its handshake: a MOCHIII.md to ask about, a task cut off
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "error: %v\n", err)
 		os.Exit(1)
@@ -155,8 +155,8 @@ func runChat(workspace string, launch launchOptions) {
 	// The revision of the shared chat persistedHistory is; empty from a daemon
 	// with no memory, or one older than revisions (see chatsync.go).
 	chatRev := preflight.handshake.ChatRevision
-	instructions := instructionsUIFrom(preflight.handshake) // instructions.go
-	loadUserCommands(workspaceRoot)                         // usercommands.go: before the first question, which may ask about them
+	instructions, taskOffer := instructionsUIFrom(preflight.handshake), preflight.handshake.TaskOffer
+	loadUserCommands(workspaceRoot) // usercommands.go: before the first question, which may ask about them
 	// Ignored deliberately, and it is the same reasoning at all five close
 	// sites in this client -- see the note on daemonSession.Close.
 	_ = preflight.Close()
@@ -178,8 +178,8 @@ func runChat(workspace string, launch launchOptions) {
 	// back until a key is in force (beginConnectForPrompt in connect.go), and
 	// decides which screen the client opens on, just below.
 	model.needsAPIKey = needsAPIKey
-	// Asked at the first question when the file has had no answer (instructions.go).
-	model.instr = instructions
+	model.instr = instructions                 // asked at the first question when the file has had no answer (instructions.go)
+	model.noteTaskOffer(taskOffer, time.Now()) // a long task a restart or a closed terminal cut off (taskoffer.go)
 	model.chatSync, model.chatRev = chatRev != "", chatRev
 	// Who is running this, and on which machine: asked of the system once, here,
 	// and from then on only drawn, on the row under the prompt (whoami.go).

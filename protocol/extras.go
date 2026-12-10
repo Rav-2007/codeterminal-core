@@ -49,6 +49,10 @@ type HandshakeExtras struct {
 	// (instructions.go), sent only to a client that declared CapInstructions,
 	// and only when there is a file or an answer to report. Additive.
 	Instructions *InstructionsState `json:"instructions,omitempty"`
+	// TaskOffer is the workspace's latest long task when it was cut off and has
+	// not been offered since (taskoffer.go), sent only to a client that
+	// declared CapTaskOffer. Additive.
+	TaskOffer *TaskOffer `json:"task_offer,omitempty"`
 }
 
 // PromptExtras is embedded in PromptRequest.

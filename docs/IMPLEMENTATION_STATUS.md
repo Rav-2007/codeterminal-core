@@ -74,9 +74,10 @@ stated. *Absent*: nothing in the code.
 - Replanning happens only through the correction judge's ladder (a reflection call,
   `investigate`, a stronger tier), and the judge ships in `shadow` mode, which records
   without acting (`daemon/correction.go`).
-- Resuming after a restart is manual (`/task resume`). Nothing looks for an interrupted
-  task at startup, checkpoints live in memory only, and an interrupted ordinary turn is
-  not saved.
+- A long task cut off by a crash, a restart or a closed terminal is offered at the next
+  launch, as one line naming `/task resume` ([`RESUME_OFFER.md`](RESUME_OFFER.md),
+  2026-12-10); resuming is still the user's command. Checkpoints live in memory only, and
+  an interrupted ordinary turn is not saved.
 
 ## B. Tool registry — Built
 
@@ -262,8 +263,9 @@ dashboard, no messaging channels.
   `systemd-run` cannot be added to `sandbox_exec`'s programs (`deniedExtraPrograms`,
   `daemon/mcpconfig.go`); `run_command` could run them, but only after the person
   answers yes.
-- Long-task ledgers survive a restart, but resuming is the user's `/task resume`. There
-  are no notifications outside the chat.
+- Long-task ledgers survive a restart. The next launch offers a task that was cut off
+  (one line in the chat), and resuming is the user's `/task resume`. There are no
+  notifications outside the chat.
 
 ## I. Model routing — Partial
 

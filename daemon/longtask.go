@@ -434,7 +434,11 @@ func (s *Server) runLongTask(
 	// a Done to, and that is exactly when the saved state matters most: it is
 	// what /task resume carries on from.
 	stopped := func(err error) (agentResult, error) {
-		finish(protocol.TaskStateStopped, "you stopped the task; it is saved, and /task resume carries on")
+		detail := "you stopped the task; it is saved, and /task resume carries on"
+		if s.shutdownContext().Err() != nil { // Mochiii shutting down, not the user (taskoffer.go)
+			detail = taskInterruptedStop
+		}
+		finish(protocol.TaskStateStopped, detail)
 		run.save(proposals, s.logger.Printf)
 		return agentResult{FinalText: text.String(), Iterations: combined.Iterations}, err
 	}
@@ -703,8 +707,11 @@ func (s *Server) openTaskRun(req protocol.PromptRequest, goal string, now time.T
 			l.addNote(note)
 		}
 		// HOW THE LAST RUN ENDED is kept before it is cleared: a run that
-		// resumes a stuck task should know it was stuck, and why.
-		if l.State != "" && l.State != protocol.TaskStateRunning {
+		// resumes a stuck task should know it was stuck, and why -- and one
+		// that resumes an interrupted task, that it was (taskoffer.go).
+		if s.taskInterrupted(l) {
+			l.PriorStop = taskInterruptedStop
+		} else if l.State != "" && l.State != protocol.TaskStateRunning {
 			l.PriorStop = l.State
 			if l.Detail != "" {
 				l.PriorStop += ": " + truncateRunes(l.Detail, 300)
@@ -793,11 +800,11 @@ func (s *Server) serveTaskAction(enc *json.Encoder, req protocol.PromptRequest) 
 	for _, b := range blocks {
 		files[b.FilePath] = true
 	}
-	text := fmt.Sprintf("Task %s (%s) is %s after %d segment(s): %d change(s) to %d file(s).",
-		l.ID, l.Mode, l.State, l.Segments, len(blocks), len(files))
+	text := fmt.Sprintf("Task %s (%s) %s after %d segment(s): %d change(s) to %d file(s).",
+		l.ID, l.Mode, s.taskStandsAs(l), l.Segments, len(blocks), len(files))
 	if len(blocks) == 0 {
-		text = fmt.Sprintf("Task %s (%s) is %s after %d segment(s), and has no changes to review.",
-			l.ID, l.Mode, l.State, l.Segments)
+		text = fmt.Sprintf("Task %s (%s) %s after %d segment(s), and has no changes to review.",
+			l.ID, l.Mode, s.taskStandsAs(l), l.Segments)
 	}
 	if l.Summary != "" {
 		text += "\n\n" + l.Summary
@@ -816,6 +823,9 @@ func (s *Server) serveTaskAction(enc *json.Encoder, req protocol.PromptRequest) 
 		}
 	}
 	st := l.status(taskBudget{}, l.Spent, l.Segments)
+	if s.taskInterrupted(l) { // not "running": a client would draw a task in progress (taskoffer.go)
+		st.State, st.Detail = protocol.TaskStateStopped, taskInterruptedStop
+	}
 	_ = enc.Encode(protocol.TokenResponse{ProtocolVersion: protocol.ProtocolVersion, Done: true,
 		EditProposals: editProposalsFromBlocks(blocks), WorkingCopy: wc, TaskStatus: &st})
 	return true
