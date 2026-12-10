@@ -146,7 +146,9 @@ func TestHostileAnswerNeverReachesARealTerminal(t *testing.T) {
 	if !sc.waitFor(helpText, 15*time.Second) {
 		t.Fatalf("never reached idle. Screen:\n%q", sc.text())
 	}
-	_, _ = master.Write([]byte("say something\r"))
+	_, _ = master.Write([]byte("say something"))
+	time.Sleep(60 * time.Millisecond) // a pressed Enter, not a pasted newline (typedpaste.go)
+	_, _ = master.Write([]byte("\r"))
 	if !sc.waitFor("ANSWER_END", 20*time.Second) {
 		t.Fatalf("the answer never arrived. Screen:\n%q", sc.text())
 	}
