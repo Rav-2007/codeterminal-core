@@ -108,7 +108,7 @@ func (s *Server) serveSkillDraft(ctx context.Context, enc *json.Encoder, hs prot
 		_ = enc.Encode(protocol.TokenResponse{ProtocolVersion: protocol.ProtocolVersion, Done: true,
 			Error:          modelErr.Error() + s.quietModelHint(d.Slug, modelErr.Class),
 			ErrorClass:     string(modelErr.Class),
-			KeyReplaceable: keyReplaceable(modelErr.Class),
+			KeyReplaceable: keyReplaceable(modelErr),
 			Usage:          tally.report(d.Slug, s.contextWindowFor(d.Slug)),
 			Spend:          tally.spendReport(),
 		})

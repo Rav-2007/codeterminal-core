@@ -83,7 +83,7 @@ func TestE2EAProviderFailureAfterWorkKeepsTheEdit(t *testing.T) {
 		t.Errorf("the turn's edit was lost: %+v", turn.done.EditProposals)
 	}
 	text := turn.text.String()
-	for _, want := range []string{"**Where this stands**", "Stopped: the model provider failed", "Changed: a.txt",
+	for _, want := range []string{"**Where this stands**", "Stopped: the model provider was unreachable or overloaded", "Changed: a.txt",
 		"Not verified: nothing was built or tested on these changes."} {
 		if !strings.Contains(text, want) {
 			t.Errorf("the record does not say %q:\n%s", want, text)

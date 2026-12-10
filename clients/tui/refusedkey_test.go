@@ -95,7 +95,7 @@ func TestARefusedKeyOpensTheKeyPromptAndHoldsTheQuestion(t *testing.T) {
 			// The failure itself is still on record, in the daemon's own words.
 			var recorded bool
 			for _, tn := range m.turns {
-				if tn.role == roleUnanswered && tn.text == refusedDetail {
+				if tn.role == roleProviderRefused && tn.text == refusedDetail {
 					recorded = true
 				}
 			}
@@ -194,19 +194,34 @@ func TestAPhaseMarkerAloneDoesNotCountAsActing(t *testing.T) {
 func TestOnlyAPromptThatNeverLeftIsSaidToHaveNeverLeft(t *testing.T) {
 	notSent := askAndFail(t, "q", streamErrMsg{err: errors.New("daemon not found")})
 	sent := askAndFail(t, "q", streamErrMsg{err: errors.New(refusedDetail), sent: true, class: "auth"})
+	dropped := askAndFail(t, "q", streamErrMsg{err: errors.New("read unix: connection reset by peer"), sent: true})
+	ownLimit := askAndFail(t, "q", streamErrMsg{err: errors.New("today's spending limit is met"), sent: true, class: "spend_limit"})
 
-	if out := renderTranscript(notSent.turns, 80); !strings.Contains(out, "nothing was sent") {
+	if out := renderTranscript(notSent.turns, 80); !strings.Contains(out, "nothing was sent") || !strings.Contains(out, "LINK SEVERED") {
 		t.Errorf("a prompt that never reached the daemon is not reported as unsent:\n%s", out)
 	}
 	out := renderTranscript(sent.turns, 80)
 	if strings.Contains(out, "nothing was sent") || strings.Contains(out, "never reached the daemon") {
 		t.Errorf("a prompt the daemon answered with an error is reported as never sent:\n%s", out)
 	}
-	if !strings.Contains(out, "was sent, but no answer came back") {
-		t.Errorf("a prompt the daemon answered with an error carries no footnote:\n%s", out)
+	// notanswered.go: the provider's refusal is not a severed link. A user
+	// read that banner as "linking failed" and replaced a working key.
+	if strings.Contains(out, "LINK SEVERED") || !strings.Contains(out, "NOT ANSWERED") ||
+		!strings.Contains(out, "the model provider did not answer this prompt; Mochiii's own connection is fine") {
+		t.Errorf("a provider's refusal is drawn as a severed link:\n%s", out)
 	}
-	for _, tn := range append(sent.turns, notSent.turns...) {
-		if tn.role == roleUnanswered || tn.role == roleSevered {
+	if out := renderTranscript(ownLimit.turns, 80); strings.Contains(out, "LINK SEVERED") || strings.Contains(out, "provider") ||
+		!strings.Contains(out, "Mochiii did not send this prompt on") {
+		t.Errorf("Mochiii's own refusal is drawn as the provider's or as a severed link:\n%s", out)
+	}
+	// A connection that dropped mid-turn has no daemon left to say why: that
+	// one IS a severed link.
+	if out := renderTranscript(dropped.turns, 80); !strings.Contains(out, "LINK SEVERED") ||
+		!strings.Contains(out, "was sent, but no answer came back") {
+		t.Errorf("a connection that dropped mid-turn is not drawn as severed:\n%s", out)
+	}
+	for _, tn := range append(append(append(sent.turns, notSent.turns...), dropped.turns...), ownLimit.turns...) {
+		if tn.role != roleUser && tn.role != roleAssistant {
 			for _, h := range buildHistory([]turn{tn}) {
 				t.Errorf("a failure notice reached the model's history: %+v", h)
 			}

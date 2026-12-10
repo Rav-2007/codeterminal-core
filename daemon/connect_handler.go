@@ -84,11 +84,12 @@ func launcherKeyWins() bool {
 		launchKeySupplied.Load()
 }
 
-// keyReplaceable reports whether a failure of this class is the key's, AND a key
-// given through Connect would be used from the next request on. See
-// protocol.TokenResponse.KeyReplaceable.
-func keyReplaceable(class ModelErrorClass) bool {
-	if class != ClassAuth && class != ClassQuotaExceeded {
+// keyReplaceable reports whether a failure is the key's, AND a key given
+// through Connect would be used from the next request on. See
+// protocol.TokenResponse.KeyReplaceable. A daily request limit is not: every
+// key of the account shares it (quotawindow.go).
+func keyReplaceable(e *ModelError) bool {
+	if e.perDay || (e.Class != ClassAuth && e.Class != ClassQuotaExceeded) {
 		return false
 	}
 	return !launcherKeyWins()

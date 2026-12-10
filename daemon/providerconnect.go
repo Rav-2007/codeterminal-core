@@ -462,6 +462,14 @@ func setUpProvider(ctx context.Context, client *http.Client, apiBase, apiKey str
 		setup.Check = verification{verifyInconclusive, fmt.Sprintf(
 			"%s recognised the key but would not run a test request (%s), so nothing here proves a prompt will work",
 			name, probeErrorClass(outcomes[limited].err))}
+		// A day's limit is not this key's: every key of the account shares it,
+		// so another key would meet the same refusal (quotawindow.go).
+		var me *ModelError
+		if errors.As(outcomes[limited].err, &me) && me.perDay {
+			setup.Check.Detail = fmt.Sprintf("%s recognised the key, but the daily request limit for %s is used up, "+
+				"so no test could run. It resets %s. A new key from the same account shares that limit; "+
+				"another model may still answer (/model)", name, candidates[limited], resetWords(me.resetIn))
+		}
 		return setup
 	}
 
