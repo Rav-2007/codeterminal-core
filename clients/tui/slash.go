@@ -95,7 +95,7 @@ var slashCatalog = []slashDef{
 	{Name: "resume", Kind: slashLocal, Summary: "continue a saved chat (/resume <name or number>)"},
 	{Name: "history", Kind: slashLocal, Summary: "saved chats: list them, read one (/history <n>), /history delete <n>"},
 	{Name: "usage", Kind: slashLocal, Summary: "tokens and cost this session, and how full the context is"},
-	{Name: "budget", Kind: slashLocal, Summary: "spending limits for this session and today (/budget more raises one that is near)"},
+	{Name: "budget", Kind: slashLocal, Summary: "spending limits for this session and today (/budget more raises one that is near)"}, {Name: "jobs", Kind: slashLocal, Summary: "this project's scheduled jobs and their last runs (/jobs <name> shows one's answer; mochiii jobs add makes one)"},
 	{Name: "remember", Kind: slashLocal, Summary: "keep a fact or an instruction for every later chat in this project (/remember <text>)", NeedsArgs: true},
 	{Name: "rules", Kind: slashLocal, Summary: "the rules saved for this project, numbered"},
 	{Name: "forget", Kind: slashLocal, Summary: "remove a saved rule (/forget <number>)", NeedsArgs: true},

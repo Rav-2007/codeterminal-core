@@ -219,7 +219,7 @@ var deniedExtraPrograms = map[string]bool{
 	"xargs": true, "timeout": true, "nice": true, "strace": true, "busybox": true,
 	"ssh": true, "scp": true, "sftp": true, "rsync": true, "curl": true, "wget": true, "nc": true, "ncat": true,
 	"socat": true, "telnet": true, "git": true, "docker": true, "podman": true, "kubectl": true,
-	"systemctl": true, "systemd-run": true, "crontab": true, "at": true,
+	"systemctl": true, "systemd-run": true, "crontab": true, "at": true, "launchctl": true, "schtasks": true,
 	"rm": true, "mv": true, "cp": true, "dd": true, "chmod": true, "chown": true, "mount": true,
 }
 

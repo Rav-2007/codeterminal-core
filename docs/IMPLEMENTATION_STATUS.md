@@ -29,7 +29,7 @@ stated. *Absent*: nothing in the code.
 | [E. Multi-agent](#e-multi-agent--partial) | Partial |
 | [F. Browser automation](#f-browser-automation--absent) | Absent |
 | [G. Interfaces](#g-interfaces--partial-local-only) | Partial (local only) |
-| [H. Background work](#h-background-work--absent) | Absent |
+| [H. Background work](#h-background-work--partial) | Partial (scheduled jobs on Linux and macOS, 2026-12-10) |
 | [I. Model routing](#i-model-routing--partial) | Partial |
 | [J. Security and permissions](#j-security-and-permissions--built) | Built |
 | [K. Verification and recovery](#k-verification-and-recovery--built-for-long-tasks-and-specs) | Built for long tasks and specs |
@@ -255,16 +255,16 @@ explicit `/team` command; `/team` in its default shape (researcher, then coder) 
 **Gaps.** No headless agent runs (approved as PR 7 of the terminal plan), no web
 dashboard, no messaging channels.
 
-## H. Background work — Absent
+## H. Background work — Partial
 
-- Every model call starts from a client's request. The one exception is the fold's
-  look-ahead summary, made after a turn's connection closes (`daemon/fold.go`).
-- There is no scheduler, timer, webhook or event trigger. `crontab`, `at` and
-  `systemd-run` cannot be added to `sandbox_exec`'s programs (`deniedExtraPrograms`,
-  `daemon/mcpconfig.go`); `run_command` could run them, but only after the person
-  answers yes.
-- Long-task ledgers survive a restart. The next launch offers a task that was cut off
-  (one line in the chat), and resuming is the user's `/task resume`. There are no
+- **Scheduled jobs** (2026-12-10, [`SCHEDULER.md`](SCHEDULER.md)): `mochiii jobs add` makes a headless question
+  that the system's own timer runs (systemd on Linux, launchd on macOS; Windows next), capped, and recorded run by run (`clients/tui/jobsrun.go`). Only a person at a terminal adds one.
+- Otherwise every model call starts from a client's request; the fold's look-ahead summary is made after a turn's connection closes (`daemon/fold.go`). There is no webhook or event trigger.
+- `crontab`, `at`, `systemctl`, `systemd-run`, `launchctl` and `schtasks` cannot be added to
+  `sandbox_exec`'s programs (`deniedExtraPrograms`, `daemon/mcpconfig.go`); `run_command`
+  could run them, but only after the person answers yes.
+- Long-task ledgers survive a restart. The next launch offers a task that was cut off,
+  and says this project's new job runs (one line each in the chat). There are no
   notifications outside the chat.
 
 ## I. Model routing — Partial

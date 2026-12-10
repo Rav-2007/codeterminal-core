@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 
 	"mochiii/editapply"
@@ -53,14 +54,25 @@ func prepareDaemon(workspaceRoot string, launch launchOptions, interactive bool)
 			stop:     func() error { return stopDaemon(os.Stderr) },
 		}.offer(launch.forceIndex)
 	}
-	if useRunningDaemon(daemon, os.Stderr, func() error { return stopDaemon(os.Stderr) }) {
-		return false
-	}
-	if err := startInstalledDaemon(daemon, config, workspaceRoot, os.Stderr); err != nil {
+	started, err := ensureDaemon(daemon, config, workspaceRoot, os.Stderr)
+	if err != nil {
 		fmt.Fprintf(os.Stderr, "error: %v\n", err)
 		os.Exit(1)
 	}
-	return true
+	return started
+}
+
+// ensureDaemon uses the daemon serving root, or starts the installed one and
+// waits for it. It reports whether it started one, and returns the error a
+// start ended in rather than exiting: a scheduled job records it (jobsrun.go).
+func ensureDaemon(daemon, config, root string, status io.Writer) (started bool, err error) {
+	if useRunningDaemon(daemon, status, func() error { return stopDaemon(status) }) {
+		return false, nil
+	}
+	if err := startInstalledDaemon(daemon, config, root, status); err != nil {
+		return false, err
+	}
+	return true, nil
 }
 
 // runStop is `mochiii --stop`: stop the background service for this folder. It

@@ -34,7 +34,7 @@ every system: npm picks the one `@mochiii/<platform>` package that matches the
 computer, and on macOS and Linux the `mochiii` command is that native binary.
 Update with `npm install -g mochiii@latest`. To remove it, run `mochiii --stop`
 in each project folder you used, then `npm uninstall -g mochiii`; npm stops no
-background service.
+background service. Remove any scheduled jobs first (`mochiii jobs remove <name>`): a job's timer outlives the program it starts.
 
 The installers live in [`install/`](../install/) and are attached to every
 release. They install the terminal app only. In order, they:
@@ -57,7 +57,7 @@ on ARM.
 | `--version 1.1.0` | `MOCHIII_VERSION=1.1.0` | Install that release instead of the latest |
 | `--no-model` | `MOCHIII_NO_MODEL=1` | Skip the code-search model download |
 | `--no-modify-path` | `MOCHIII_NO_MODIFY_PATH=1` | Leave your `PATH` alone |
-| `--uninstall` | `MOCHIII_UNINSTALL=1` | Remove Mochiii; keep `~/.mochiii` |
+| `--uninstall` | `MOCHIII_UNINSTALL=1` | Remove Mochiii; keep `~/.mochiii`. Remove scheduled jobs first (`mochiii jobs remove <name>`) |
 | `--purge` | `MOCHIII_PURGE=1` | With uninstall, remove `~/.mochiii` too |
 | `--allow-root` | `MOCHIII_ALLOW_ROOT=1`; on Windows `MOCHIII_ALLOW_ADMIN=1` | Install even as root, or from an elevated PowerShell |
 
@@ -332,7 +332,7 @@ never do and ends it at its limits, and the exit code is 0 done, 1 error, 2 usag
 missing, 5 not finished (a limit, or an unfinished `--task`), 130 interrupted. `--output
 stream-json` writes one JSON object per event; text piped in is attached to the question; a run
 stops the background service it started. [`HEADLESS.md`](HEADLESS.md) has the flags, the JSON and
-a GitHub Actions sample.
+a GitHub Actions sample. A run with no key stored stops before sending (`error:no_key`). `mochiii jobs add <name> --schedule "weekdays 09:00" -p "…"` runs one on a schedule, by the system's own timer (Linux, macOS); `mochiii jobs` lists them, `run`, `show [--diff]` and `remove` the rest ([`SCHEDULER.md`](SCHEDULER.md)).
 
 **Daemon flags**
 
@@ -625,7 +625,7 @@ commands send a mode the daemon enforces ([Long tasks](#long-tasks)).
 
 /usage                 # tokens and cost this chat/session, and how full the context is
 /budget                # this session's and today's spend against their limits
-/budget more           # allow another allotment of a limit that is near or reached
+/budget more           # allow another allotment of a limit that is near or reached · /jobs [name]: this project's scheduled jobs, a run's answer
 /save [name]           # keep this chat; saving again later updates it
 /resume my-name        # continue a saved chat, by its name or its number (/resume 2)
 /resume                # which chats there are to continue
