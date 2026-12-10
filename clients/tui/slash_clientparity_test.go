@@ -374,6 +374,10 @@ var notYetPorted = map[string]string{
 	"hunt": "long tasks are terminal-first (owner, 2026-09-30); VS Code gets them when it is ported",
 	"provider": "the provider list is the terminal client's setup screen (2026-10-11), opened by its own " +
 		"name since 2026-10-12; the extension has no such screen yet, and its /connect takes a key only",
+	// Scheduled jobs (2026-12-10) are the terminal's by the owner's decision:
+	// `mochiii jobs` makes them, and /jobs reads their runs. Windows comes
+	// before the extension.
+	"jobs": "scheduled jobs are terminal-first (owner, 2026-12-10); the extension gets /jobs after Windows has jobs",
 }
 
 // longTaskAheadOfVSCode are commands both clients have, which the TUI now runs

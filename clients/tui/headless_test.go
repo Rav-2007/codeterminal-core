@@ -118,6 +118,12 @@ type headlessScript func(t *testing.T, dec *json.Decoder, enc *json.Encoder)
 // question, then follows script.
 func headlessDaemon(t *testing.T, features []string, script headlessScript) (hs chan protocol.HandshakeRequest, req chan protocol.PromptRequest) {
 	t.Helper()
+	return headlessDaemonAnswering(t, protocol.HandshakeResponse{ProtocolVersion: protocol.ProtocolVersion, Ok: true, Features: features}, script)
+}
+
+// headlessDaemonAnswering is headlessDaemon with the handshake's whole answer.
+func headlessDaemonAnswering(t *testing.T, answer protocol.HandshakeResponse, script headlessScript) (hs chan protocol.HandshakeRequest, req chan protocol.PromptRequest) {
+	t.Helper()
 	addr := testAddress(t)
 	ln, err := protocol.Listen(addr)
 	if err != nil {
@@ -147,7 +153,7 @@ func headlessDaemon(t *testing.T, features []string, script headlessScript) (hs 
 					return
 				}
 				hs <- h
-				_ = enc.Encode(protocol.HandshakeResponse{ProtocolVersion: protocol.ProtocolVersion, Ok: true, Features: features})
+				_ = enc.Encode(answer)
 				var p protocol.PromptRequest
 				if dec.Decode(&p) != nil {
 					return
@@ -485,5 +491,36 @@ func TestADaemonThatStopsTheTurnIsNotHungUpOn(t *testing.T) {
 	code, res, _ := runInto(t, root, o)
 	if code != exitLimit || res.Stop != "incomplete:max-calls" || res.Usage.Calls != 3 || res.Result != "What I found so far." {
 		t.Errorf("exit %d, stop %q, usage %+v, result %q", code, res.Stop, res.Usage, res.Result)
+	}
+}
+
+// A RUN WITH NO KEY SENDS NOTHING (2026-12-10): the daemon says on the
+// handshake that a question would go out with no credential, and the run
+// stops there -- error:no_key, exit 1, a message naming `mochiii connect` --
+// instead of letting the provider refuse it. A scheduled job would otherwise
+// do that every night (jobsrun.go).
+//
+// Neuter check: drop the NeedsAPIKey stop from runHeadless.
+func TestAHeadlessRunWithNoKeySendsNothing(t *testing.T) {
+	root := realTempDir(t)
+	_, req := headlessDaemonAnswering(t, protocol.HandshakeResponse{ProtocolVersion: protocol.ProtocolVersion, Ok: true,
+		NeedsAPIKey: true, Features: []string{protocol.FeatureUnattended}}, func(*testing.T, *json.Decoder, *json.Encoder) {})
+	o, _ := parseHeadlessFlags(headlessFlags{output: "json"})
+	code, res, _ := runInto(t, root, o)
+	if code != exitError || res.Stop != "error:no_key" || !strings.Contains(res.Error, "mochiii connect") {
+		t.Errorf("exit %d, stop %q, error %q", code, res.Stop, res.Error)
+	}
+	select {
+	case p := <-req:
+		t.Errorf("the question was sent with no key: %+v", p)
+	case <-time.After(200 * time.Millisecond):
+	}
+
+	// In text output the person reading it is told the same.
+	_, _ = headlessDaemonAnswering(t, protocol.HandshakeResponse{ProtocolVersion: protocol.ProtocolVersion, Ok: true,
+		NeedsAPIKey: true, Features: []string{protocol.FeatureUnattended}}, func(*testing.T, *json.Decoder, *json.Encoder) {})
+	text, _ := parseHeadlessFlags(headlessFlags{allow: "run"})
+	if code, _, out := runInto(t, root, text); code != exitError || !strings.Contains(out, "error: no API key is stored") {
+		t.Errorf("text output: exit %d\n%s", code, out)
 	}
 }

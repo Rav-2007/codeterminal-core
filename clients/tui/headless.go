@@ -330,6 +330,14 @@ func runHeadless(prompt string, o headlessOptions, workspaceRoot string, env one
 		return fail("error:daemon", "the running daemon is older than this client and cannot run unattended "+
 			"-- restart it: ./run-tui.sh --stop && ./run-tui.sh", exitError)
 	}
+	// NO KEY, NOTHING SENT (2026-12-10): the question would go out with no
+	// credential and the provider would refuse it -- every night, for a
+	// scheduled job (jobsrun.go). The daemon says so on the handshake.
+	if sess.handshake.NeedsAPIKey {
+		_ = sess.Close()
+		return fail("error:no_key", "no API key is stored, so nothing was sent: store one with `mochiii connect` "+
+			"(or start the background service with MOCHIII_API_KEY set)", exitError)
+	}
 	if o.skill != "" && !hasFeature(sess.handshake, protocol.FeatureSkills) {
 		_ = sess.Close()
 		return fail("error:daemon", "the running daemon is older than this client and has no skills "+

@@ -55,7 +55,7 @@ never says a person answered.
 The provider's key comes from the environment (`MOCHIII_API_KEY`,
 `MOCHIII_API_BASE`) or from `mochiii connect`, as for the daemon. The code index
 is not built: exact search and grep need no model download, so a run starts in
-seconds.
+seconds. With no key in either place, the run stops before it sends anything: `stop` is `error:no_key`, exit 1.
 
 ## Exit codes
 
@@ -189,5 +189,5 @@ sends none. A plain `-p` with no headless flag does not read it.
 
 A run uses the background service already serving the folder. If there is
 none, it starts one, and stops it when the run ends, so a CI job or a scheduled
-run leaves nothing behind. `--keep-daemon` leaves it running, for a script that
+run ([`mochiii jobs`](SCHEDULER.md)) leaves nothing behind. `--keep-daemon` leaves it running, for a script that
 asks several questions in a row.

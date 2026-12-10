@@ -178,8 +178,8 @@ func runChat(workspace string, launch launchOptions) {
 	// back until a key is in force (beginConnectForPrompt in connect.go), and
 	// decides which screen the client opens on, just below.
 	model.needsAPIKey = needsAPIKey
-	model.instr = instructions                 // asked at the first question when the file has had no answer (instructions.go)
-	model.noteTaskOffer(taskOffer, time.Now()) // a long task a restart or a closed terminal cut off (taskoffer.go)
+	model.instr = instructions                // asked at the first question when the file has had no answer (instructions.go)
+	model.noteAtLaunch(taskOffer, time.Now()) // a long task cut off, and this project's new job runs (taskoffer.go, jobsview.go)
 	model.chatSync, model.chatRev = chatRev != "", chatRev
 	// Who is running this, and on which machine: asked of the system once, here,
 	// and from then on only drawn, on the row under the prompt (whoami.go).
