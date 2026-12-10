@@ -11,6 +11,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode"
 )
 
 // SEARCH WITH NO KEY, AFTER DUCKDUCKGO STOPPED ANSWERING (2026-12-10).
@@ -246,7 +247,7 @@ func searchWikipedia(ctx context.Context, client *http.Client, query string, n i
 			Snippet: stripTags(h.Snippet),
 		})
 	}
-	return out, nil
+	return byTitleRelevance(out, query), nil
 }
 
 // wikipediaArticleURL is an article's address as Wikipedia writes it:
@@ -255,4 +256,58 @@ func searchWikipedia(ctx context.Context, client *http.Client, query string, n i
 func wikipediaArticleURL(base *url.URL, title string) string {
 	path := "/wiki/" + strings.ReplaceAll(title, " ", "_")
 	return (&url.URL{Scheme: base.Scheme, Host: base.Host, Path: path, RawPath: path}).String()
+}
+
+// WIKIPEDIA'S SEARCH IS FULL-TEXT, so a question about one trip also finds
+// every article that mentions trips: "Modi four-country tour trade deals" read
+// "List of trips made by Barack Obama" and "2026 Nepal-Tibet floods", and the
+// answer listed them as its sources. Hits whose TITLE shares a word with the
+// question come first; when at least two do, the ones that share none are
+// dropped. When fewer do ("golang" against "Go (programming language)"), the
+// order is Wikipedia's.
+func byTitleRelevance(hits []searchResult, query string) []searchResult {
+	words := queryWords(query)
+	var matched, rest []searchResult
+	for _, h := range hits {
+		if sharesWord(h.Title, words) {
+			matched = append(matched, h)
+		} else {
+			rest = append(rest, h)
+		}
+	}
+	if len(matched) >= 2 {
+		return matched
+	}
+	return append(matched, rest...)
+}
+
+// queryWords are the words of a query worth matching: three letters or more,
+// lower-cased, not the glue every question has.
+func queryWords(q string) map[string]bool {
+	words := map[string]bool{}
+	for _, w := range strings.FieldsFunc(strings.ToLower(q), func(r rune) bool {
+		return !unicode.IsLetter(r) && !unicode.IsDigit(r)
+	}) {
+		if len([]rune(w)) >= 3 && !glueWords[w] {
+			words[w] = true
+		}
+	}
+	return words
+}
+
+// sharesWord reports whether title holds one of words.
+func sharesWord(title string, words map[string]bool) bool {
+	for w := range queryWords(title) {
+		if words[w] {
+			return true
+		}
+	}
+	return false
+}
+
+var glueWords = map[string]bool{
+	"the": true, "and": true, "for": true, "what": true, "who": true, "how": true, "why": true, "when": true,
+	"where": true, "which": true, "this": true, "that": true, "with": true, "from": true, "about": true,
+	"latest": true, "current": true, "news": true, "today": true, "list": true, "are": true, "was": true,
+	"does": true, "did": true, "has": true, "have": true, "its": true, "into": true, "than": true,
 }

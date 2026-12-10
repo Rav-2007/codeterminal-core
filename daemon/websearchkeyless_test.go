@@ -174,3 +174,30 @@ func TestTheSameArticleIsListedOnce(t *testing.T) {
 		t.Fatalf("the same article was listed %d times: %+v", len(results), results)
 	}
 }
+
+// The off-topic sources a real run listed: hits that share no word of the
+// question with their title are not opened when others do.
+//
+// Neuter check: return hits unchanged from byTitleRelevance.
+func TestOffTopicWikipediaHitsAreNotOpened(t *testing.T) {
+	hits := []searchResult{
+		{Title: "List of international presidential trips made by Barack Obama (Wikipedia)"},
+		{Title: "Foreign policy of the Modi government (Wikipedia)"},
+		{Title: "2026 Nepal–Tibet floods (Wikipedia)"},
+		{Title: "List of international prime ministerial trips made by Narendra Modi (Wikipedia)"},
+	}
+	got := byTitleRelevance(hits, "Modi four-country foreign tour trade deals")
+	var titles []string
+	for _, h := range got {
+		titles = append(titles, h.Title)
+	}
+	want := "Foreign policy of the Modi government (Wikipedia) | List of international prime ministerial trips made by Narendra Modi (Wikipedia)"
+	if strings.Join(titles, " | ") != want {
+		t.Fatalf("kept %q", titles)
+	}
+	// Too few titles match to judge: Wikipedia's order stands.
+	few := []searchResult{{Title: "Go (programming language) (Wikipedia)"}, {Title: "YouTube (Wikipedia)"}}
+	if got := byTitleRelevance(few, "golang"); len(got) != 2 || got[0].Title != few[0].Title {
+		t.Fatalf("a query no title matches lost hits: %+v", got)
+	}
+}
