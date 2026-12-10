@@ -469,7 +469,7 @@ func (s *Server) serveConn(conn net.Conn) {
 		PersistedHistory: persisted,
 		NeedsAPIKey:      s.needsAPIKey(),
 		Features:         s.features(),
-		ChatRevision:     chatRev, HandshakeExtras: s.instructionsHandshake(hsReq), // projectinstructions.go
+		ChatRevision:     chatRev, HandshakeExtras: s.handshakeExtras(hsReq), // projectinstructions.go, taskoffer.go
 	}); err != nil {
 		s.logger.Printf("handshake write error: %v", err)
 		return

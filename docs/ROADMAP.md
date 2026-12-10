@@ -60,7 +60,7 @@ decisions frame how Mochiii pursues it:
 | 5 | Delegates to specialist agents | **Partial.** `/team`, `investigate` | measured only; no build planned yet |
 | 6 | Works through several interfaces | **Partial.** Terminal, VS Code | headless runs (P1); channels last (P4) |
 | 7 | Runs persistent background work | **Absent** | the scheduler (P2) |
-| 8 | Recovers from failure and verifies its results | **Met for long tasks**; reported but not gated elsewhere | resume offered after a restart (P2) |
+| 8 | Recovers from failure and verifies its results | **Met for long tasks**; reported but not gated elsewhere | resume offered after a restart (P2, built 2026-12-10) |
 | 9 | Operates securely, locally and remotely | **Met locally**; no remote execution, by design | rules for unattended runs (P1) |
 | 10 | Shows measurable improvement | **The measuring exists**: CI's retrieval eval on every pull request, the task-success eval | every item below names its measure |
 
@@ -80,7 +80,7 @@ the owner's go before it starts.
 | P1 | **One auto-approve rule, decided in the daemon** (built 2026-12-07, owner chose the terminal's rule, `daemon/autorule.go`): every question carries the rule's answer; the terminal and VS Code follow it, and the daemon refuses an auto yes it did not give | the terminal and VS Code decided differently; the level the mandate calls "supervised" needs one rule | done; VS Code Auto now asks before every command, as the terminal does |
 | P2 | **Designed and approved 2026-12-08 ([`EXPERIENCE_DESIGN.md`](EXPERIENCE_DESIGN.md)); E1, E2 and E3 built 2026-12-08** (ledgers record the skills used; the terminal reports what the review kept; `recall` over this project's saved tasks; a skill offered from a finished, kept task, written only on a yes). Round 9 measured it 2026-12-09: with the drafted skills and `recall`, 6 of 12 tasks passed against 11 of 12 without, and `recall` was never called, so it is now offered in long tasks only. **Experience**: the stop reason and the skill used added to long-task ledgers; a read-only `recall` tool over them, with provenance; skills proposed from tasks the finish gate accepted, reviewed as a diff | learning from what worked, without a background process rewriting memory | how often a skill is reused, and the pass rate with it against without |
 | P2 | **Scheduler**: jobs the user defines, run as headless turns by the operating system's own timer; a check before any model call; a ledger of runs; the agent can never create a job | background work | a real timer firing a job in a scratch home; a missing key stopping a job before it spends |
-| P2 | **Resume offered** for a long task a restart interrupted | recovery | a restart drill |
+| P2 | **Built 2026-12-10 ([`RESUME_OFFER.md`](RESUME_OFFER.md)).** **Resume offered** for a long task a restart interrupted: one line at launch for the latest task a crash, a restart or a closed terminal cut off, once per interruption, with `/task resume`, `/task review` and `/task discard` | recovery | a restart drill |
 | P3 | A fallback to another provider; a model per `/team` role; the correction judge turned on | routing and verification | each only through a pre-registered paid comparison |
 | P3 | A browser through an MCP server the user adds, nothing built in | browser work without a new dependency | a harness test |
 | P4 | Messaging channels as thin adapters over headless runs, after a threat model for them | the last interface | — |
