@@ -230,7 +230,9 @@ explicit `/team` command; `/team` in its default shape (researcher, then coder) 
 
 - No browser engine, DOM access or screenshots. `web_fetch` is a plain GET turned into
   text without running JavaScript (`daemon/webfetch.go`, `daemon/webtext.go`).
-  `web_search` reads DuckDuckGo's HTML results (`daemon/websearch.go`).
+  `web_search` reads DuckDuckGo's HTML results (`daemon/websearch.go`); when they refuse it
+  (a bot check, since 2026-12-10), Wikipedia's search API and DuckDuckGo's Instant Answer API
+  (`daemon/websearchkeyless.go`). No key; not a full web search, so no news.
 - **Planned** in [`ROADMAP.md`](ROADMAP.md): a browser through an MCP server the user
   adds, on the existing third-party lane, rather than a built-in dependency.
 

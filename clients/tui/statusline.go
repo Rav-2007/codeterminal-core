@@ -81,6 +81,9 @@ type chatExtras struct {
 	// the question is waiting for takes in (fold.go, 2026-11-27).
 	fold        *foldPoint
 	foldPending int
+	// typedKeys is when the last keys arrived: an Enter right behind another
+	// key is a pasted newline, not a send (typedpaste.go, 2026-12-10).
+	typedKeys typedPasteState
 	// instr is this project's MOCHIII.md: whether to use it, the question that
 	// asks, and /instructions' panel and box (instructions.go, 2026-12-01).
 	instr instructionsUI

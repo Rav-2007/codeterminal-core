@@ -466,7 +466,7 @@ func newChatModel(clientName, workspace, workspaceRoot string, initialHistory []
 	ti.Prompt = promptMark + " " // the prompt's look: promptbox.go
 	ti.PromptStyle = promptChevronStyle
 	ti.TextStyle = userStyle
-	ti.CharLimit = 4000
+	ti.CharLimit = promptCharLimit
 
 	sp := spinner.New()
 	sp.Spinner = spinner.MiniDot
@@ -557,7 +557,7 @@ func (m chatModel) update(msg tea.Msg) (tea.Model, tea.Cmd) { // Update (inline.
 		return m.handleWindowSize(msg)
 
 	case tea.KeyMsg:
-		return m.keyOrCopyView(msg) // copyview.go: /copy answers its own keys, then handleKey
+		return m.keyOrCopyView(runesAreText(msg)) // a typed word is text (typedpaste.go); copyview.go, then handleKey
 
 	case tea.MouseMsg:
 		return m.handleMouse(msg)
@@ -788,10 +788,10 @@ func (m chatModel) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		}
 		return m.interruptTurn()
 	case "enter":
-		// Enter SUBMITS. It accepts a completion only when the user has
-		// actively chosen one with the arrow keys, which is the convention
-		// every editor popup follows.
-		//
+		if m.promptLive() && m.enterIsTypedPaste() {
+			return m.typedPasteNewline() // a pasted newline, not a send: typedpaste.go
+		}
+		// Enter SUBMITS; a completion only when chosen with the arrow keys.
 		// This used to be a byte-for-byte copy of the "tab" arm below, so
 		// Enter on "/help" only rewrote the input to "/help " and ran
 		// nothing. Every no-argument command -- /help, /clear, /git,
