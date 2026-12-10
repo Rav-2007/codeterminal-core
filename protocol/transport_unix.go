@@ -3,7 +3,9 @@
 package protocol
 
 import (
+	"errors"
 	"fmt"
+	"io/fs"
 	"net"
 	"os"
 	"path/filepath"
@@ -74,14 +76,46 @@ func listen(a Address) (net.Listener, error) {
 	if err != nil {
 		return nil, err
 	}
-	if err := os.Chmod(a.Address, 0600); err != nil {
-		_ = ln.Close()
-		return nil, fmt.Errorf("restricting socket permissions: %w", err)
+	if err := restrictSocket(ln, a.Address); err != nil {
+		return nil, err
 	}
 	if ul, ok := ln.(*net.UnixListener); ok {
 		return bufferedListener{ul}, nil
 	}
 	return ln, nil
+}
+
+// ErrSocketLost is in the chain when the socket this process just bound was
+// removed before it could be restricted: another daemon starting for the same
+// address took the path. It is losing a startup race, not a fault, and the
+// daemon reports it as it reports EADDRINUSE (daemon/addrinuse_unix.go).
+var ErrSocketLost = errors.New("the socket was removed as it was bound, by another daemon starting for this address")
+
+// restrictSocket chmods the socket ln was bound to at path to 0600, closing ln
+// on failure.
+//
+// A SOCKET REMOVED BEFORE THE CHMOD IS A LOST RACE (2026-12-09). Seen on CI
+// (#165): a daemon starting beside this one judged the path stale and removed
+// it between the bind and this chmod. That was reported as a broken daemon
+// (exit 1). daemon/startlock_unix.go now keeps daemons of this version from
+// interleaving there; this is the backstop for one that does not take that
+// lock. ln is closed WITHOUT unlinking the path: Go's UnixListener removes its
+// path on Close by default, and the path may by now be the other daemon's
+// freshly bound socket.
+func restrictSocket(ln net.Listener, path string) error {
+	err := os.Chmod(path, 0600)
+	if err == nil {
+		return nil
+	}
+	if errors.Is(err, fs.ErrNotExist) {
+		if ul, ok := ln.(*net.UnixListener); ok {
+			ul.SetUnlinkOnClose(false)
+		}
+		_ = ln.Close()
+		return fmt.Errorf("%w: %v", ErrSocketLost, err)
+	}
+	_ = ln.Close()
+	return fmt.Errorf("restricting socket permissions: %w", err)
 }
 
 // bufferedListener applies socketBufferBytes to every accepted connection.

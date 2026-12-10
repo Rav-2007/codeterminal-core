@@ -382,6 +382,16 @@ func main() {
 		groundedRoot = realRoot
 	}
 
+	// ONE DAEMON AT A TIME PROBES AND BINDS THIS ADDRESS (startlock_unix.go):
+	// held from the stale-socket probe to the bind, so no daemon removes a
+	// socket another has just bound. Released by exit on every path that
+	// leaves below, and explicitly once Listen has returned.
+	releaseStartup, err := acquireStartupLock(addr)
+	if err != nil {
+		logger.Printf("startup lock: %v; starting without it", err)
+		releaseStartup = func() {}
+	}
+
 	if err := reclaimStaleSocket(addr); err != nil {
 		// Losing is not failing. Another daemon already serves this exact
 		// workspace, which is what SHOULD happen when a second window opens the
@@ -399,6 +409,7 @@ func main() {
 	// socket needs and a named pipe has no equivalent of -- see
 	// protocol/transport_unix.go for why that step lives there and not here.
 	ln, err := protocol.Listen(addr)
+	releaseStartup()
 	if err != nil {
 		// THE RACE HALF, and the reason reclaimStaleSocket above is not enough.
 		// That probe closes the SEQUENTIAL window -- a daemon already up when
