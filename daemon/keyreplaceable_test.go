@@ -42,7 +42,7 @@ func TestKeyReplaceableOnlyForKeyFailuresTheStoredKeyCanFix(t *testing.T) {
 			for k, v := range tc.env {
 				t.Setenv(k, v)
 			}
-			if got := keyReplaceable(tc.class); got != tc.want {
+			if got := keyReplaceable(&ModelError{Class: tc.class}); got != tc.want {
 				t.Errorf("keyReplaceable(%s) = %v, want %v", tc.class, got, tc.want)
 			}
 		})

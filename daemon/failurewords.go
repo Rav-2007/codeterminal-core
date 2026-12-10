@@ -33,6 +33,9 @@ func stoppedBecause(err error) string {
 		return "the model provider kept rate-limiting requests through a minute of waiting (give it a minute or two)"
 	case e.Class == ClassAuth:
 		return "the provider rejected the API key (connect a working one with /provider)"
+	case e.perDay:
+		return "the provider's daily request limit for this model ran out (it resets " + resetWords(e.resetIn) +
+			"; another model may still have requests left, see /model)"
 	case e.Class == ClassQuotaExceeded:
 		return "your credit or spending limit with the provider ran out"
 	case e.Class == ClassContextTooLarge:

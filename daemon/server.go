@@ -1084,7 +1084,7 @@ func (s *Server) serveConn(conn net.Conn) {
 			Done:            true,
 			Error:           modelErr.Error() + s.quietModelHint(decision.Slug, modelErr.Class),
 			ErrorClass:      string(modelErr.Class),
-			KeyReplaceable:  keyReplaceable(modelErr.Class),
+			KeyReplaceable:  keyReplaceable(modelErr),
 			Usage:           tally.report(decision.Slug, s.contextWindowFor(decision.Slug)),
 			Spend:           tally.spendReport(),
 		})

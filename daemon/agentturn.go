@@ -269,7 +269,7 @@ func (s *Server) runAgentTurn(
 			Done:            true,
 			Error:           modelErr.Error() + s.quietModelHint(model, modelErr.Class),
 			ErrorClass:      string(modelErr.Class),
-			KeyReplaceable:  keyReplaceable(modelErr.Class),
+			KeyReplaceable:  keyReplaceable(modelErr),
 			Usage:           usageTallyFrom(ctx).report(model, s.contextWindowFor(model)),
 			Spend:           usageTallyFrom(ctx).spendReport(),
 		})

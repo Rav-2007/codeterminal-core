@@ -1205,7 +1205,7 @@ func (m chatModel) handleStreamErr(msg streamErrMsg) (tea.Model, tea.Cmd) {
 		// reader looking for their answer is already looking.
 		role := roleSevered
 		if msg.sent {
-			role = roleUnanswered
+			role = unansweredRole(msg.class) // notanswered.go: a provider's refusal is not a severed link
 		}
 		m.appendTurn(turn{role: role, text: sanitizeText(msg.err.Error() + localFailureHint(msg.class))}) // localmodels.go
 	}
@@ -2790,8 +2790,8 @@ func renderTurnBlock(t turn, width int) string {
 		return renderSystemTurn(t, width) // a tool call's line is drawn from its parts
 	case roleSevered:
 		return renderSevered(t.text, width, severedNotSent)
-	case roleUnanswered:
-		return renderSevered(t.text, width, severedUnanswered)
+	case roleUnanswered, roleProviderRefused, roleDaemonRefused:
+		return renderUnanswered(t, width) // notanswered.go
 	}
 	return ""
 }

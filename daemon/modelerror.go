@@ -112,6 +112,10 @@ type ModelError struct {
 	// (sizeLimitFrom): its limit and the request's size, in tokens. Zero when it
 	// gave no numbers.
 	size sizeLimit
+	// perDay marks a quota that is a daily request limit, and resetIn when the
+	// provider said it resets (quotawindow.go).
+	perDay  bool
+	resetIn time.Duration
 }
 
 func (e *ModelError) Error() string {
@@ -128,6 +132,9 @@ func (e *ModelError) Error() string {
 	}
 	if refusedNotKey(e) {
 		return refusedMessage // failurewords.go: not the key, said so
+	}
+	if e.perDay {
+		return dailyLimitMessage(e.resetIn) // quotawindow.go
 	}
 	if msg, ok := clientMessages[e.Class]; ok {
 		return msg
@@ -306,6 +313,8 @@ func classifyHTTPStatus(status int, statusLine, body string) *ModelError {
 		return &ModelError{Class: ClassPrivacyRefused, detail: detail}
 	case strings.Contains(lower, "unavailable_tier") || strings.Contains(lower, "model_not_allowed") || strings.Contains(lower, "cost_surface_not_allowed"):
 		return &ModelError{Class: ClassUnavailableTier, detail: detail}
+	case quotaWindow(status, lower, detail) != nil:
+		return quotaWindow(status, lower, detail) // quotawindow.go: per minute or per day
 	case isWindowRateLimit(lower):
 		if status == http.StatusRequestEntityTooLarge || strings.Contains(lower, "request too large") {
 			return &ModelError{Class: ClassContextTooLarge, detail: detail, size: sizeLimitFrom(body)}
