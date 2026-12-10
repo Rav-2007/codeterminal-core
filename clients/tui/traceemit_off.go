@@ -22,6 +22,7 @@ type streamTrace struct{}
 
 func newStreamTrace(*tuitrace.Turn) *streamTrace                { return nil }
 func (*streamTrace) dialStart()                                 {}
+func (*streamTrace) dialAgain(error)                            {}
 func (*streamTrace) dialDone(error)                             {}
 func (*streamTrace) requestSent()                               {}
 func (*streamTrace) answered()                                  {}

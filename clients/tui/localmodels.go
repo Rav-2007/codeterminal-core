@@ -195,8 +195,11 @@ func promptCapabilities() []string {
 // switched by another client -- it connects again declaring that. With a
 // cloud provider in force, and with a daemon too old to say, it connects once,
 // exactly as before.
-func connectWithPolicy(clientName string, caps []string) (*daemonSession, error) {
-	sess, err := connectToDaemon(clientName, caps...)
+//
+// It is a question's connection (daemonrestart.go connectForQuestion): in the
+// chat it starts a daemon found gone. st is the question's trace, nil for none.
+func connectWithPolicy(st *streamTrace, clientName string, caps []string) (*daemonSession, error) {
+	sess, err := connectForQuestion(st, clientName, caps...)
 	if err != nil || !hasFeature(sess.handshake, protocol.FeatureLocalModels) {
 		return sess, err
 	}
@@ -219,7 +222,7 @@ func connectOneShot(clientName string, caps []string) (*daemonSession, error) {
 	if len(caps) == 0 {
 		return connectToDaemon(clientName)
 	}
-	return connectWithPolicy(clientName, promptCapabilities())
+	return connectWithPolicy(nil, clientName, promptCapabilities())
 }
 
 // localConnectedText is the connect message for a server on this computer:

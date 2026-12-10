@@ -414,7 +414,7 @@ func streamPromptWith(ctx context.Context, clientName, workspace, prompt, prompt
 		defer st.finish(ctx)
 	}
 	st.dialStart()
-	sess, err := connectWithPolicy(clientName, withInstructionsCap(withFoldCap(promptCapabilities()))) // localmodels.go, fold.go, instructions.go
+	sess, err := connectWithPolicy(st, clientName, withInstructionsCap(withFoldCap(promptCapabilities()))) // localmodels.go, fold.go, instructions.go
 	st.dialDone(err)
 	if err != nil {
 		if ctx.Err() != nil {

@@ -101,7 +101,8 @@ var lockPathFunc = func() string { return protocol.LockPathFor(daemonWorkspaceRo
 // socket, and performs the version handshake. It's shared by both the
 // one-shot client path (main.go) and the interactive chat's streaming
 // goroutine (stream.go), so the transport and handshake are implemented
-// exactly once.
+// exactly once. It never starts a daemon: only a question the chat asks does
+// that, for a daemon found gone (daemonrestart.go connectForQuestion).
 //
 // capabilities is what THIS caller can actually do, not what the binary can.
 // It is a parameter rather than a constant precisely because the two callers
@@ -112,7 +113,7 @@ func connectToDaemon(clientName string, capabilities ...string) (*daemonSession,
 	lockPath := lockPathFunc()
 	lock, err := readLockFile(lockPath)
 	if err != nil {
-		return nil, traceDialErr(tuitrace.ClassNoLockfile, fmt.Errorf("daemon not found (expected a lockfile at %s; start it with: mochiii-daemon): %w", lockPath, err))
+		return nil, traceDialErr(tuitrace.ClassNoLockfile, daemonGone{fmt.Errorf("daemon not found (expected a lockfile at %s; start it with: mochiii-daemon): %w", lockPath, err)})
 	}
 
 	// The lockfile carries the address, transport and all, so this dials what
@@ -122,7 +123,7 @@ func connectToDaemon(clientName string, capabilities ...string) (*daemonSession,
 	addr := protocol.AddressFromLock(lock)
 	conn, err := protocol.Dial(addr)
 	if err != nil {
-		return nil, traceDialErr(tuitrace.ClassUnreachable, fmt.Errorf("could not connect to daemon at %s (it may have crashed or been stopped; restart it and try again): %w", addr, err))
+		return nil, traceDialErr(tuitrace.ClassUnreachable, daemonGone{fmt.Errorf("could not connect to daemon at %s (it may have crashed or been stopped; restart it and try again): %w", addr, err)})
 	}
 
 	enc := json.NewEncoder(conn)

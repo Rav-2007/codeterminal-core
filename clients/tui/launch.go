@@ -31,6 +31,11 @@ func prepareDaemon(workspaceRoot string, launch launchOptions, interactive bool)
 	if !ok {
 		return false
 	}
+	if interactive {
+		// The chat only: a question that finds the daemon gone starts it again
+		// (daemonrestart.go). A script's run must hear that it is gone.
+		restartWhenGone(daemon, config, workspaceRoot)
+	}
 	if !CodeSearch {
 		if launch.forceIndex {
 			note(os.Stderr, "Code search isn't in this build of Mochiii (the static one for musl Linux), so there is nothing to index.\n")

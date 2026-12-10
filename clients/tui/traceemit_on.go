@@ -105,6 +105,17 @@ func (s *streamTrace) dialStart() {
 	s.tr.Emit(tuitrace.StageDial, tuitrace.StatusStart, 0, tuitrace.KindPrompt, tuitrace.ClassNone)
 }
 
+// dialAgain closes a dial that found the daemon gone, as failed with its class,
+// and opens the one after the chat starts the daemon again (daemonrestart.go):
+// that second dial's time includes the restart.
+func (s *streamTrace) dialAgain(gone error) {
+	if s == nil {
+		return
+	}
+	s.tr.Emit(tuitrace.StageDial, tuitrace.StatusFail, time.Since(s.dialAt), tuitrace.KindPrompt, dialClass(gone))
+	s.dialStart()
+}
+
 // dialDone closes the dial: ok, or fail with the class connectToDaemon tagged. A
 // failed dial ends the turn's trace: there is no request to follow.
 func (s *streamTrace) dialDone(err error) {
