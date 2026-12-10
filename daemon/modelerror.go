@@ -126,6 +126,9 @@ func (e *ModelError) Error() string {
 	if e.Class == ClassContextTooLarge && e.size.known() {
 		return e.size.message()
 	}
+	if refusedNotKey(e) {
+		return refusedMessage // failurewords.go: not the key, said so
+	}
 	if msg, ok := clientMessages[e.Class]; ok {
 		return msg
 	}
@@ -239,6 +242,9 @@ var badKeyPhrases = []string{
 	"api key not valid",
 	"api key is invalid",
 	"wrong api key",
+	// Gemini, 2026-12-10: an expired key is a key problem, and must not be
+	// told the key is fine (refusedMessage).
+	"api key expired",
 }
 
 // quotaPhrases identify an exhausted allowance rather than a temporary
