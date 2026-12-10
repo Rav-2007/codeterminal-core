@@ -272,6 +272,7 @@ func (s *Server) withAgentSetup(ctx context.Context, registry *mcp.Registry, mod
 	servers := s.serverInfos(cfg)
 	_, base := s.credentials()
 	places := mcpPlacesFor(ctx)
+	places.unasked = !mentionsMCPSetup(messages) // mcpplaces.go
 	return withSystemNote(messages, agentSetup(daemonVersion, model, base, s.workspace,
 		servers, tools, modeWithholdsLaneB(mode), places, projectHints(s.workspace, servers, places)...))
 }
