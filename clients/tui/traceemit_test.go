@@ -378,6 +378,70 @@ func TestADialFailureHasOneOfTheClosedClasses(t *testing.T) {
 	}
 }
 
+// A QUESTION THE CHAT HAD TO START THE DAEMON FOR (daemonrestart.go): the dial
+// that found it gone is written as failed, with its class, as before, and a
+// second dial follows, whose time includes the restart. Started, the turn goes
+// on as any other under the same id; not started, the second dial fails too.
+//
+// Neuter check: drop st.dialAgain from connectForQuestion, or pass nil for st in
+// stream.go.
+func TestAQuestionThatStartsTheDaemonAgainWritesTheFailedDialThenASecond(t *testing.T) {
+	for _, c := range []struct {
+		name    string
+		started bool
+		want    []string
+	}{
+		{"started", true, []string{"dial start prompt", "dial fail prompt no_lockfile", "dial start prompt", "dial ok prompt",
+			"request_sent start prompt", "request_sent ok prompt", "result_rendered ok"}},
+		{"not started", false, []string{"dial start prompt", "dial fail prompt no_lockfile", "dial start prompt", "dial fail prompt no_lockfile"}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			file := traceRun(t, "1")
+			requests := rawDaemon(t, okHandshake, func(enc *json.Encoder, _ *json.Decoder, _ net.Conn) {
+				_ = enc.Encode(tok("hello"))
+				_ = enc.Encode(done())
+			})
+			answering, absent := lockPathFunc, filepath.Join(t.TempDir(), "absent.lock")
+			lockPathFunc = func() string { return absent }
+			origRestart := daemonRestart
+			t.Cleanup(func() { daemonRestart = origRestart })
+			starts := 0
+			daemonRestart = func() error {
+				starts++
+				if !c.started {
+					return fmt.Errorf("plainzebra-start-failure")
+				}
+				lockPathFunc = answering
+				return nil
+			}
+			msg := stream(t, context.Background(), tuitrace.Begin(), "approve")
+			if _, isDone := msg.(streamDoneMsg); isDone != c.started {
+				t.Fatalf("the turn ended in %T", msg)
+			}
+			turn, got := shape(t, readTrace(t, file))
+			if strings.Join(got, "|") != strings.Join(c.want, "|") {
+				t.Errorf("the lines were\n  %s\nwant\n  %s", strings.Join(got, "\n  "), strings.Join(c.want, "\n  "))
+			}
+			if starts != 1 {
+				t.Errorf("the daemon was started %d times, want 1", starts)
+			}
+			if b, _ := os.ReadFile(file); strings.Contains(string(b), "plainzebra") || strings.Contains(string(b), "lockfile at") {
+				t.Errorf("an error's text is in the trace:\n%s", b)
+			}
+			if !c.started {
+				return
+			}
+			var req map[string]any
+			if err := json.Unmarshal(<-requests, &req); err != nil {
+				t.Fatal(err)
+			}
+			if req["trace"] != turn {
+				t.Errorf("the request names the turn %v, the client's lines say %s", req["trace"], turn)
+			}
+		})
+	}
+}
+
 // The error a failed dial returns is what it was: same text, same chain.
 func TestTheDialErrorsAreExactlyWhatTheyWereWithTheTagOn(t *testing.T) {
 	traceRun(t, "1")

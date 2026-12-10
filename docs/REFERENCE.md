@@ -107,7 +107,7 @@ being asked for that folder. Other options:
 
 - `mochiii --index` (re)builds the folder's index;
 - `mochiii --no-index` (or `MOCHIII_NO_INDEX=1`) skips the offer;
-- `mochiii --stop` stops the folder's background service;
+- `mochiii --stop` stops the folder's background service (a chat still open there starts it again at its next question, as it does after a crash);
 - `mochiii --version` prints the version.
 
 **Troubleshooting:**
