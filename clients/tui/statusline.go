@@ -90,6 +90,8 @@ type chatExtras struct {
 	// exp is the long task this turn is about, so the review it ends in can
 	// be reported to the daemon (experience.go, 2026-12-08).
 	exp experienceUI
+	// rewind is /rewind's list and esc esc's count (rewind.go, 2026-12-11).
+	rewind rewindUI
 }
 
 // connInfo is what the daemon last said it is sending to.
@@ -239,6 +241,10 @@ func (m chatModel) handleSideAnswer(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m.handleCopyView(msg)
 	case foldMsg: // the daemon folded the conversation's older part (fold.go)
 		return m.handleFold(msg)
+	case rewindListMsg: // the questions /rewind can go back to (rewind.go)
+		return m.handleRewindList(msg)
+	case rewindDoneMsg:
+		return m.handleRewindDone(msg)
 	case instructionsResultMsg: // an answer about this project's MOCHIII.md (instructions.go)
 		return m.handleInstructionsResult(msg)
 	case instructionsTurnMsg: // the file's state, as a question's handshake found it

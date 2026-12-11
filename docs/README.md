@@ -1,6 +1,6 @@
 # Documentation index
 
-**102 documents: 91 in `docs/`, 3 in `docs/ARCHIVE/`, and 8 at the repository root.**
+**103 documents: 92 in `docs/`, 3 in `docs/ARCHIVE/`, and 8 at the repository root.**
 
 **This page says which four documents you need first, and then lists every
 other one.**
@@ -160,6 +160,7 @@ on every push**. Editing a status cell in one of them changes what CI asserts.
 | [`EXPERIENCE_DESIGN.md`](EXPERIENCE_DESIGN.md) | Experience (roadmap P2): long-task ledgers record the skills used and what the person kept, a read-only `recall` over this project's past tasks, and skills proposed from finished tasks, written only on a yes. **Approved 2026-12-08; E1, E2 and E3 built.** |
 | [`RESUME_OFFER.md`](RESUME_OFFER.md) | Offering to resume a long task that was cut off (roadmap P2): one line at launch for the project's latest task when a crash, a restart or a closed terminal cut it off, once per interruption. **Approved and built 2026-12-10.** |
 | [`SCHEDULER.md`](SCHEDULER.md) | Scheduled jobs (roadmap P2): `mochiii jobs add` makes a headless question the system's own timer runs (systemd, launchd; Windows next), capped, checked before any model call, recorded per run; only a person at a terminal makes one, and the threat model says why. **Approved and built 2026-12-10.** |
+| [`REWIND.md`](REWIND.md) | Rewind in the terminal (terminal plan PR 6): `/rewind` or esc esc goes back to before an earlier question, the conversation, the files its answers changed, or both; `/undo` puts back the last answer's files. Named by place from the end, checked against the chat's revision; a file changed since is never overwritten. **Built 2026-12-11.** |
 
 ---
 ## Releases

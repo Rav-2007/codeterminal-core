@@ -643,7 +643,7 @@ commands send a mode the daemon enforces ([Long tasks](#long-tasks)).
 /pr 31 log             # (TUI) why a pull request's CI failed, attached to your next question
 
 /help /mcp-server /explain /test /doc /security
-/review /plan /run /clear /compact /context /git /init /search /mouse /copy /exit
+/review /plan /run /clear /rewind /undo /compact /context /git /init /search /mouse /copy /exit
 ```
 
 **Usage.** `/usage` answers from the provider's own bill, not an estimate. It shows
@@ -2035,3 +2035,24 @@ through `editapply.PrepareEdit` (exact-match, ambiguity-refuse, workspace
 confinement, secret-file refusal, syntax gate) before writing + backing it
 up, and the panel shows whatever the daemon reports — a success line with
 the backup dir, or the exact refusal string, file untouched either way.
+
+## Rewind (terminal)
+
+`/rewind`, or esc twice with nothing running and nothing typed, lists this chat's
+questions, newest first. Choose one with enter, then:
+
+- `c` (or enter): the conversation and the files go back to before it;
+- `o`: the conversation only;
+- `f`: the files only.
+
+The files are what Mochiii's review applied (restored, or removed if the edit
+made them), and what the agent deleted or moved for this chat. A file changed
+since is never overwritten; it is named and left as it is. Changes made outside
+review (a command's own writes, git, your editing) are not undone. The chosen
+question comes back to the prompt.
+
+`/undo` puts back the files the last answer changed and keeps the conversation.
+
+Questions from before this window opened (a chat resumed from `/history`) rewind
+the conversation only, and nothing before a summary of earlier messages can be
+rewound. See [`REWIND.md`](REWIND.md).

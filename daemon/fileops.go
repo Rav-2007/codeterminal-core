@@ -210,6 +210,10 @@ type trashEntry struct {
 	Display   string    `json:"display"`
 	DeletedAt time.Time `json:"deleted_at"`
 	Folder    bool      `json:"folder,omitempty"`
+	// Surface and Window are the chat whose agent deleted it (chatscope.go), so
+	// a rewind puts back its own chat's deletes and no other's (rewind.go).
+	Surface string `json:"surface,omitempty"`
+	Window  string `json:"window,omitempty"`
 }
 
 func newTrashID() string {
@@ -219,10 +223,11 @@ func newTrashID() string {
 }
 
 // moveToTrash moves t into its trash and records where it came from.
-func moveToTrash(t opTarget) (trashEntry, error) {
+func moveToTrash(t opTarget, sc chatScope) (trashEntry, error) {
 	root := trashRootFor(t)
 	pruneTrash(root)
-	entry := trashEntry{ID: newTrashID(), Original: t.abs, Display: t.display, DeletedAt: time.Now().UTC()}
+	entry := trashEntry{ID: newTrashID(), Original: t.abs, Display: t.display, DeletedAt: time.Now().UTC(),
+		Surface: string(sc.Surface), Window: sc.Window}
 	if info, err := os.Lstat(t.abs); err == nil && info.IsDir() {
 		entry.Folder = true
 	}
@@ -329,7 +334,7 @@ func (s *Server) fileOpTools(proposals *proposalSink, mode string) []mcp.Builtin
 				Destructive: true,
 			},
 			Handler: func(ctx context.Context, raw json.RawMessage) (mcp.Result, error) {
-				return s.builtinDelete(raw, proposals)
+				return s.builtinDelete(ctx, raw, proposals)
 			},
 		},
 		{
@@ -343,7 +348,7 @@ func (s *Server) fileOpTools(proposals *proposalSink, mode string) []mcp.Builtin
 				Destructive: true,
 			},
 			Handler: func(ctx context.Context, raw json.RawMessage) (mcp.Result, error) {
-				return s.builtinMove(raw, proposals)
+				return s.builtinMove(ctx, raw, proposals)
 			},
 		},
 		{
@@ -362,7 +367,7 @@ func (s *Server) fileOpTools(proposals *proposalSink, mode string) []mcp.Builtin
 	}
 }
 
-func (s *Server) builtinDelete(raw json.RawMessage, proposals *proposalSink) (mcp.Result, error) {
+func (s *Server) builtinDelete(ctx context.Context, raw json.RawMessage, proposals *proposalSink) (mcp.Result, error) {
 	var args struct {
 		Path string `json:"path"`
 	}
@@ -384,7 +389,7 @@ func (s *Server) builtinDelete(raw json.RawMessage, proposals *proposalSink) (mc
 	if err := refuseInside(t); err != nil {
 		return toolError("not deleted: %v", err)
 	}
-	entry, err := moveToTrash(t)
+	entry, err := moveToTrash(t, s.scope(ctx))
 	if err != nil {
 		return toolError("%v", err)
 	}
@@ -400,7 +405,7 @@ func (s *Server) builtinDelete(raw json.RawMessage, proposals *proposalSink) (mc
 		"puts it back.", what, t.display, entry.ID)}, nil
 }
 
-func (s *Server) builtinMove(raw json.RawMessage, proposals *proposalSink) (mcp.Result, error) {
+func (s *Server) builtinMove(ctx context.Context, raw json.RawMessage, proposals *proposalSink) (mcp.Result, error) {
 	var args struct {
 		From string `json:"from"`
 		To   string `json:"to"`
@@ -437,6 +442,7 @@ func (s *Server) builtinMove(raw json.RawMessage, proposals *proposalSink) (mcp.
 	if err := os.Rename(from.abs, to.abs); err != nil {
 		return toolError("not moved: %v", err)
 	}
+	recordMove(from, to, s.scope(ctx)) // so a rewind can take it back (rewind.go)
 	if from.project && to.project {
 		proposals.mirrorMove(from.rel, to.rel)
 	} else if from.project {

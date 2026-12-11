@@ -107,6 +107,8 @@ func (m chatModel) handleExtraSlash(name, args string) (tea.Model, tea.Cmd) {
 		return m.skillsCommand(args) // skills.go
 	case "jobs":
 		return m.jobsCommand(args) // jobsview.go
+	case "rewind", "undo":
+		return m.rewindCommand(name == "undo") // rewind.go
 	case "forget":
 		n, err := strconv.Atoi(args)
 		if err != nil || n < 1 {

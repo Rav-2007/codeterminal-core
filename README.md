@@ -248,7 +248,7 @@ Switch provider or model at any time with `/provider` and `/model`.
 
 ## Commands
 
-Type `/` in the chat to see them all.
+Type `/` in the chat to see them all. `/rewind` (or esc twice) goes back to before an earlier question, and puts back the files its answers changed.
 
 | Command | What it does |
 |---|---|

@@ -120,6 +120,9 @@ func (m chatModel) keyOrCopyView(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		if msg.Type == tea.KeyCtrlAt && !msg.Alt {
 			return m.toggleAutoApprove() // ctrl+space, in every state (autoapprove.go)
 		}
+		if next, cmd, done := m.rewindKey(msg); done { // /rewind's list, esc esc (rewind.go)
+			return next, cmd
+		}
 		return m.handleKey(msg)
 	case copyViewShowing:
 		switch msg.String() {

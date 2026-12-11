@@ -19,6 +19,8 @@ type HistoryExtras struct {
 	// earlier messages the client sent (HistoryRequestExtras.Folded) in place of
 	// the summary standing in for them. Additive.
 	FoldedSaved bool `json:"folded_saved,omitempty"`
+	// Rewind is HistoryRewind's answer (rewind.go). Additive.
+	Rewind *RewindResult `json:"rewind,omitempty"`
 }
 
 // TokenExtras is embedded in TokenResponse.
@@ -41,6 +43,8 @@ type HistoryRequestExtras struct {
 	// for a chat that was never saved and begins with a summary; ignored
 	// otherwise. Additive.
 	Folded []Turn `json:"folded,omitempty"`
+	// Rewind is HistoryRewind's request (rewind.go). Additive.
+	Rewind *RewindRequest `json:"rewind,omitempty"`
 }
 
 // HandshakeExtras is embedded in HandshakeResponse.
