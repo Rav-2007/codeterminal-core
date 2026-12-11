@@ -68,7 +68,7 @@ func newCLITest(t *testing.T, input string, terminal bool) *cliTest {
 	now := time.Date(2026, 12, 10, 8, 0, 0, 0, time.Local)
 	c.env = jobsEnv{in: strings.NewReader(input), out: c.out, err: c.err, terminal: terminal, timer: c.timer,
 		now:     func() time.Time { return now },
-		program: func() (string, error) { return "/opt/mochiii/mochiii", nil },
+		program: func() (string, error) { return testProgram, nil },
 		environ: func() []string {
 			return []string{"HOME=" + home, "PATH=/usr/bin:/bin", "MOCHIII_API_KEY=sk-in-the-shell", "LANG=C.UTF-8"}
 		},
@@ -121,7 +121,7 @@ func TestAddingAJobShowsItAndAsksFirst(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if j.Root != c.root || j.Program != "/opt/mochiii/mochiii" || j.Schedule != "weekdays 09:00" || j.MaxTokens != jobDefaultMaxTokens {
+	if j.Root != c.root || j.Program != testProgram || j.Schedule != "weekdays 09:00" || j.MaxTokens != jobDefaultMaxTokens {
 		t.Errorf("the job: %+v", j)
 	}
 	if slices.ContainsFunc(j.Env, func(kv string) bool { return strings.HasPrefix(kv, "MOCHIII_") }) {

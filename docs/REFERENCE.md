@@ -332,7 +332,7 @@ never do and ends it at its limits, and the exit code is 0 done, 1 error, 2 usag
 missing, 5 not finished (a limit, or an unfinished `--task`), 130 interrupted. `--output
 stream-json` writes one JSON object per event; text piped in is attached to the question; a run
 stops the background service it started. [`HEADLESS.md`](HEADLESS.md) has the flags, the JSON and
-a GitHub Actions sample. A run with no key stored stops before sending (`error:no_key`). `mochiii jobs add <name> --schedule "weekdays 09:00" -p "…"` runs one on a schedule, by the system's own timer (Linux, macOS); `mochiii jobs` lists them, `run`, `show [--diff]` and `remove` the rest ([`SCHEDULER.md`](SCHEDULER.md)).
+a GitHub Actions sample. A run with no key stored stops before sending (`error:no_key`). `mochiii jobs add <name> --schedule "weekdays 09:00" -p "…"` runs one on a schedule, by the system's own timer (Linux, macOS, Windows); `mochiii jobs` lists them, `run`, `show [--diff]` and `remove` the rest ([`SCHEDULER.md`](SCHEDULER.md)).
 
 **Daemon flags**
 
