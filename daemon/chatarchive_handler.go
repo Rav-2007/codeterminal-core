@@ -155,6 +155,18 @@ func (s *Server) handleHistory(ctx context.Context, enc *json.Encoder, req proto
 		}
 		reply(resp)
 
+	case protocol.HistoryRewind:
+		resp, err := s.handleRewind(ctx, req.Rewind) // rewind.go
+		if errors.Is(err, errRewindMoved) {
+			reply(protocol.HistoryResponse{Error: err.Error()})
+			return
+		}
+		if err != nil {
+			fail("rewinding this chat", err)
+			return
+		}
+		reply(resp)
+
 	case protocol.HistoryDelete:
 		// The link may still name the deleted chat. That is harmless by
 		// construction: listChats counts a link as "saved" only while its chat
@@ -166,7 +178,7 @@ func (s *Server) handleHistory(ctx context.Context, enc *json.Encoder, req proto
 		reply(protocol.HistoryResponse{})
 
 	default:
-		reply(protocol.HistoryResponse{Error: "unknown history action; use list, save, show, resume, delete, bookmark, unbookmark, compact or current"})
+		reply(protocol.HistoryResponse{Error: "unknown history action; use list, save, show, resume, delete, bookmark, unbookmark, compact, current or rewind"})
 	}
 }
 

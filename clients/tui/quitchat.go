@@ -66,6 +66,7 @@ func (m chatModel) quitNow(erase bool) (tea.Model, tea.Cmd) {
 	// In inline mode the program's own lines are cleared on the way out, so
 	// the terminal is left with the chat and not a prompt box under it.
 	m.inline.quitting = m.inline.on
+	unpinRewind() // the backups this window kept for /rewind (rewind.go)
 	if erase {
 		return m, eraseThenQuit(m.clientName)
 	}

@@ -619,6 +619,9 @@ func (s *Server) features() []string {
 	if s.memory != nil && foldEnabled() { // a fold rewrites the stored chat (fold.go)
 		out = append(out, protocol.FeatureFold)
 	}
+	if s.memory != nil { // a rewind cuts the stored chat (rewind.go)
+		out = append(out, protocol.FeatureRewind)
+	}
 	if _, base := s.credentials(); isLoopbackBase(base) {
 		out = append(out, protocol.FeatureLocalInForce) // localfit.go: a model on this machine
 	}

@@ -120,6 +120,9 @@ func (m chatModel) keyOrCopyView(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		if msg.Type == tea.KeyCtrlAt && !msg.Alt {
 			return m.toggleAutoApprove() // ctrl+space, in every state (autoapprove.go)
 		}
+		if next, cmd, done := m.rewindKey(msg); done { // /rewind's list, esc esc (rewind.go)
+			return next, cmd
+		}
 		// The @ list of files takes its keys while it shows, and follows the
 		// @word under the cursor after every other key (mention.go).
 		if next, cmd, done := m.mentionKey(msg); done {

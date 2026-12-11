@@ -107,6 +107,9 @@ func pruneBackupSessions(backupsRoot string, keep int) {
 			log.Printf("editapply: refusing to prune %q (would escape backups root %q)", candidate, backupsRoot)
 			continue
 		}
+		if pinnedRecently(candidate) {
+			continue // a chat window may still rewind to it (PinBackupSession)
+		}
 		lockfile := filepath.Join(candidate, ".in-flight")
 		if stat, err := os.Stat(lockfile); err == nil {
 			if time.Since(stat.ModTime()) < 2*time.Hour {
@@ -428,4 +431,75 @@ func CreatedDirsInSession(sessionDir string) ([]string, error) {
 		return strings.Count(dirs[i], string(filepath.Separator)) > strings.Count(dirs[j], string(filepath.Separator))
 	})
 	return dirs, nil
+}
+
+// PINS: A SESSION A CHAT MAY STILL REWIND TO (docs/REWIND.md).
+//
+// The terminal's rewind puts back what a question's review changed by undoing
+// that review's backup session, so the session must outlive the five newest
+// that pruning keeps for as long as the chat it belongs to is open. The window
+// that made it pins it with a file named for the window; the window unpins its
+// sessions when its chat is cleared or it closes. A pin older than pinKeep is
+// ignored, so a window that crashed holds nothing for long.
+
+// pinKeep is how long a pin keeps a session from pruning.
+const pinKeep = 24 * time.Hour
+
+const pinPrefix = "pin-"
+
+// pinNameOK keeps a pin's name to what a window id is -- 8 to 32 lowercase hex
+// digits, the daemon's windowPattern -- so a pin's name is never a path.
+func pinNameOK(window string) bool {
+	if len(window) < 8 || len(window) > 32 {
+		return false
+	}
+	for _, r := range window {
+		if !(r >= '0' && r <= '9' || r >= 'a' && r <= 'f') {
+			return false
+		}
+	}
+	return true
+}
+
+// PinBackupSession keeps sessionDir from pruning while window may rewind to it.
+func PinBackupSession(sessionDir, window string) error {
+	if !pinNameOK(window) {
+		return fmt.Errorf("pinning a backup session: %q is not a window id", window)
+	}
+	return os.WriteFile(filepath.Join(sessionDir, pinPrefix+window), []byte("rewind"), 0644)
+}
+
+// UnpinBackupSessions takes window's pins off every session of the project.
+// Best effort: a pin left behind expires.
+func UnpinBackupSessions(realWorkspaceRoot, window string) {
+	if !pinNameOK(window) {
+		return
+	}
+	base := filepath.Join(realWorkspaceRoot, ".mochiii", "backups")
+	entries, err := os.ReadDir(base)
+	if err != nil {
+		return
+	}
+	for _, e := range entries {
+		if e.IsDir() {
+			_ = os.Remove(filepath.Join(base, e.Name(), pinPrefix+window))
+		}
+	}
+}
+
+// pinnedRecently reports whether a session holds a pin younger than pinKeep.
+func pinnedRecently(sessionDir string) bool {
+	entries, err := os.ReadDir(sessionDir)
+	if err != nil {
+		return false
+	}
+	for _, e := range entries {
+		if !strings.HasPrefix(e.Name(), pinPrefix) || e.IsDir() {
+			continue
+		}
+		if info, err := e.Info(); err == nil && time.Since(info.ModTime()) < pinKeep {
+			return true
+		}
+	}
+	return false
 }

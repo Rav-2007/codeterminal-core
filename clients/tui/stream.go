@@ -179,6 +179,7 @@ type resetOkMsg struct{ rev string }
 // startStream), in its own goroutine, returning a Cmd that reports only
 // failure via resetErrMsg.
 func startReset(ctx context.Context, clientName string, ch chan tea.Msg) tea.Cmd {
+	unpinRewind() // the chat these backups were kept for is going (rewind.go)
 	return func() tea.Msg {
 		go resetHistoryOnDaemon(ctx, clientName, ch)
 		return <-ch

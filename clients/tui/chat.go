@@ -70,12 +70,12 @@ const (
 type turn struct {
 	role turnRole
 	text string
+	mark *rewindMark // a question's: what its reviews changed, for /rewind (rewind.go)
 	// reasoning holds a reasoning-tier model's thinking tokens for an assistant
 	// turn (see protocol.TokenResponse.Reasoning), accumulated SEPARATELY from
 	// text. It is rendered as a dimmed "thinking" block above the answer and is
 	// NEVER folded into text: text is what gets echoed as the answer and carried
-	// back as history, and thinking must not enter either (Fix 14). Empty for a
-	// non-reasoning turn, which renders exactly as before.
+	// back as history, and thinking must not enter either (Fix 14). Empty if none.
 	reasoning string
 	// incomplete is the protocol.IncompleteInfo.Reason slug when THIS assistant
 	// turn was cut off rather than finished. Carried back to the daemon by
@@ -604,7 +604,7 @@ func (m chatModel) update(msg tea.Msg) (tea.Model, tea.Cmd) { // Update (inline.
 	case setupTiersMsg:
 		return m.handleSetupTiers(msg)
 
-	case modelChoiceMsg, connInfoMsg, accountMsg, rulesResultMsg, githubResultMsg, localServersMsg, localFitMsg, localCheckMsg, rateWaitTickMsg, approvalLostMsg, copyViewMsg, foldMsg, instructionsResultMsg, instructionsTurnMsg, taskReviewedMsg, skillDraftMsg, mentionLookupMsg, mentionFilesMsg, attachedReportMsg, mentionsNotSentMsg:
+	case modelChoiceMsg, connInfoMsg, accountMsg, rulesResultMsg, githubResultMsg, localServersMsg, localFitMsg, localCheckMsg, rateWaitTickMsg, approvalLostMsg, copyViewMsg, foldMsg, instructionsResultMsg, instructionsTurnMsg, taskReviewedMsg, skillDraftMsg, mentionLookupMsg, mentionFilesMsg, attachedReportMsg, mentionsNotSentMsg, rewindListMsg, rewindDoneMsg:
 		return m.handleSideAnswer(msg)
 
 	case mcpResultMsg:
@@ -2654,7 +2654,7 @@ func (m chatModel) finishReview() (tea.Model, tea.Cmd) {
 	if m.reviewApplied > 0 {
 		lines = append(lines, fmt.Sprintf("  backups: %s (restore with: edits undo)", m.reviewBackupDir))
 	}
-	m.appendTurn(turn{role: roleSystem, text: strings.Join(lines, "\n")})
+	m.appendTurn(m.withReviewMark(turn{role: roleSystem, text: strings.Join(lines, "\n")})) // rewind.go
 	// A spec the user just accepted becomes the one they are working to.
 	if msg := m.activateAppliedSpec(); msg != "" {
 		m.appendTurn(turn{role: roleSystem, text: msg})
@@ -3172,7 +3172,7 @@ var unselectedItemStyle = lipgloss.NewStyle().Foreground(lipgloss.Color("252"))
 func (m chatModel) renderSlashPopup() (string, int) {
 	matches := m.slashMatches()
 	if len(matches) == 0 {
-		return m.mentionPopup() // the @ list of files, when there is one (mention.go)
+		return m.rewindOrMentionPopup() // the /rewind list, else the @ list of files (rewind.go, mention.go)
 	}
 	idx := min(max(m.autocompleteIdx, 0), len(matches)-1)
 	// ONLY THE ROWS ROUND THE HIGHLIGHT ARE DRAWN (slashpopup.go): all 37, in
