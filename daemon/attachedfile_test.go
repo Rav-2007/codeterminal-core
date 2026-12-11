@@ -8,6 +8,7 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -242,6 +243,9 @@ func TestAForgedFenceInAMentionedFileIsNeutralized(t *testing.T) {
 
 // A name with a quote or an angle bracket cannot end the tag it is put in.
 func TestAFileNameCannotBreakItsTag(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip(`Windows keeps no name with " < or >, so none can reach a tag there`)
+	}
 	name := `we"ird><x.go`
 	s := mentionProject(t, map[string]string{name: "package x\n"})
 	got, report := attachTo(t, s, "q", mention(name, ""))
