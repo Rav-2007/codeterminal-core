@@ -16,6 +16,8 @@ import (
 	"strings"
 	"sync"
 
+	"golang.org/x/image/webp"
+
 	"mochiii/editapply"
 	"mochiii/protocol"
 )
@@ -35,15 +37,16 @@ import (
 //     the project except a credential location (outsideReadRefusal), because the
 //     user named it;
 //   - its size on disk, at most maxImageFileBytes;
-//   - its first bytes: PNG, JPEG or GIF. WebP is refused by name: decoding it
-//     would take a new dependency;
-//   - its dimensions, from the header alone (image.DecodeConfig), at most
+//   - its first bytes: PNG, JPEG, GIF or WebP (golang.org/x/image/webp, the
+//     Go team's decoder, pure Go; an animated WebP is refused);
+//   - its dimensions, from the header alone (DecodeConfig), at most
 //     maxImagePixels -- so a small file that claims to be enormous (a
 //     decompression bomb) never reaches the decoder.
 //
 // Then it is decoded, scaled to at most imageLongSide on its long side by
 // shrinkImage (an area average, no dependency), and encoded again: PNG as PNG,
-// JPEG as JPEG, GIF as a PNG of its first frame. Encoding it again is what
+// JPEG as JPEG, GIF as a PNG of its first frame, WebP as PNG (lossless, keeps
+// transparency; the 4 MB fallback below makes a photo a JPEG). Encoding it again is what
 // drops EXIF, GPS and every other chunk the file carried.
 
 const (
@@ -185,25 +188,32 @@ func prepareImage(data []byte) (part imagePart, refused string) {
 	format := imageFormat(data)
 	switch format {
 	case "":
-		return part, "it is not a PNG, JPEG or GIF image"
-	case "webp":
-		return part, "WebP images are not taken yet: save it as PNG or JPEG"
+		return part, "it is not a PNG, JPEG, GIF or WebP image"
 	}
-	cfg, _, err := image.DecodeConfig(bytes.NewReader(data))
+	var cfg image.Config
+	var err error
+	if format == "webp" {
+		cfg, err = webp.DecodeConfig(bytes.NewReader(data))
+	} else {
+		cfg, _, err = image.DecodeConfig(bytes.NewReader(data))
+	}
 	if err != nil {
-		return part, "it could not be read as an image"
+		return part, imageUnreadable(format, data)
 	}
 	if cfg.Width <= 0 || cfg.Height <= 0 || int64(cfg.Width)*int64(cfg.Height) > maxImagePixels {
 		return part, fmt.Sprintf("it is %d×%d, more than the %d megapixels an image may have", cfg.Width, cfg.Height, maxImagePixels/1_000_000)
 	}
 	var img image.Image
-	if format == "gif" {
+	switch format {
+	case "gif":
 		img, err = gif.Decode(bytes.NewReader(data)) // the first frame
-	} else {
+	case "webp":
+		img, err = webp.Decode(bytes.NewReader(data))
+	default:
 		img, _, err = image.Decode(bytes.NewReader(data))
 	}
 	if err != nil {
-		return part, "it could not be read as an image"
+		return part, imageUnreadable(format, data)
 	}
 	w, h := img.Bounds().Dx(), img.Bounds().Dy()
 	if long := max(w, h); long > imageLongSide {
@@ -454,4 +464,20 @@ var imageSizePhrases = []string{"exceed", "too large", "too big", "maximum size"
 
 func noVisionError(model string) *ModelError {
 	return (&ModelError{Class: ClassNoVision, detail: "the model takes no images: " + model}).withModelName(model)
+}
+
+// imageUnreadable is why a picture that passed its first-bytes check could not
+// be read. An animated WebP is named: the decoder takes still pictures only.
+func imageUnreadable(format string, data []byte) string {
+	if format == "webp" && webpAnimated(data) {
+		return "it is an animated WebP: save one frame as PNG"
+	}
+	return "it could not be read as an image"
+}
+
+// webpAnimated reports whether a WebP's extended header (VP8X) sets the
+// animation flag: RIFF size WEBP, then the VP8X chunk, whose first payload byte
+// carries the flags, animation being 0x02.
+func webpAnimated(data []byte) bool {
+	return len(data) >= 21 && bytes.Equal(data[12:16], []byte("VP8X")) && data[20]&0x02 != 0
 }

@@ -90,12 +90,12 @@ func TestImageFormatByItsFirstBytes(t *testing.T) {
 //
 // Neuter check: make prepareImage's "" case fall through.
 func TestAFileThatIsNotAnImageIsRefused(t *testing.T) {
-	if _, why := prepareImage([]byte("just text, named .png")); !strings.Contains(why, "not a PNG, JPEG or GIF") {
+	if _, why := prepareImage([]byte("just text, named .png")); !strings.Contains(why, "not a PNG, JPEG, GIF or WebP") {
 		t.Errorf("a text file was not refused as one: %q", why)
 	}
 	webp := []byte("RIFF\x10\x00\x00\x00WEBPVP8 \x00\x00\x00\x00")
-	if _, why := prepareImage(webp); !strings.Contains(why, "WebP") {
-		t.Errorf("WebP was not refused by name: %q", why)
+	if _, why := prepareImage(webp); why != "it could not be read as an image" {
+		t.Errorf("a broken WebP was not refused as unreadable: %q", why)
 	}
 }
 
