@@ -719,6 +719,8 @@ func FuzzAnAnswerDraws(f *testing.F) {
 		"| a | b |\n|:-:|--:|\n| **c** | `d` |\n",
 		"> > > deep\n>\n- [ ] a\n  1) b\n\n---\n# h\n```\ncode\n",
 		"<<<<<<< SEARCH\nold\n=======\nnew\n>>>>>>> REPLACE\n",
+		physicsAnswer,
+		"$\\vec{F}_{ij}$ \\(\\frac{a}{\\sqrt[3]{b}}\\) $$x^{\\prime}$$ $5 and $10\n$$\n\\begin{pmatrix}a&b\\\\c&d\\end{pmatrix}\n",
 	} {
 		f.Add(doc, 80)
 		f.Add(doc, 3)
