@@ -103,7 +103,7 @@ func TestAddingAJobShowsItAndAsksFirst(t *testing.T) {
 		t.Fatalf("exit %d\n%s%s", code, c.out, c.err)
 	}
 	for _, want := range []string{
-		"A job for ~/work/api:",
+		"A job for " + filepath.FromSlash("~/work/api") + ":",
 		"morning-tests  weekdays at 09:00 (next: Thu 10 Dec 09:00)",
 		`asks           "Run the tests; say which fail."`,
 		"may            read and search the project, propose changes, run its build and tests in a private copy, sandboxed",
@@ -260,7 +260,7 @@ func TestRemovingAJobTakesItsTimerFirst(t *testing.T) {
 	if !slices.Equal(c.timer.removes, []string{"nightly"}) || !slices.Equal(c.timer.folderAtRemove, []bool{true}) {
 		t.Errorf("the timer was removed %v, with the folder there: %v", c.timer.removes, c.timer.folderAtRemove)
 	}
-	if !strings.Contains(yes.out.String(), "Remove the job nightly (weekdays at 09:00, in ~/work/api) and its 0 run records? [y/N]") {
+	if !strings.Contains(yes.out.String(), "Remove the job nightly (weekdays at 09:00, in "+filepath.FromSlash("~/work/api")+") and its 0 run records? [y/N]") {
 		t.Errorf("the question: %s", yes.out)
 	}
 	if code := yes.jobs("remove", "nightly"); code != exitError {
@@ -283,8 +283,8 @@ func TestListAndShowSayWhatRan(t *testing.T) {
 	if code := list.jobs(); code != exitDone {
 		t.Fatal(list.err)
 	}
-	for _, want := range []string{"nightly  ~/work/api", "weekdays at 09:00 · next Thu 10 Dec 09:00",
-		"last run 1h ago: done · 41k tokens · $0.02", "the program this job starts is gone (/opt/mochiii/mochiii)"} {
+	for _, want := range []string{"nightly  " + filepath.FromSlash("~/work/api"), "weekdays at 09:00 · next Thu 10 Dec 09:00",
+		"last run 1h ago: done · 41k tokens · $0.02", "the program this job starts is gone (" + testProgram + ")"} {
 		if !strings.Contains(list.out.String(), want) {
 			t.Errorf("the list lacks %q:\n%s", want, list.out)
 		}

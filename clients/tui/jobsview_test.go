@@ -208,13 +208,13 @@ func TestTheLaunchNotesThisProjectsJobRuns(t *testing.T) {
 	now := time.Now()
 	saveTestJob(t, "nightly", "/workspace")
 	writeTestRun(t, "nightly", twoHoursAgo(now), runDone, aDoneResult("ok"))
-	m := newTestModel()
+	m := newTestModelWithRoot(testRoot("/workspace"))
 	before := len(m.turns)
 	m.noteAtLaunch(nil, now)
 	if len(m.turns) != before+1 || m.turns[before].role != roleSystem || !strings.HasPrefix(m.turns[before].text, "◷ Job nightly ran 2h ago") {
 		t.Fatalf("the launch added %d turn(s): %+v", len(m.turns)-before, m.turns[before:])
 	}
-	m = newTestModel()
+	m = newTestModelWithRoot(testRoot("/workspace"))
 	m.noteAtLaunch(nil, now)
 	if len(m.turns) != before {
 		t.Error("the second launch said it again")
@@ -225,7 +225,7 @@ func TestTheLaunchNotesThisProjectsJobRuns(t *testing.T) {
 // said locally and never sent to the model.
 func TestJobsInTheChat(t *testing.T) {
 	jobsTestHome(t)
-	m := enterLine(newTestModel(), "/jobs")
+	m := enterLine(newTestModelWithRoot(testRoot("/workspace")), "/jobs")
 	last := m.turns[len(m.turns)-1]
 	if !strings.HasPrefix(last.text, "This project has no scheduled jobs.") || !last.local {
 		t.Errorf("/jobs with none: %+v", last)
