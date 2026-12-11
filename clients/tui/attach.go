@@ -64,7 +64,7 @@ func (m *chatModel) attachOutput(name, output string) string {
 // What it made of them is ITS line, drawn when its answer says, so none is
 // drawn for them here.
 func (m *chatModel) takeAttached() []protocol.AttachedOutput {
-	files := m.mentionedFiles()
+	files := append(m.mentionedFiles(), m.takeImages()...) // images.go
 	if len(m.attached) == 0 {
 		return files
 	}

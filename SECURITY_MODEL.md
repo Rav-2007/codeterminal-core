@@ -1576,3 +1576,18 @@ Implemented and gate-green as of 2026-08-01, with the residuals above accepted o
 the stated conditions. As everywhere else in this program, **nothing here is
 founder-closed** — this document exists to make that call reviewable rather than
 to pre-empt it.
+
+## Images sent with a question (terminal, 2026-12-11)
+
+A picture attached in the terminal ([`docs/IMAGES.md`](docs/IMAGES.md)) goes to the model
+provider **as it is**: the secret scrubber reads text, and a key visible in a screenshot is
+not found by it. The first picture in a run says so under the prompt. What the daemon does hold:
+
+| | |
+|---|---|
+| Where a picture is read from | a project path only through `read_file`'s gate; any other path the user named, except a credential location (`outsideReadRefusal`, judged as written and where a link leads) |
+| A decompression bomb | dimensions read from the header first; over 50 megapixels is refused before decoding; at most 20 MB read |
+| Metadata | every picture is decoded and encoded again, so EXIF, GPS and text chunks never leave |
+| A clipboard picture | written by the client to `<user cache>/mochiii/clipboard/` (0700 folder, 0600 file), never a shared `/tmp` name; removed after a day |
+| Storage | never: the chat keeps the `[image 1: name]` label, not the picture |
+| A model that cannot see | learned from its refusal and then refused before sending; the picture is never silently dropped |

@@ -111,6 +111,10 @@ var fileKindSites = map[string]struct {
 	"daemon/spend.go": {nonSourceFormat, 1},
 	// ".json", the name of a move record rewind can take back (2026-12-11).
 	"daemon/rewind.go": {nonSourceFormat, 1},
+	// Whether a pasted path names a picture (.png, .jpg, .gif, .webp), to make
+	// it a chip (2026-12-11). An image format, not a language; the daemon then
+	// judges the file by its first bytes, not its name.
+	"tui/images.go": {nonSourceFormat, 1},
 	// isTestPath (2026-10-26): whether an edited file is a TEST, by the naming
 	// conventions fileclass.go does not cover (C, C++, Kotlin, Swift, Ruby), so
 	// that changing an existing test is told and shown. A test-or-not axis, like

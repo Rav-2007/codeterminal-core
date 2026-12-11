@@ -814,7 +814,7 @@ chat's first line.
 - **`ctrl+↑` / `ctrl+↓`** (or `alt+↑` / `alt+↓`) go back through the prompts you
   sent, as in a shell.
 - **`ctrl+shift+v`** (`cmd+v` on a Mac) pastes. `ctrl+v` pastes only where a
-  clipboard program is installed.
+  clipboard program is installed, and attaches a picture the clipboard holds.
 - **`/copy`** prints the whole chat again with no line cut at the window's edge,
   so a copied paragraph stays one line.
 - **`mochiii --fullscreen`** (or `MOCHIII_FULLSCREEN=1`) draws the chat on the
@@ -2069,3 +2069,19 @@ question comes back to the prompt.
 Questions from before this window opened (a chat resumed from `/history`) rewind
 the conversation only, and nothing before a summary of earlier messages can be
 rewound. See [`REWIND.md`](REWIND.md).
+
+## Images with a question (terminal)
+
+Drag a picture onto the terminal (or paste its path), name one in the project with `@shot.png`,
+or press ctrl+v with a picture on the clipboard (macOS and Windows always; Linux with `wl-paste`
+or `xclip` installed). Each shows as a chip above the prompt, at most 4; backspace on an empty
+prompt removes the last. The question is sent as `[image 1: error.png] …`, and the line under it
+says what went or why not.
+
+The daemon reads each picture: PNG, JPEG or GIF, at most 20 MB and 50 megapixels (checked
+before decoding), not from a credential location, and in the project only through the gate
+`read_file` uses. It scales it to at most 1568 px and encodes it again, which drops EXIF and
+GPS. A model that refuses images is remembered, and a question with one to it then stops before
+anything is sent: choose another with `/model`. `/team` and long tasks take no pictures. Pictures
+go to the provider as they are; the secret scrubber reads text, not pictures. Design:
+[`IMAGES.md`](IMAGES.md).

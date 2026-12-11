@@ -604,7 +604,7 @@ func (m chatModel) update(msg tea.Msg) (tea.Model, tea.Cmd) { // Update (inline.
 	case setupTiersMsg:
 		return m.handleSetupTiers(msg)
 
-	case modelChoiceMsg, connInfoMsg, accountMsg, rulesResultMsg, githubResultMsg, localServersMsg, localFitMsg, localCheckMsg, rateWaitTickMsg, approvalLostMsg, copyViewMsg, foldMsg, instructionsResultMsg, instructionsTurnMsg, taskReviewedMsg, skillDraftMsg, mentionLookupMsg, mentionFilesMsg, attachedReportMsg, mentionsNotSentMsg, rewindListMsg, rewindDoneMsg:
+	case modelChoiceMsg, connInfoMsg, accountMsg, rulesResultMsg, githubResultMsg, localServersMsg, localFitMsg, localCheckMsg, rateWaitTickMsg, approvalLostMsg, copyViewMsg, foldMsg, instructionsResultMsg, instructionsTurnMsg, taskReviewedMsg, skillDraftMsg, mentionLookupMsg, mentionFilesMsg, attachedReportMsg, mentionsNotSentMsg, rewindListMsg, rewindDoneMsg, clipImageMsg:
 		return m.handleSideAnswer(msg)
 
 	case mcpResultMsg:

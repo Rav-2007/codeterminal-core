@@ -187,6 +187,9 @@ func readOneAttached(ctx context.Context, root, typed, lines string, capBytes in
 	if !info.Mode().IsRegular() {
 		return refused("it is not a regular file")
 	}
+	if lines == "" && isImageFile(full) {
+		return attachedRead{}, false // a picture: images.go sends it
+	}
 	return readAttachedLines(full, rel, from, to, capBytes, scrubDisabled), true
 }
 

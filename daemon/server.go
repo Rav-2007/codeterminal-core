@@ -940,7 +940,7 @@ func (s *Server) serveConn(conn net.Conn) {
 	if task != nil {
 		systemPrompt += "\n\n" + longTaskDirective(task.ledger.Mode, task.budget.segmentCalls)
 	}
-	messages := s.withSkillRun(ctx, s.withRulesBesideTheQuestionFor(hsReq, buildChatMessages(systemPrompt, historyOutcome.Messages, augmentedPrompt)))
+	messages := s.withImages(ctx, enc, promptReq, s.withSkillRun(ctx, s.withRulesBesideTheQuestionFor(hsReq, buildChatMessages(systemPrompt, historyOutcome.Messages, augmentedPrompt)))) // images.go
 
 	// Writing and checking specs are agent work: /spec needs propose_edit held
 	// to specs/, and /spec check needs record_criterion. Without agent mode
