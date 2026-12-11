@@ -216,3 +216,25 @@ func TestAFormulaBuiltToBeSlowIsNot(t *testing.T) {
 		t.Logf("%-26s %7d bytes  %v", h.name, len(h.doc), took.Round(time.Millisecond))
 	}
 }
+
+// A "|" inside a formula is an absolute value, not a column. The row below is
+// the one from the owner's first live check (2026-12-11): it was cut in two,
+// with "\mathbf{r}_{ij}" drawn raw in a column of its own.
+func TestABarInsideAFormulaDoesNotSplitATableCell(t *testing.T) {
+	table := "| Law | Input | Step |\n|---|---|---|\n" +
+		`| 3rd | pairwise $V_{ij}(|\mathbf{r}_{ij}|)$ | \(|x|\) |` + "\n"
+	if got := splitRow(`| 3rd | pairwise $V_{ij}(|\mathbf{r}_{ij}|)$ | \(|x|\) |`); len(got) != 3 {
+		t.Fatalf("the row splits into %d cells, want 3: %q", len(got), got)
+	}
+	out := renderAnswer(table, 100)
+	if !strings.Contains(out, "pairwise Vᵢⱼ(|rᵢⱼ|)") || !strings.Contains(out, "│ |x| ") {
+		t.Errorf("the formulas are not whole in their cells:\n%s", out)
+	}
+	if strings.ContainsAny(out, `\$`) {
+		t.Errorf("TeX reached the screen:\n%s", out)
+	}
+	// A bar outside a formula still divides, and a price is still not maths.
+	if got := splitRow("| $5 | a | b $10 |"); len(got) != 3 {
+		t.Errorf("a row with prices splits into %d cells, want 3: %q", len(got), got)
+	}
+}

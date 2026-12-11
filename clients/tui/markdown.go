@@ -747,9 +747,24 @@ func splitRow(line string) []string {
 	}
 	var cells []string
 	start := 0
+	// A "|" INSIDE A FORMULA IS MATHS, not a column: "$V(|\mathbf{r}|)$" is an
+	// absolute value. It cut a table row in two, half of it raw TeX, in the
+	// owner's first live check of latex.go (2026-12-11). The formula is found
+	// exactly as the inline parse finds it, so a cell holds what it draws.
+	maths := newMathScan()
 	for i := 0; i < len(s); i++ {
 		switch s[i] {
+		case '$':
+			if _, end, ok := maths.dollarMath(s, i); ok {
+				i = end - 1
+				continue
+			}
+			i += runLength(s, i) - 1
 		case '\\':
+			if _, end, ok := maths.bracketMath(s, i); ok {
+				i = end - 1
+				continue
+			}
 			i++
 		case '|':
 			cells = append(cells, strings.TrimSpace(s[start:i]))
