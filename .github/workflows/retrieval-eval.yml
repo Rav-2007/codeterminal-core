@@ -99,7 +99,7 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  GO_VERSION: "1.26.11"
+  GO_VERSION: "1.26.12"
 
 jobs:
   # WHICH ROLE MEASURES THIS CHANGE. For a pull request or a branch, what it
