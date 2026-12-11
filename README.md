@@ -324,7 +324,7 @@ make check
 ```
 
 To run the terminal app from a checkout instead of an install, you need
-[Go 1.26.11 or newer](https://go.dev/dl/); no C compiler is needed:
+[Go 1.26.12 or newer](https://go.dev/dl/); no C compiler is needed:
 
 ```bash
 ./run-tui.sh
