@@ -1045,7 +1045,7 @@ rendering — a file cannot forge an early close and inject instructions.
   which runs this same retrieval with a query it chooses, and calls it when it
   needs code. Searching up front on the user's words attached about 8K tokens to
   every turn at full price, whether or not the turn needed it. Only exact
-  `file:line` references in the prompt (`foo.go:142`) are attached up front.
+  `file:line` references (`foo.go:142`) and `@file` mentions are attached up front.
 
 ### Editing
 
@@ -2035,6 +2035,19 @@ through `editapply.PrepareEdit` (exact-match, ambiguity-refuse, workspace
 confinement, secret-file refusal, syntax gate) before writing + backing it
 up, and the panel shows whatever the daemon reports — a success line with
 the backup dir, or the exact refusal string, file untouched either way.
+
+## Attaching files with `@` (terminal)
+
+Type `@` in the prompt for a list of the project's files; typing narrows it. Tab takes the
+highlighted name (enter too, unless the name is already typed out), the arrows move, esc
+closes the list. A folder opens the list inside it. `@app/retry.go:40-90` sends those lines.
+
+On send, the daemon reads each name through the same gate as `read_file`. It sends at most
+8 files, 64 KB each and 200 KB in all, numbered, scrubbed and fenced. It says under the
+question what it attached, or why not: a file outside the project, inside `.git` or `.mochiii`,
+with a secret's name, a link that leads out, or a binary file is not attached. The chat keeps
+what you typed, not the file, and a later question does not send it again. Design:
+[`MENTIONS.md`](MENTIONS.md).
 
 ## Rewind (terminal)
 

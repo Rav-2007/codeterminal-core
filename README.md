@@ -248,7 +248,7 @@ Switch provider or model at any time with `/provider` and `/model`.
 
 ## Commands
 
-Type `/` in the chat to see them all. `/rewind` (or esc twice) goes back to before an earlier question, and puts back the files its answers changed.
+Type `/` in the chat to see them all, and `@` to attach a file of your project to a question. `/rewind` (or esc twice) goes back to before an earlier question, and puts back the files its answers changed.
 
 | Command | What it does |
 |---|---|

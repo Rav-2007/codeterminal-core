@@ -90,6 +90,8 @@ type chatExtras struct {
 	// exp is the long task this turn is about, so the review it ends in can
 	// be reported to the daemon (experience.go, 2026-12-08).
 	exp experienceUI
+	// mention is the @ list of the project's files (mention.go, 2026-12-11).
+	mention mentionState
 	// rewind is /rewind's list and esc esc's count (rewind.go, 2026-12-11).
 	rewind rewindUI
 }
@@ -253,6 +255,14 @@ func (m chatModel) handleSideAnswer(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m.handleTaskReviewed(msg)
 	case skillDraftMsg: // a skill drafted from a finished task, for review (experience.go)
 		return m.handleSkillDraft(msg)
+	case mentionLookupMsg: // typing paused in an @word (mention.go)
+		return m.handleMentionLookup(msg)
+	case mentionFilesMsg: // the daemon's names for it
+		return m.handleMentionFiles(msg)
+	case attachedReportMsg: // what the daemon did with the question's @files
+		return m.handleAttachedReport(msg)
+	case mentionsNotSentMsg: // a daemon that predates @files
+		return m.handleMentionsNotSent(msg)
 	}
 	return m, nil
 }

@@ -439,6 +439,12 @@ func streamPromptWith(ctx context.Context, clientName, workspace, prompt, prompt
 		}
 	}()
 
+	// A daemon that predates @files ignores their names: said, and not sent.
+	if names, n := fileMentionNames(task.attached); n > 0 && !hasFeature(sess.handshake, protocol.FeatureAttachedFiles) {
+		deliver(ctx, ch, mentionsNotSentMsg{names: names, count: n})
+		task.attached = withoutFileMentions(task.attached)
+	}
+
 	// A daemon that does not know the field would ignore it and the transcript
 	// would go on saying it was sent. Said now, before the answer starts.
 	if len(task.attached) > 0 && !hasFeature(sess.handshake, protocol.FeatureAttachedOutput) {
@@ -512,6 +518,9 @@ func streamPromptWith(ctx context.Context, clientName, workspace, prompt, prompt
 			return
 		}
 		if tok.Fold != nil && !deliver(ctx, ch, foldMsg{tok.Fold}) { // fold.go
+			return
+		}
+		if len(tok.Attached) > 0 && !deliver(ctx, ch, attachedReportMsg{tok.Attached}) { // mention.go
 			return
 		}
 		if len(tok.Redactions) > 0 && !deliver(ctx, ch, redactionsMsg{tok.Redactions}) {

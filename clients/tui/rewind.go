@@ -425,3 +425,12 @@ func (m chatModel) rewindPopup() (string, int) {
 	}
 	return popupStyle.Render(strings.Join(lines, "\n")), len(lines) + 2
 }
+
+// rewindOrMentionPopup is the popup's place under the prompt: /rewind's list
+// when it is open, else the @ list of files (mention.go).
+func (m chatModel) rewindOrMentionPopup() (string, int) {
+	if popup, n := m.rewindPopup(); n > 0 {
+		return popup, n
+	}
+	return m.mentionPopup()
+}
