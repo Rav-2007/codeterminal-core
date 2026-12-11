@@ -253,7 +253,8 @@ func TestCtrlVTakesAClipboardPicture(t *testing.T) {
 	if len(m.images.chips) != 1 || !strings.HasPrefix(m.images.chips[0].name, "clipboard-") {
 		t.Fatalf("the clipboard's picture is not a chip: %+v", m.images.chips)
 	}
-	if info, err := os.Stat(dir); err != nil || info.Mode().Perm() != 0o700 {
+	// Windows keeps no Unix mode bits; the folder is in the user's own profile.
+	if info, err := os.Stat(dir); runtime.GOOS != "windows" && (err != nil || info.Mode().Perm() != 0o700) {
 		t.Errorf("the clipboard folder is %v (%v), want 0700", info.Mode().Perm(), err)
 	}
 	// A probe answered after a newer one began is dropped.

@@ -16,6 +16,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -399,8 +400,10 @@ func TestAnImageIsRefusedWhereAReadIsRefused(t *testing.T) {
 		"~/.ssh/key.png": "credential location",
 		link:             "credential location", // judged where it leads
 		".git/x.png":     ".git",
-		"/proc/self/x":   "credential location",
 		"../up.png":      "outside the project",
+	}
+	if runtime.GOOS != "windows" {
+		cases["/proc/self/x"] = "credential location" // a Unix path; not absolute on Windows
 	}
 	for path, want := range cases {
 		_, report := imagesFor(t, s, protocol.PromptRequest{Attached: []protocol.AttachedOutput{imageEntry(path)}})
