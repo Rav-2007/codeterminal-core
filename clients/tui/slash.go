@@ -82,7 +82,7 @@ var slashCatalog = []slashDef{
 	{Name: "account", Kind: slashLocal, Summary: "provider, key and model in use, and the spend"},
 	{Name: "mcp", Kind: slashLocal, Summary: "MCP servers in a panel: see each one's state, add (paste JSON), give keys, sign in, pause, remove"},
 	{Name: "mcp-server", Kind: slashLocal, Summary: "the tools this daemon offers; add or remove an MCP server (/mcp-server add <name> <command>)"},
-	{Name: "clear", Kind: slashLocal, Summary: "start a new chat (same as ctrl+n)"},
+	{Name: "clear", Kind: slashLocal, Summary: "start a new chat (same as ctrl+n)"}, {Name: "rewind", Kind: slashLocal, Summary: "go back to before an earlier question: the conversation, the files, or both (also esc esc)"}, {Name: "undo", Kind: slashLocal, Summary: "put back the files the last answer changed; the conversation stays"},
 	{Name: "compact", Kind: slashLocal, Summary: "summarise the earlier part of this chat to save context (the full chat stays in History)"},
 	{Name: "mouse", Kind: slashLocal, Summary: "toggle mouse capture: off (the start) lets a drag select text; on scrolls by wheel where ↑/↓ do not"},
 	{Name: "auto", Kind: slashLocal, Summary: "auto-approve on or off: tool calls run and edits apply without asking (also ctrl+space)"},

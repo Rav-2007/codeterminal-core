@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"os"
 	"path/filepath"
@@ -19,9 +20,9 @@ func fileOp(t *testing.T, s *Server, sink *proposalSink, tool string, args map[s
 	var err error
 	switch tool {
 	case deleteToolName:
-		res, err = s.builtinDelete(raw, sink)
+		res, err = s.builtinDelete(context.Background(), raw, sink)
 	case moveToolName:
-		res, err = s.builtinMove(raw, sink)
+		res, err = s.builtinMove(context.Background(), raw, sink)
 	case restoreToolName:
 		res, err = s.builtinRestore(raw, sink)
 	}

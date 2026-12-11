@@ -378,6 +378,11 @@ var notYetPorted = map[string]string{
 	// `mochiii jobs` makes them, and /jobs reads their runs. Windows comes
 	// before the extension.
 	"jobs": "scheduled jobs are terminal-first (owner, 2026-12-10); the extension gets /jobs after Windows has jobs",
+	// Rewind (2026-12-11) is the terminal plan's PR 6, terminal only by its
+	// approved scope: the extension applies its edits through its own review,
+	// whose sessions it would have to record the same way first.
+	"rewind": "terminal-first by the approved plan (2026-11-27): the extension's review would record its backup sessions first",
+	"undo":   "terminal-first with /rewind, which it is a short form of",
 }
 
 // longTaskAheadOfVSCode are commands both clients have, which the TUI now runs

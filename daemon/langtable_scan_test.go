@@ -109,6 +109,8 @@ var fileKindSites = map[string]struct {
 	"daemon/missingfile.go": {displayOnly, 2},
 	// ".json", the name of this daemon's own count of a day's spend.
 	"daemon/spend.go": {nonSourceFormat, 1},
+	// ".json", the name of a move record rewind can take back (2026-12-11).
+	"daemon/rewind.go": {nonSourceFormat, 1},
 	// Whether a pasted path names a picture (.png, .jpg, .gif, .webp), to make
 	// it a chip (2026-12-11). An image format, not a language; the daemon then
 	// judges the file by its first bytes, not its name.
