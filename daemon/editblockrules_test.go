@@ -50,7 +50,9 @@ func TestTheEditBlockFormatGoesOnlyWhenTheEditToolIsNotOffered(t *testing.T) {
 			t.Errorf("with no edit tool, the edit-block paragraph %q was left out", opening)
 		}
 	}
-	if !strings.HasPrefix(with[0].Content, "You are Mochiii, an AI coding assistant.\n\nIf the user asks a question") {
+	// The built-in prompt is an embedded file, so on a Windows checkout
+	// (core.autocrlf) it arrives with CRLF: compare its words, not its line ends.
+	if !strings.HasPrefix(strings.ReplaceAll(with[0].Content, "\r\n", "\n"), "You are Mochiii, an AI coding assistant.\n\nIf the user asks a question") {
 		t.Errorf("what is left does not join up:\n%.200s", with[0].Content)
 	}
 	if saved := len(readOnly[0].Content) - len(with[0].Content); saved < 1100 {
@@ -58,8 +60,14 @@ func TestTheEditBlockFormatGoesOnlyWhenTheEditToolIsNotOffered(t *testing.T) {
 	}
 
 	// CRLF checkouts too (promptParagraphs reads the separator from the text).
-	if got := withoutEditBlockFormat(strings.ReplaceAll(defaultSystemPrompt, "\n", "\r\n")); strings.Contains(got, "<<<<<<< SEARCH") {
-		t.Error("on a CRLF checkout the edit-block format was still sent")
+	// Built from the LF form, so a prompt that is already CRLF does not become
+	// "\r\r\n" here; and the LF form is checked as well, whichever one this
+	// checkout embedded.
+	lf := strings.ReplaceAll(defaultSystemPrompt, "\r\n", "\n")
+	for name, prompt := range map[string]string{"LF": lf, "CRLF": strings.ReplaceAll(lf, "\n", "\r\n")} {
+		if got := withoutEditBlockFormat(prompt); strings.Contains(got, "<<<<<<< SEARCH") {
+			t.Errorf("on a %s checkout the edit-block format was still sent", name)
+		}
 	}
 
 	// An operator's own prompt is sent as written, and the caller's slice is
