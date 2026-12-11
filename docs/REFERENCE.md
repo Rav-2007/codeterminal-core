@@ -1487,8 +1487,8 @@ History sent to the model is re-validated and capped server-side: `user` and
 final prompt. Retrieved context always lands in the final user message.
 
 **Older messages are summarised, not dropped.** The model is given at most 12
-messages and 256 KB of the conversation — and, for a model whose context window
-is known and small (a local model, mostly), about half of that window. Past that
+messages and 256 KB of the conversation (up to 240 and 70% of the window for one
+known to be large), and for a small known window (a local model) about half. Past that
 point the terminal's older messages are *folded*: the chat's own model writes
 them into one summary, which keeps what the user asked for and decided in their
 own words, the newest four messages stay word for word, and from then on the
