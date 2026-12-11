@@ -1523,8 +1523,8 @@ is an instruction. A summary is kept to about four times the length asked for, w
 any protected tag (`<user_rules>`, `<user_request>`, …) neutralised, and the user's
 messages are scrubbed of secrets on the way in, as everything sent is.
 
-The folded messages are deleted from the daemon's chat store, so it does not
-grow with a long chat (twenty 5 KB answers: 84 KB on disk folded, 268 KB not). A
+The folded messages leave the chat store, which does not grow with a long chat
+(twenty 5 KB answers: 84 KB folded, 268 KB not); `/rewind` reads them from a compressed copy (REWIND.md). A
 chat you **saved** keeps its full copy: the copy is brought up to date before
 anything is folded away, and saving again extends the same copy — the summary is
 never written into it. A chat you save only **after** it folded is saved from what

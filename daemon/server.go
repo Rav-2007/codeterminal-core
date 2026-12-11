@@ -1638,7 +1638,7 @@ func (s *Server) resetPersistedHistory(sc chatScope) string {
 	if archive, err := s.archiveForScope(sc); err == nil {
 		archive.clearLink()
 	}
-	s.logger.Printf("persisted history cleared (%s)", sc.Surface)
+	s.logger.Printf("persisted history cleared (%s)%s", sc.Surface, dropFolded(sc)) // and what its folds kept (foldkeep.go)
 	return s.chatReplacedLocked(ctx, sc)
 }
 
