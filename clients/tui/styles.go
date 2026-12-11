@@ -43,6 +43,8 @@ var mdStyles = [penCount]lipgloss.Style{
 	penQuote:     lipgloss.NewStyle().Foreground(colorGray).Italic(true),
 	penMarker:    lipgloss.NewStyle().Foreground(colorBlue),
 	penRule:      lipgloss.NewStyle().Foreground(colorDim),
+	penMath:      lipgloss.NewStyle().Foreground(colorSteel),
+	penMathBold:  lipgloss.NewStyle().Foreground(colorSteel).Bold(true),
 }
 
 var (

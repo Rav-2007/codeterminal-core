@@ -97,6 +97,8 @@ const (
 	penQuote                  // a quoted line
 	penMarker                 // a list's bullet or number
 	penRule                   // structure: borders, rules, fences, addresses
+	penMath                   // a formula, drawn from its TeX (latex.go)
+	penMathBold               // a vector in a formula
 	penCount
 )
 
@@ -232,6 +234,41 @@ func (r *mdRenderer) render(src string) {
 			continue
 		}
 
+		// A DISPLAYED FORMULA: "$$" or "\[" on a line of its own, to its close,
+		// drawn from its TeX and set in from the text (latex.go). TeX allows no
+		// blank line inside one, so a blank line ends a formula never closed
+		// -- which is also how one still streaming is drawn.
+		if open, closer, ok := mathBlockOpen(trimmed); ok {
+			rest := trimmed[len(open):]
+			if k := strings.Index(rest, closer); k < 0 || mathTail(rest[k+len(closer):]) {
+				var src strings.Builder
+				tail := ""
+				if k >= 0 {
+					src.WriteString(rest[:k])
+					tail = strings.TrimSpace(rest[k+len(closer):])
+				} else {
+					src.WriteString(rest)
+					for i+1 < len(lines) {
+						t := strings.TrimSpace(mdLine(lines[i+1]))
+						if t == "" || strings.IndexByte(t, '\x1b') >= 0 {
+							break
+						}
+						i++
+						src.WriteByte(' ')
+						if k := strings.Index(t, closer); k >= 0 {
+							src.WriteString(t[:k])
+							tail = strings.TrimSpace(t[k+len(closer):])
+							break
+						}
+						src.WriteString(t)
+					}
+				}
+				r.labelOwnLine()
+				r.displayMath(src.String(), tail, len(line)-len(strings.TrimLeft(line, " ")))
+				continue
+			}
+		}
+
 		// Colour of the text's own: passed on, not parsed. See the sanitiser.
 		if strings.IndexByte(line, '\x1b') >= 0 {
 			r.raw(line)
@@ -337,6 +374,30 @@ func (r *mdRenderer) render(src string) {
 		r.b.WriteString(assistantLabel)
 		r.b.WriteString(r.pens.close[penMarker])
 		r.blank = false
+	}
+}
+
+// displayMath draws a displayed formula: each of its lines set in four
+// columns from where its "$$" was.
+func (r *mdRenderer) displayMath(src, tail string, indent int) {
+	lines := strings.Split(texToText(src), "\n")
+	if tail != "" {
+		lines[len(lines)-1] += tail
+	}
+	indent = r.capIndent(indent + 4)
+	for _, l := range lines {
+		if l == "" {
+			continue
+		}
+		r.runs = r.runs[:0]
+		mathRuns(l, func(t string, bold bool) {
+			pen := penMath
+			if bold {
+				pen = penMathBold
+			}
+			r.runs = append(r.runs, mdRun{t, pen, ""})
+		})
+		r.flowLine(spaceString(indent), indent, spaceString(indent), indent, r.runs)
 	}
 }
 
@@ -1263,6 +1324,8 @@ const (
 	mdCodeSpan
 	mdLinkText
 	mdFaint // a link's address, shown after its text
+	mdMath  // a formula, already drawn from its TeX
+	mdVec   // ...and of it, a vector
 )
 
 // mdNode is a piece of a line on the way to being a run: text, or a run of
@@ -1281,7 +1344,7 @@ type mdNode struct {
 
 // mdInlineSpecial are the characters that can start inline markup. A line with
 // none of them -- most lines -- is one run and is not parsed.
-const mdInlineSpecial = "*_`[\\<~&"
+const mdInlineSpecial = "*_`[\\<~&$"
 
 // inline appends s's runs to dst, drawn in base where nothing marks them.
 func (r *mdRenderer) inline(dst []mdRun, s string, base mdPen) []mdRun {
@@ -1314,6 +1377,16 @@ func penFor(base mdPen, flags uint8) mdPen {
 		return penLink
 	case flags&mdStrike != 0:
 		return penStrike
+	case flags&mdMath != 0:
+		// A formula in a heading is part of the heading, and one inside
+		// **strong** is as strong as the words round it.
+		if base == penHeading || flags&mdBold != 0 {
+			return penFor(base, flags&^(mdMath|mdVec))
+		}
+		if flags&mdVec != 0 {
+			return penMathBold
+		}
+		return penMath
 	}
 	if base != penBody {
 		// A heading is all heading. A quote keeps its voice, but what is
@@ -1344,6 +1417,7 @@ const (
 // tokenize splits s into nodes, each carrying flags.
 func tokenize(nodes []mdNode, s string, flags uint8) []mdNode {
 	start := 0 // start of the plain text not yet made a node
+	maths := newMathScan()
 	text := func(end int) {
 		if end > start {
 			nodes = append(nodes, mdNode{text: s[start:end], flags: flags})
@@ -1351,7 +1425,27 @@ func tokenize(nodes []mdNode, s string, flags uint8) []mdNode {
 	}
 	for i := 0; i < len(s); {
 		switch c := s[i]; c {
+		case '$':
+			// A FORMULA, read before emphasis: the "_" of a subscript is not
+			// markdown, and "$\vec{F}_{ij} = -\vec{F}_{ji}$" lost two of them
+			// to an italic until 2026-12-11.
+			if inner, end, ok := maths.dollarMath(s, i); ok {
+				text(i)
+				nodes = appendMath(nodes, inlineMath(inner), flags)
+				i = end
+				start = i
+				continue
+			}
+			i += runLength(s, i) // "$$$" opens nothing, and no "$" inside it does
+			continue
 		case '\\':
+			if inner, end, ok := maths.bracketMath(s, i); ok {
+				text(i)
+				nodes = appendMath(nodes, inlineMath(inner), flags)
+				i = end
+				start = i
+				continue
+			}
 			if i+1 < len(s) && isASCIIPunct(s[i+1]) {
 				text(i)
 				start = i + 1 // the escaped character is ordinary text
@@ -1440,6 +1534,19 @@ func tokenize(nodes []mdNode, s string, flags uint8) []mdNode {
 	return nodes
 }
 
+// appendMath adds a drawn formula as nodes: its plain stretches and its bold
+// ones (latex.go, mathRuns).
+func appendMath(nodes []mdNode, text string, flags uint8) []mdNode {
+	mathRuns(text, func(t string, bold bool) {
+		f := flags | mdMath
+		if bold {
+			f |= mdVec
+		}
+		nodes = append(nodes, mdNode{text: t, flags: f})
+	})
+	return nodes
+}
+
 // resolveEmphasis pairs the emphasis runs and marks what lies between each
 // pair. It is CommonMark's algorithm: each closer takes the nearest opener of
 // its own character, two characters from each making strong and one making
@@ -1521,7 +1628,7 @@ func isIdentifier(nodes []mdNode) bool {
 		if n.delim == '_' {
 			continue
 		}
-		if n.delim != 0 || n.flags&mdCodeSpan != 0 || n.text == "" {
+		if n.delim != 0 || n.flags&(mdCodeSpan|mdMath) != 0 || n.text == "" {
 			return false
 		}
 		for i := 0; i < len(n.text); i++ {
