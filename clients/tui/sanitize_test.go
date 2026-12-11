@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 	"unicode/utf8"
@@ -45,6 +46,20 @@ var sanCorpus = []struct {
 	{"DEL byte", "a\x7fb", "ab"},
 	{"NUL byte", "a\x00b", "ab"},
 	{"vertical tab", "a\vb", "ab"},
+	// BIDI EMBEDDINGS, OVERRIDES AND ISOLATES reorder what a bidi-aware terminal
+	// (VTE: GNOME Terminal and its kin) draws, so the line shown is not the
+	// bytes: "Trojan Source". On the approval panel the command read is not the
+	// command run. Dropped, all nine.
+	{"RLO shows a command reversed", "rm -rf ./build‮/~ fr- mr‬", "rm -rf ./build/~ fr- mr"},
+	{"LRE U+202A", "a‪b", "ab"},
+	{"RLE U+202B", "a‫b", "ab"},
+	{"PDF U+202C", "a‬b", "ab"},
+	{"LRO U+202D", "a‭b", "ab"},
+	{"RLO U+202E", "a‮b", "ab"},
+	{"LRI U+2066", "a⁦b", "ab"},
+	{"RLI U+2067", "a⁧b", "ab"},
+	{"FSI U+2068", "a⁨b", "ab"},
+	{"PDI U+2069", "a⁩b", "ab"},
 
 	// MUST SURVIVE. If any of these change, the allowlist is wrong.
 	{"SGR reset", "\x1b[0mplain", "\x1b[0mplain"},
@@ -59,6 +74,13 @@ var sanCorpus = []struct {
 	{"SGR compound", "\x1b[1;4;38;5;42mx\x1b[0m", "\x1b[1;4;38;5;42mx\x1b[0m"},
 	{"newline and tab survive", "a\n\tb", "a\n\tb"},
 	{"unicode survives", "héllo → 世界 \U0001f389", "héllo → 世界 \U0001f389"},
+	// Right-to-left TEXT, and the marks it is written with, stay: a mark (LRM,
+	// RLM, ALM) only sets the direction of the characters beside it, it cannot
+	// turn a run of left-to-right text around. Neighbours of the dropped nine
+	// (U+2029, U+206A) stay too.
+	{"Hebrew and Arabic survive", "שלום عالم", "שלום عالم"},
+	{"LRM RLM ALM survive", "a‎b‏c؜d", "a‎b‏c؜d"},
+	{"neighbours of the bidi controls survive", "a b⁪c⁥d‧e", "a b⁪c⁥d‧e"},
 
 	// Mixed allowed and denied parameters: the whole sequence goes.
 	{"allowed plus blink is rejected whole", "\x1b[1;5mx", "x"},
@@ -176,6 +198,13 @@ func sanEscapeViolation(s string) string {
 		}
 		i = j
 	}
+	// And no bidi embedding, override or isolate: written out here rather than
+	// calling sanBidiControl, so the check does not share the filter's mistake.
+	for _, r := range s {
+		if (r >= '\u202a' && r <= '\u202e') || (r >= '\u2066' && r <= '\u2069') {
+			return fmt.Sprintf("bidi control %U", r)
+		}
+	}
 	return ""
 }
 
@@ -259,6 +288,7 @@ func FuzzSanitizeNoEscapeSurvives(f *testing.F) {
 		f.Add(tc.in)
 	}
 	f.Add("\x1b[38;2;1;2;3m\x1b]8;;x\x07\x1b[?1049h2J")
+	f.Add("\xe2\x80\xae\xe2\x81\xa6\xe2\x80\x94\xe2\x81") // RLO, LRI, an em dash, a cut rune
 	// The length-ceiling shapes, seeded so the fuzzer starts at the boundary
 	// rather than having to build a 66-byte sequence by chance.
 	for _, n := range []int{65, 66, 67} {
@@ -277,6 +307,11 @@ func FuzzSanitizeNoEscapeSurvives(f *testing.F) {
 		}
 		if !utf8.ValidString(out) {
 			t.Fatalf("output is not valid UTF-8: %q", out)
+		}
+		for _, r := range out {
+			if sanBidiControl(r) {
+				t.Fatalf("bidi control %U survived\nin  %q\nout %q", r, in, out)
+			}
 		}
 	})
 }
