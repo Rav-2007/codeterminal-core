@@ -1451,8 +1451,8 @@ first three.
   be cut to its first bytes. It is now digested in every mode: its start, every
   line that reports a failure, and its end.
 - **More test runners, only where confined.** List them in
-  `mcp.builtin.extra_programs`, for example `["pytest", "node"]`. They run only
-  on a host whose commands are sandboxed. Shells and the like are refused.
+  `mcp.builtin.extra_programs`, for example `["pytest", "node"]`; a skill with `.py` or `.js`
+  scripts adds `python3` or `node`. They run only where commands are sandboxed. Shells and the like are refused.
 
 ```jsonc
 "budget": {
