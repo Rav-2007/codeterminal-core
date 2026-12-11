@@ -142,9 +142,10 @@ type shrink struct {
 }
 
 // messageBytes is a message's size as the provider tokenises it: its text and
-// its tool calls' arguments, not their JSON escaping.
+// its tool calls' arguments, not their JSON escaping, and its images at their
+// estimated token cost (imageBytes), never their encoded size.
 func messageBytes(m chatMessage) int {
-	n := len(m.Content)
+	n := len(m.Content) + imageBytes(m)
 	for _, c := range m.ToolCalls {
 		n += len(c.Function.Name) + len(c.Function.Arguments)
 	}

@@ -109,6 +109,10 @@ var fileKindSites = map[string]struct {
 	"daemon/missingfile.go": {displayOnly, 2},
 	// ".json", the name of this daemon's own count of a day's spend.
 	"daemon/spend.go": {nonSourceFormat, 1},
+	// Whether a pasted path names a picture (.png, .jpg, .gif, .webp), to make
+	// it a chip (2026-12-11). An image format, not a language; the daemon then
+	// judges the file by its first bytes, not its name.
+	"tui/images.go": {nonSourceFormat, 1},
 	// isTestPath (2026-10-26): whether an edited file is a TEST, by the naming
 	// conventions fileclass.go does not cover (C, C++, Kotlin, Swift, Ruby), so
 	// that changing an existing test is told and shown. A test-or-not axis, like

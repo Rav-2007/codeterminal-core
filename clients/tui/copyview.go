@@ -120,12 +120,26 @@ func (m chatModel) keyOrCopyView(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		if msg.Type == tea.KeyCtrlAt && !msg.Alt {
 			return m.toggleAutoApprove() // ctrl+space, in every state (autoapprove.go)
 		}
+		// A pasted picture's path and backspace under the chips (images.go).
+		if next, cmd, done := m.imageKey(msg); done {
+			return next, cmd
+		}
 		// The @ list of files takes its keys while it shows, and follows the
 		// @word under the cursor after every other key (mention.go).
 		if next, cmd, done := m.mentionKey(msg); done {
 			return next, cmd
 		}
-		return mentionFollow(m.handleKey(msg))
+		// ctrl+v pastes text as ever, and also asks whether the clipboard
+		// holds a picture (clipimage.go).
+		var clip tea.Cmd
+		if msg.Type == tea.KeyCtrlV && !msg.Alt && clipboardToolAvailable() {
+			clip = m.probeClipImage()
+		}
+		next, cmd := mentionFollow(m.labelImages(msg).handleKey(msg))
+		if clip != nil {
+			return next, tea.Batch(cmd, clip)
+		}
+		return next, cmd
 	case copyViewShowing:
 		switch msg.String() {
 		case "esc", "enter", "q", "ctrl+c":

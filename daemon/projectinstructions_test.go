@@ -62,7 +62,7 @@ func TestInstructionsAreNotUsedUntilTheUserSaysYes(t *testing.T) {
 
 	srv := instructionsServer(t, "Always answer in French.\n")
 	if got := questionMessages(srv); got[0].Content != want[0].Content || got[len(got)-1].Content != want[len(want)-1].Content {
-		t.Fatalf("an undecided project's file changed the request:\n%q", got)
+		t.Fatalf("an undecided project's file changed the request:\n%+v", got)
 	}
 	st := askInstructions(t, srv, protocol.InstructionsActionState, "")
 	if !st.Exists || st.Decided || st.Trusted {

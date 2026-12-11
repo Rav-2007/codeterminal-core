@@ -76,4 +76,7 @@ type AttachedFile struct {
 	// Refused is why nothing was attached, in words for the user ("it looks
 	// like a secrets file"); "" when it was attached.
 	Refused string `json:"refused,omitempty"`
+	// Kind is AttachedKindImage for a picture, whose Lines is then its size as
+	// sent ("1568×882"); "" for a file or folder. Additive.
+	Kind string `json:"kind,omitempty"`
 }

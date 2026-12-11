@@ -48,6 +48,10 @@ const (
 	// the session's or the day's spending limit is met (spend.go). The model
 	// never saw the question, so nothing upstream is at fault.
 	ClassSpendLimit ModelErrorClass = "spend_limit"
+	// ClassNoVision is a question with a picture for a model that takes none:
+	// learned from the provider's refusal once, then refused here before
+	// anything is sent (images.go). Never answered without the picture.
+	ClassNoVision ModelErrorClass = "no_vision"
 	// ClassUnknown is the honest fallback for anything unrecognised. It keeps
 	// the old generic message rather than inventing a confident wrong one.
 	ClassUnknown ModelErrorClass = "unknown"
@@ -69,6 +73,7 @@ var clientMessages = map[ModelErrorClass]string{
 	ClassPrivacyRefused:      "inference refused: no zero-data-retention endpoint available",
 	ClassInvalidRequest:      "the request was rejected before it was sent: the prompt is empty",
 	ClassUnavailableTier:     "Model %s is not available on your current plan.",
+	ClassNoVision:            "this model can't see images — choose one that can with /model, or ask without the image",
 	ClassUnknown:             "calling model API failed",
 }
 

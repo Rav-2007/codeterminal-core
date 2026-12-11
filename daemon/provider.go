@@ -101,6 +101,10 @@ type chatMessage struct {
 	// schema, sent because it costs almost nothing and makes a captured request
 	// body readable by a human debugging a loop.
 	Name string `json:"name,omitempty"`
+	// Images go with a USER message: the pictures attached to the question
+	// (images.go). Never stored, never in history; when set, MarshalJSON sends
+	// Content as an array of a text part and image parts.
+	Images []imagePart `json:"-"`
 }
 
 // toolCall is one tool invocation the model requested, rebuilt from its streamed fragments (toolCallAccumulator).

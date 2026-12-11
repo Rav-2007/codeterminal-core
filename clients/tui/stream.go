@@ -438,6 +438,14 @@ func streamPromptWith(ctx context.Context, clientName, workspace, prompt, prompt
 		}
 	}()
 
+	// A daemon that predates images would ignore them: said, and not sent.
+	if !hasFeature(sess.handshake, protocol.FeatureAttachedImages) {
+		var report []protocol.AttachedFile
+		if task.attached, report = imagesNotSent(task.attached); len(report) > 0 {
+			deliver(ctx, ch, attachedReportMsg{report})
+		}
+	}
+
 	// A daemon that predates @files ignores their names: said, and not sent.
 	if names, n := fileMentionNames(task.attached); n > 0 && !hasFeature(sess.handshake, protocol.FeatureAttachedFiles) {
 		deliver(ctx, ch, mentionsNotSentMsg{names: names, count: n})

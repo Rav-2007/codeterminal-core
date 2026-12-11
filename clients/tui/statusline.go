@@ -92,6 +92,8 @@ type chatExtras struct {
 	exp experienceUI
 	// mention is the @ list of the project's files (mention.go, 2026-12-11).
 	mention mentionState
+	// images are the pictures waiting for the next question (images.go).
+	images imageState
 }
 
 // connInfo is what the daemon last said it is sending to.
@@ -255,6 +257,8 @@ func (m chatModel) handleSideAnswer(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m.handleMentionFiles(msg)
 	case attachedReportMsg: // what the daemon did with the question's @files
 		return m.handleAttachedReport(msg)
+	case clipImageMsg: // a picture the clipboard held (clipimage.go)
+		return m.handleClipImage(msg)
 	case mentionsNotSentMsg: // a daemon that predates @files
 		return m.handleMentionsNotSent(msg)
 	}

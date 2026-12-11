@@ -51,8 +51,14 @@ func fitOutputCap(want, window int, messages []chatMessage, tools []toolSpec) in
 		return want
 	}
 	size := 0
-	if b, err := json.Marshal(messages); err == nil {
+	// Images by their estimated tokens, not their base64 (images.go).
+	if b, err := json.Marshal(withoutImageData(messages)); err == nil {
 		size += len(b)
+	}
+	for _, m := range messages {
+		for _, p := range m.Images {
+			size += p.tokens() * localCharsPerToken
+		}
 	}
 	if b, err := json.Marshal(tools); err == nil {
 		size += len(b)

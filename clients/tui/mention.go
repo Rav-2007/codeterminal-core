@@ -352,7 +352,7 @@ func (m chatModel) handleMentionFiles(msg mentionFilesMsg) (tea.Model, tea.Cmd) 
 // the slash list is drawn: only the rows round the highlight.
 func (m chatModel) mentionPopup() (string, int) {
 	if !m.mentionShowing() {
-		return "", 0
+		return m.imageChips() // images.go
 	}
 	paths := m.mention.paths
 	idx := min(max(m.mention.idx, 0), len(paths)-1)
@@ -390,6 +390,9 @@ func (m chatModel) handleAttachedReport(msg attachedReportMsg) (tea.Model, tea.C
 
 // attachedLine is one name's line: "↳ @app/retry.go lines 40-90 · 2 KB attached".
 func attachedLine(f protocol.AttachedFile) string {
+	if f.Kind == protocol.AttachedKindImage {
+		return imageLine(f) // images.go
+	}
 	name := "@" + sanitizeText(f.Path)
 	switch {
 	case f.Refused != "":
