@@ -27,7 +27,7 @@ decisions frame how Mochiii pursues it:
 2. **One roadmap.** The terminal plan approved on 2026-11-27 (seven pull requests; the
    first merged as #140) is folded in. Its project instructions, user commands and
    headless runs are the first track here, because skills and scheduling build on them.
-   Its `@file`, image and rewind pull requests stay queued and block nothing below.
+   Its `@file` mentions are built ([`MENTIONS.md`](MENTIONS.md)); image and rewind stay queued and block nothing below.
 3. **Working documents in the repository, competitive strategy outside it.** This page,
    [`ARCHITECTURE.md`](ARCHITECTURE.md), [`IMPLEMENTATION_STATUS.md`](IMPLEMENTATION_STATUS.md)
    and [`TESTING.md`](TESTING.md) live here and link to the existing

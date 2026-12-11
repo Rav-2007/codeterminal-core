@@ -31,6 +31,10 @@ type TokenExtras struct {
 	// model drafted from a finished task, for the client to show and write
 	// only on the user's yes (skilldraft.go). Additive.
 	SkillDraft *SkillFetch `json:"skill_draft,omitempty"`
+	// Attached, on a message of its own ahead of the answer, is what the
+	// daemon did with each file the question mentioned (attached.go). Sent
+	// only when the request carried one. Additive.
+	Attached []AttachedFile `json:"attached,omitempty"`
 }
 
 // HistoryRequestExtras is embedded in HistoryRequest.

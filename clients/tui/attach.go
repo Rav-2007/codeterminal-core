@@ -59,15 +59,20 @@ func (m *chatModel) attachOutput(name, output string) string {
 // takeAttached is what the request about to be sent carries. It is taken, not
 // copied: once means once. The transcript says what went, under the question
 // it went with, because nothing else on screen would.
+//
+// The question's @names go too (mention.go): as names, for the daemon to read.
+// What it made of them is ITS line, drawn when its answer says, so none is
+// drawn for them here.
 func (m *chatModel) takeAttached() []protocol.AttachedOutput {
+	files := m.mentionedFiles()
 	if len(m.attached) == 0 {
-		return nil
+		return files
 	}
 	taken := m.attached
 	m.attached = nil
 	m.appendTurn(turn{role: roleSystem, text: "↳ sent with this question, once: the output of " + attachedNames(taken)})
 	m.refreshViewport()
-	return taken
+	return append(taken, files...)
 }
 
 // attachedNames lists the commands for a sentence: "/git", "/git and /search".

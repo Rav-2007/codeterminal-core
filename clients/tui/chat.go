@@ -604,7 +604,7 @@ func (m chatModel) update(msg tea.Msg) (tea.Model, tea.Cmd) { // Update (inline.
 	case setupTiersMsg:
 		return m.handleSetupTiers(msg)
 
-	case modelChoiceMsg, connInfoMsg, accountMsg, rulesResultMsg, githubResultMsg, localServersMsg, localFitMsg, localCheckMsg, rateWaitTickMsg, approvalLostMsg, copyViewMsg, foldMsg, instructionsResultMsg, instructionsTurnMsg, taskReviewedMsg, skillDraftMsg:
+	case modelChoiceMsg, connInfoMsg, accountMsg, rulesResultMsg, githubResultMsg, localServersMsg, localFitMsg, localCheckMsg, rateWaitTickMsg, approvalLostMsg, copyViewMsg, foldMsg, instructionsResultMsg, instructionsTurnMsg, taskReviewedMsg, skillDraftMsg, mentionLookupMsg, mentionFilesMsg, attachedReportMsg, mentionsNotSentMsg:
 		return m.handleSideAnswer(msg)
 
 	case mcpResultMsg:
@@ -3172,7 +3172,7 @@ var unselectedItemStyle = lipgloss.NewStyle().Foreground(lipgloss.Color("252"))
 func (m chatModel) renderSlashPopup() (string, int) {
 	matches := m.slashMatches()
 	if len(matches) == 0 {
-		return "", 0
+		return m.mentionPopup() // the @ list of files, when there is one (mention.go)
 	}
 	idx := min(max(m.autocompleteIdx, 0), len(matches)-1)
 	// ONLY THE ROWS ROUND THE HIGHLIGHT ARE DRAWN (slashpopup.go): all 37, in

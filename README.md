@@ -248,7 +248,7 @@ Switch provider or model at any time with `/provider` and `/model`.
 
 ## Commands
 
-Type `/` in the chat to see them all.
+Type `/` in the chat to see them all, and `@` to attach a file of your project to a question.
 
 | Command | What it does |
 |---|---|
