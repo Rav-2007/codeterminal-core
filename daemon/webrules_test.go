@@ -106,13 +106,13 @@ func TestTheWebRulesGoOnlyWhenNoWebToolIsOffered(t *testing.T) {
 	}
 	rule := webRuleOpenings[0]
 
-	without, _ := builtin.turnContext(turn(), false, now)
+	without, _ := builtin.turnContext(turn(), nil, now)
 	if strings.Contains(without[0].Content, rule) {
 		t.Error("with no web tool offered, the web rules were sent")
 	}
 	// Positive control: with a web tool they are sent, so the check above can
 	// see them.
-	with, _ := builtin.turnContext(turn(), true, now)
+	with, _ := builtin.turnContext(turn(), menuOf(webToolNames[0]), now)
 	if !strings.Contains(with[0].Content, rule) {
 		t.Error("with a web tool offered, the web rules were left out")
 	}
@@ -125,14 +125,14 @@ func TestTheWebRulesGoOnlyWhenNoWebToolIsOffered(t *testing.T) {
 
 	// An operator's own prompt is sent as written, even if it holds the words.
 	custom := &Server{systemPrompt: "Be brief.\n\n" + rule + " use it.\n"}
-	own, _ := custom.turnContext([]chatMessage{{Role: "system", Content: custom.systemPrompt}, {Role: "user", Content: "q"}}, false, now)
+	own, _ := custom.turnContext([]chatMessage{{Role: "system", Content: custom.systemPrompt}, {Role: "user", Content: "q"}}, nil, now)
 	if !strings.HasPrefix(own[0].Content, custom.systemPrompt) {
 		t.Error("an operator's own system prompt was shortened")
 	}
 
 	// The caller's messages are not changed.
 	in := turn()
-	_, _ = builtin.turnContext(in, false, now)
+	_, _ = builtin.turnContext(in, nil, now)
 	if in[0].Content != defaultSystemPrompt {
 		t.Error("turnContext changed the caller's system message")
 	}

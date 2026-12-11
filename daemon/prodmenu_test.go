@@ -133,7 +133,7 @@ func (s *Server) prodMenuFirstRequest(ctx context.Context, prompt string, now ti
 			tools = append(tools, search.spec())
 		}
 	}
-	req.messages, _ = s.turnContext(messages, webToolOffered(tools), now)
+	req.messages, _ = s.turnContext(messages, tools, now)
 	req.tools = tools
 	return req, nil
 }
