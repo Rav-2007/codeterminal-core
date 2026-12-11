@@ -541,7 +541,7 @@ func (s *Server) serveConn(conn net.Conn) {
 	// Before the prompt path like the rest, and deliberately NOT logged with its
 	// payload: a ConnectRequest carries a provider key, and the one thing that
 	// must never happen to it is being written down. See connect_handler.go.
-	if isConnectRequest(raw) || isMCPRequest(raw) || isRulesRequest(raw) || isGitHubRequest(raw) || isLocalRequest(raw) || isInstructionsRequest(raw) { // handleConnectOrMCP
+	if isConnectRequest(raw) || isMCPRequest(raw) || isRulesRequest(raw) || isGitHubRequest(raw) || isLocalRequest(raw) || isInstructionsRequest(raw) || isFilesRequest(raw) { // handleConnectOrMCP
 		var connectReq protocol.ConnectRequest
 		if err := json.Unmarshal(raw, &connectReq); err != nil {
 			s.count(func(c *counters) { c.malformed.Add(1) })
@@ -792,9 +792,9 @@ func (s *Server) serveConn(conn net.Conn) {
 		// warn-mode. This never changes augmentedPrompt.
 		s.logChunkScrub(outcome.Chunks)
 	}
-	// What a client's own command printed, attached to this one question
-	// (attachedoutput.go). Before the redaction below, so that covers it too.
-	augmentedPrompt = withAttachedOutput(augmentedPrompt, promptReq.Attached, s.noScrub())
+	// What the client attached to this one question -- a command's output, files
+	// it mentions (attachedoutput.go, attachedfile.go) -- before the redaction below.
+	augmentedPrompt = s.withAttached(ctx, enc, cleanPrompt, augmentedPrompt, outcome, promptReq.Attached)
 	// LITERAL CREDENTIAL REDACTION of the whole outgoing user message -- the
 	// typed prompt AND the retrieved chunks folded into it -- after the heuristic
 	// scrub above. Always on, even under --no-scrub: the daemon's own key, in any

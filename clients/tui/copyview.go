@@ -120,7 +120,12 @@ func (m chatModel) keyOrCopyView(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		if msg.Type == tea.KeyCtrlAt && !msg.Alt {
 			return m.toggleAutoApprove() // ctrl+space, in every state (autoapprove.go)
 		}
-		return m.handleKey(msg)
+		// The @ list of files takes its keys while it shows, and follows the
+		// @word under the cursor after every other key (mention.go).
+		if next, cmd, done := m.mentionKey(msg); done {
+			return next, cmd
+		}
+		return mentionFollow(m.handleKey(msg))
 	case copyViewShowing:
 		switch msg.String() {
 		case "esc", "enter", "q", "ctrl+c":
