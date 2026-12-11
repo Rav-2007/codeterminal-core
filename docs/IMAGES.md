@@ -68,7 +68,7 @@ How the chips behave:
    - The picture is never dropped to answer anyway: an answer about an image the model never saw is worse than no answer.
 9. **Not taken:**
    - a `/team` run and a long task refuse their pictures with the reason;
-   - headless runs don't attach pictures.
+   - headless runs take them by `--image` or an `@` name ([HEADLESS.md](HEADLESS.md)).
    - A daemon too old for images is not sent them, and the line says so.
 
 ## Cost
