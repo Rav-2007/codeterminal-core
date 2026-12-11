@@ -2082,6 +2082,6 @@ The daemon reads each picture: PNG, JPEG or GIF, at most 20 MB and 50 megapixels
 before decoding), not from a credential location, and in the project only through the gate
 `read_file` uses. It scales it to at most 1568 px and encodes it again, which drops EXIF and
 GPS. A model that refuses images is remembered, and a question with one to it then stops before
-anything is sent: choose another with `/model`. `/team` and long tasks take no pictures. Pictures
+anything is sent: choose another with `/model`. `/team` phases and long-task segments each carry them. Pictures
 go to the provider as they are; the secret scrubber reads text, not pictures. Design:
 [`IMAGES.md`](IMAGES.md).

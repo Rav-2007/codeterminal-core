@@ -86,8 +86,9 @@ type taskLedger struct {
 	// PriorStop is how the run before this one ended -- its state and why --
 	// kept when a resume clears State and Detail.
 	PriorStop string `json:"prior_stop,omitempty"`
-	// Skills are the skills the task used (taskexperience.go). Added like Correction.
-	Skills []taskSkillUse `json:"skills,omitempty"`
+	// Skills the task used (taskexperience.go); Pictures, how many its request carried, never the pictures (taskRun.images). Added like Correction.
+	Skills   []taskSkillUse `json:"skills,omitempty"`
+	Pictures int            `json:"pictures,omitempty"`
 }
 
 type taskFinding struct {
