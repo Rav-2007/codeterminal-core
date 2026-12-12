@@ -110,7 +110,7 @@ The owner's instruction of 2026-12-12: **no release until they say; finish the r
 | C5 | The correction judge turned on | Waits for the owner's yes: a paid comparison of about 200 requests |
 | D1 | Memory: the outcome of an earlier task on the same files offered to a new one | A design, then a paid comparison of about 300 requests; both wait for the owner |
 | D2 | `/team` against a single agent | Waits for the owner's yes: a paid comparison of about 200 requests |
-| E1 | Scheduled jobs, the rest of [`SCHEDULER.md`](SCHEDULER.md)'s "Not built": applying a job's proposed changes, desktop notifications, runs while logged out | Each needs a design and the owner's go. None may add a system dependency |
+| E1 | Scheduled jobs, the rest of [`SCHEDULER.md`](SCHEDULER.md)'s "Not built": applying a job's proposed changes, desktop notifications, runs while logged out | Designed for approval in [`SCHEDULER_NEXT_DESIGN.md`](SCHEDULER_NEXT_DESIGN.md), each part on its own; none adds a system dependency |
 | E2 | Messaging channels, as thin adapters over headless runs (P4) | A threat model first, then a design |
 
 A release is proposed only after the owner says the roadmap is done.

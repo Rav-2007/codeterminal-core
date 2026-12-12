@@ -1,6 +1,6 @@
 # Documentation index
 
-**107 documents: 96 in `docs/`, 3 in `docs/ARCHIVE/`, and 8 at the repository root.**
+**108 documents: 97 in `docs/`, 3 in `docs/ARCHIVE/`, and 8 at the repository root.**
 
 **This page says which four documents you need first, and then lists every
 other one.**
@@ -161,6 +161,7 @@ on every push**. Editing a status cell in one of them changes what CI asserts.
 | [`EXPERIENCE_DESIGN.md`](EXPERIENCE_DESIGN.md) | Experience (roadmap P2): long-task ledgers record the skills used and what the person kept, a read-only `recall` over this project's past tasks, and skills proposed from finished tasks, written only on a yes. **Approved 2026-12-08; E1, E2 and E3 built.** |
 | [`RESUME_OFFER.md`](RESUME_OFFER.md) | Offering to resume a long task that was cut off (roadmap P2): one line at launch for the project's latest task when a crash, a restart or a closed terminal cut it off, once per interruption. **Approved and built 2026-12-10.** |
 | [`SCHEDULER.md`](SCHEDULER.md) | Scheduled jobs (roadmap P2): `mochiii jobs add` makes a headless question the system's own timer runs (systemd, launchd, Task Scheduler), capped, checked before any model call, recorded per run; only a person at a terminal makes one, and the threat model says why. **Approved and built 2026-12-10.** |
+| [`SCHEDULER_NEXT_DESIGN.md`](SCHEDULER_NEXT_DESIGN.md) | Roadmap E1: applying a job's proposed changes after a yes per change, an opt-in desktop notification made of fixed words only, and runs while logged out (Linux says how; macOS and Windows not offered). **Design for approval; not built.** |
 | [`MENTIONS.md`](MENTIONS.md) | Attaching files with `@` in the terminal: the list of project files, what the daemon reads and refuses, the bounds, and the line under the question. **Approved 2026-11-27; built 2026-12-11.** |
 | [`REWIND.md`](REWIND.md) | Rewind in the terminal (terminal plan PR 6): `/rewind` or esc esc goes back to before an earlier question, the conversation, the files its answers changed, or both; `/undo` puts back the last answer's files. Named by place from the end, checked against the chat's revision; a file changed since is never overwritten. **Built 2026-12-11.** |
 | [`IMAGES.md`](IMAGES.md) | Images with a question in the terminal: a dragged or pasted path, `@shot.png`, or ctrl+v; what the daemon checks before decoding, the scaling that drops EXIF, one request shape for every provider, and a model that can't see. **Approved 2026-11-27; built 2026-12-11.** |
