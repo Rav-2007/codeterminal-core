@@ -228,6 +228,13 @@ jobs:
         run: go test -tags eval -count=1 -run 'TestNoIndexedFileEchoesAnEvalQuery|TestEvalGroundTruthResolvesWithoutTheModel' -v ./
         working-directory: daemon
 
+      # Following a failing test's calls (daemon/failingtest.go) starts only on a
+      # reference into a _test.go file: no question of the locate eval may start
+      # it. No model, no index.
+      - name: No locate question follows a failing test
+        run: go test -tags eval -count=1 -run 'TestNoLocateQuestionFollowsAFailingTest' -v ./
+        working-directory: daemon
+
       # Supply chain: go.mod tidy across every module, and no shipped binary
       # carrying the path it was built at. Here rather than in build.yml's
       # matrix because both are whole-repo invariants that would otherwise be

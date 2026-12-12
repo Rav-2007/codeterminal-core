@@ -55,6 +55,10 @@ import (
 //   - full rank (k = every chunk, after rerank) and raw semantic rank (no
 //     lexical tier, no reweighting): together they say whether a miss is outside
 //     the candidate pool (H6: similarity too low) or fetched and reranked out.
+//   - FOLLOWING (H7, added 2026-12-12): DELIVERED again, from the same hits, but
+//     with the direct spans gatherContext now builds (directSpansFollowingTests:
+//     the references, then the failing test's calls). Both arms' delivered sizes
+//     are logged, and the holdout (mutationHoldoutCases) is reported apart.
 //
 // HOW THE RESULT IS READ (pre-registered). This run decides whether H6 is worth
 // work on today's code; it changes no retrieval code.
@@ -169,8 +173,12 @@ func mutationAnchors(file, mutated, inserted string) map[string][]int {
 }
 
 type mutationResult struct {
-	name                         string
-	delivered, fileDelivered     bool
+	set, name                string
+	delivered, fileDelivered bool
+	// H7's second arm: the same hits, with the failing test's calls followed.
+	deliveredFollowing           bool
+	followed                     int // declarations the step added
+	chars, charsFollowing        int // delivered context, each arm
 	prodRank, fullRank, semRank  int
 	refs                         int
 	deliveredSpans, corpusChunks int
@@ -226,8 +234,20 @@ func TestMutationEditRetrievalEval(t *testing.T) {
 
 	displayK := defaultK
 	var results []mutationResult
+	type setCase struct {
+		set string
+		c   mutationCase
+	}
+	var cases []setCase
 	for _, c := range mutationCases {
-		t.Run(c.name, func(t *testing.T) {
+		cases = append(cases, setCase{"B2", c})
+	}
+	for _, c := range mutationHoldoutCases {
+		cases = append(cases, setCase{"holdout", c})
+	}
+	for _, sc := range cases {
+		c := sc.c
+		t.Run(sc.set+"/"+c.name, func(t *testing.T) {
 			path := filepath.Join(wt, filepath.FromSlash(c.file))
 			orig, err := os.ReadFile(path)
 			if err != nil {
@@ -280,12 +300,19 @@ func TestMutationEditRetrievalEval(t *testing.T) {
 			}
 			delivered := deliverWithinBudget(direct, prodHits, wt, defaultExpandPolicy,
 				displayK, defaultContextBudgetChars, false).Chunks
+			// H7's arm: gatherContext's direct spans as it now builds them.
+			withFollowing := directSpansFollowingTests(query, wt, logger)
+			deliveredFollowing := deliverWithinBudget(withFollowing, prodHits, wt, defaultExpandPolicy,
+				displayK, defaultContextBudgetChars, false).Chunks
 
 			r := mutationResult{
-				name: c.name, prodRank: rankOfAnchor(prodHits, anchors),
+				set: sc.set, name: c.name, prodRank: rankOfAnchor(prodHits, anchors),
 				fullRank: rankOfAnchor(fullHits, anchors), semRank: rankOfAnchor(semHits, anchors),
 				delivered: rankOfAnchor(delivered, anchors) != 0, refs: len(refs),
 				deliveredSpans: len(delivered), corpusChunks: len(scan.Chunks),
+				deliveredFollowing: rankOfAnchor(deliveredFollowing, anchors) != 0,
+				followed:           len(withFollowing) - len(direct),
+				chars:              chunkChars(delivered), charsFollowing: chunkChars(deliveredFollowing),
 			}
 			for _, d := range delivered {
 				if d.FilePath == c.file {
@@ -304,23 +331,53 @@ func TestMutationEditRetrievalEval(t *testing.T) {
 			for i, d := range delivered {
 				t.Logf("  delivered #%d %s", i+1, chunkID(d))
 			}
+			t.Logf("FOLLOWING: DELIVERED=%t, %d declaration(s) followed, %d -> %d chars delivered",
+				r.deliveredFollowing, r.followed, r.chars, r.charsFollowing)
+			for _, f := range withFollowing[len(direct):] {
+				t.Logf("  followed %s", chunkID(f))
+			}
 		})
 	}
 
-	delivered, files := 0, 0
 	var b strings.Builder
 	fmt.Fprintf(&b, "\nMUTATION EDIT EVAL at %s (k=%d, pool %d):\n", strings.TrimSpace(string(head)), displayK, rerankPoolSize(displayK))
-	fmt.Fprintf(&b, "%-34s %-9s %-5s %5s %6s %6s\n", "case", "DELIVERED", "file", "prod", "full", "sem")
-	for _, r := range results {
-		if r.delivered {
-			delivered++
+	for _, set := range []string{"B2", "holdout"} {
+		delivered, files, following := 0, 0, 0
+		var lost []string
+		n := 0
+		fmt.Fprintf(&b, "%s:\n%-34s %-9s %-9s %-5s %5s %6s %6s %4s %13s\n", set, "case", "DELIVERED", "FOLLOWING", "file", "prod", "full", "sem", "fol", "chars")
+		for _, r := range results {
+			if r.set != set {
+				continue
+			}
+			n++
+			if r.delivered {
+				delivered++
+			}
+			if r.deliveredFollowing {
+				following++
+			}
+			if r.delivered && !r.deliveredFollowing {
+				lost = append(lost, r.name)
+			}
+			if r.fileDelivered {
+				files++
+			}
+			fmt.Fprintf(&b, "%-34s %-9t %-9t %-5t %5d %6d %6d %4d %6d->%-6d\n", r.name, r.delivered, r.deliveredFollowing,
+				r.fileDelivered, r.prodRank, r.fullRank, r.semRank, r.followed, r.chars, r.charsFollowing)
 		}
-		if r.fileDelivered {
-			files++
-		}
-		fmt.Fprintf(&b, "%-34s %-9t %-5t %5d %6d %6d\n", r.name, r.delivered, r.fileDelivered, r.prodRank, r.fullRank, r.semRank)
+		fmt.Fprintf(&b, "%s: DELIVERED %d/%d, FOLLOWING %d/%d (gain %d), lost %v, file delivered %d/%d\n",
+			set, delivered, n, following, n, following-delivered, lost, files, n)
 	}
-	fmt.Fprintf(&b, "DELIVERED %d/%d, file delivered %d/%d", delivered, len(results), files, len(results))
 	t.Log(b.String())
 	fmt.Println(b.String())
+}
+
+// chunkChars is the delivered context's size, in characters of code.
+func chunkChars(cs []Chunk) int {
+	n := 0
+	for _, c := range cs {
+		n += len(c.Content)
+	}
+	return n
 }

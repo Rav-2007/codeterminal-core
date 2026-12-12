@@ -434,16 +434,44 @@ func fuseDirectSpans(direct, similar []Chunk, k int, scrubDisabled bool) fusedRe
 // fuseDirectSpans does before fusing. It is idempotent, so a caller that packs
 // the spans itself (deliverWithinBudget) and then fuses them gets the same
 // spans twice over, not a second cut.
+//
+// The cap is on spans the references resolve to. Declarations followed from a
+// failing test (Chunk.Followed) carry their own bounds (failingtest.go) and are
+// not counted in it; a merged span that holds any reference's lines counts as
+// a reference. All direct spans together still leave one of k for similarity.
 func directSpansFor(direct []Chunk, k int) []Chunk {
-	direct = mergeAdjacentChunks(direct)
+	merged := mergeAdjacentChunks(direct)
 	limit := maxDirectSpans
 	if k >= 2 && limit > k-1 {
 		limit = k - 1
 	}
-	if len(direct) > limit {
-		direct = direct[:limit]
+	out := make([]Chunk, 0, len(merged))
+	refs := 0
+	for _, c := range merged {
+		c.Followed = !holdsAReference(c, direct)
+		if !c.Followed {
+			if refs == limit {
+				continue
+			}
+			refs++
+		}
+		out = append(out, c)
 	}
-	return direct
+	if k >= 2 && len(out) > k-1 {
+		out = out[:k-1]
+	}
+	return out
+}
+
+// holdsAReference reports whether span covers lines of a direct span that was
+// not followed from a test.
+func holdsAReference(span Chunk, direct []Chunk) bool {
+	for _, d := range direct {
+		if !d.Followed && d.FilePath == span.FilePath && d.StartLine <= span.EndLine && d.EndLine >= span.StartLine {
+			return true
+		}
+	}
+	return false
 }
 
 // fusedRetrieval is what one request's retrieval produced, plus the numbers
