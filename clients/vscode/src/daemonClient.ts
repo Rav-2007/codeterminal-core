@@ -185,6 +185,28 @@ export interface SpendStatus {
   reached?: boolean;
 }
 
+/** protocol.TaskStatus: a daemon long task's progress (daemon/longtask.go). */
+export interface TaskStatus {
+  id: string;
+  mode: string;
+  goal?: string;
+  state: string;
+  segment: number;
+  calls: number;
+  max_calls: number;
+  usd: number;
+  max_usd: number;
+  seconds: number;
+  max_seconds: number;
+  files_changed?: number;
+  findings?: number;
+  last_check?: string;
+  last_check_passed?: boolean;
+  last_check_stale?: boolean;
+  detail?: string;
+  judge?: string;
+}
+
 /** The spend limits feature (protocol.FeatureSpendLimits). */
 export const FEATURE_SPEND_LIMITS = 'spend_limits';
 
@@ -233,6 +255,9 @@ export interface PromptRequest {
   chat_revision?: string;
   /** Command output sent with this one question (protocol.PromptRequest.Attached). */
   attached?: AttachedOutput[];
+  /** A daemon long task to act on (protocol.PromptRequest.Task) and what to do with it. */
+  task?: string;
+  task_action?: string;
 }
 
 // WorkingCopyInfo mirrors protocol.WorkingCopyInfo: the agent's last check of its changes in the turn's
@@ -369,6 +394,15 @@ export interface TokenResponse {
   // to it first -- in which case this panel no longer shows the chat as it is.
   chat_revision?: string;
   chat_behind?: boolean;
+  // spend, on the final done of a turn that reached the model: where this
+  // session and this day stand against their limits (protocol.SpendStatus).
+  spend?: SpendStatus;
+  // stopped_usage: the bills of turns the user stopped since the last done,
+  // oldest first (protocol.TokenResponse.StoppedUsage).
+  stopped_usage?: TurnUsage[];
+  // task_status: a daemon long task's progress (/hunt), as each segment starts
+  // and once before the done (protocol.TaskStatus).
+  task_status?: TaskStatus;
   grounding?: GroundingInfo;
   // history mirrors protocol.TokenResponse.History (HistoryInfo): what the
   // daemon did with the conversation turns this client sent. Rides on the same
@@ -1078,6 +1112,12 @@ export interface StreamHandlers {
   // it belongs to. Absent on any turn that did not reach a model, so a client
   // must keep showing the previous turn's figure rather than zeroing.
   onUsage?: (usage: TurnUsage) => void;
+  // onSpend: where the session and the day stand, on the final done.
+  onSpend?: (spend: SpendStatus) => void;
+  // onStoppedUsage: the bills of turns stopped since the last done.
+  onStoppedUsage?: (stopped: TurnUsage[]) => void;
+  // onTaskStatus: a daemon long task's progress (/hunt).
+  onTaskStatus?: (status: TaskStatus) => void;
   onDone?: () => void;
   onError?: (err: Error) => void;
 }
@@ -1148,11 +1188,15 @@ export async function streamPrompt(
     specGrants?: string[];
     reasoningEffort?: string;
     chatRevision?: string;
-    // Names one task, so its spend can be read while it runs (protocol Session).
+    // Names this run of the client (spendCommands.ts CLIENT_SESSION): the
+    // session the daemon counts against its limit (protocol Session).
     session?: string;
     // Command output sent with this one question (protocol.AttachedOutput):
     // what /issue and /pr showed, once.
     attached?: AttachedOutput[];
+    // A daemon long task to resume (/hunt's Resume): its id and the action.
+    task?: string;
+    taskAction?: string;
   }
 ): Promise<void> {
   // The capability is derived from the handler, not passed in: a caller that
@@ -1266,6 +1310,9 @@ export async function streamPrompt(
     if (tok.tasks) {
       handlers.onTasks?.(tok.tasks);
     }
+    if (tok.task_status) {
+      handlers.onTaskStatus?.(tok.task_status);
+    }
     if (tok.tool_approval) {
       approvalsOpen++;
       askForApproval(socket, tok.tool_approval, handlers, () => finished, () => {
@@ -1308,8 +1355,14 @@ export async function streamPrompt(
       // The measured bill, before the done that re-enables input: the context
       // meter should already be showing the real figure by the time the user can
       // click it, not update a frame later.
+      if (tok.stopped_usage && tok.stopped_usage.length > 0) {
+        handlers.onStoppedUsage?.(tok.stopped_usage);
+      }
       if (tok.usage) {
         handlers.onUsage?.(tok.usage);
+      }
+      if (tok.spend) {
+        handlers.onSpend?.(tok.spend);
       }
       handlers.onDone?.();
       socket.destroy();
@@ -1388,6 +1441,10 @@ export async function streamPrompt(
     } else {
       handlers.onAttachedNotSent?.(opts.attached.map((a) => a.command).join(' and '));
     }
+  }
+  if (opts?.task) {
+    req.task = opts.task;
+    req.task_action = opts.taskAction || undefined;
   }
   writeLine(socket, req);
   armSilence();
@@ -2019,7 +2076,7 @@ export async function daemonInfo(clientName: string): Promise<{ version: string;
 // spendStatus asks for the spend limits (PromptRequest.budget_action
 // "status"); it calls no model. undefined when the daemon has no limits to
 // report (it predates them, or spend tracking is off).
-export async function spendStatus(clientName: string, session = ''): Promise<SpendStatus | undefined> {
+export async function spendStatus(clientName: string, session = '', action: 'status' | 'more' = 'status'): Promise<SpendStatus | undefined> {
   const { socket, handshake } = await connectToDaemon(clientName);
   if (!(handshake.features ?? []).includes(FEATURE_SPEND_LIMITS)) {
     socket.destroy();
@@ -2053,7 +2110,7 @@ export async function spendStatus(clientName: string, session = ''): Promise<Spe
         reject(new Error('daemon closed before answering the spend request'));
       }
     });
-    writeLine(socket, { protocol_version: PROTOCOL_VERSION, prompt: '', budget_action: 'status', ...(session ? { session } : {}) });
+    writeLine(socket, { protocol_version: PROTOCOL_VERSION, prompt: '', budget_action: action, ...(session ? { session } : {}) });
   });
 }
 
@@ -2180,6 +2237,22 @@ export async function sendRules(clientName: string, req: RulesRequest): Promise<
     });
     writeLine(socket, { protocol_version: PROTOCOL_VERSION, rules: true, ...req });
   });
+}
+
+// sendBudget is the terminal's sendBudget (clients/tui/budget.go): where the
+// limits stand, or another allotment of one that is near. It calls no model,
+// and it names session, so the daemon answers for this run as well as the day.
+export async function sendBudget(clientName: string, session: string, action: 'status' | 'more'): Promise<SpendStatus> {
+  const { handshake, socket } = await connectToDaemon(clientName);
+  socket.destroy();
+  if (!(handshake.features ?? []).includes(FEATURE_SPEND_LIMITS)) {
+    throw new Error('the running daemon is older than /budget -- restart it: run "Mochiii: Restart Daemon"');
+  }
+  const st = await spendStatus(clientName, session, action);
+  if (!st) {
+    throw new Error('the daemon answered without the limits');
+  }
+  return st;
 }
 
 // preflightSession is preflightHandshake plus the daemon's needs_api_key, which

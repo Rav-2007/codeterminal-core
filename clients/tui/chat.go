@@ -2745,7 +2745,7 @@ func wrapToWidth(s string, width int) string {
 	return ansi.Wrap(s, width, "")
 }
 
-// renderTranscript renders the conversation.
+// renderTranscript draws the transcript: each shown chat turn, in order, apart.
 //
 // It takes a WIDTH, which it did not before, because one thing in here has to
 // be drawn to the edge of the terminal rather than wrapped to it: the severed
