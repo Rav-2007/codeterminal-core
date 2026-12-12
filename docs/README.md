@@ -1,6 +1,6 @@
 # Documentation index
 
-**108 documents: 97 in `docs/`, 3 in `docs/ARCHIVE/`, and 8 at the repository root.**
+**109 documents: 98 in `docs/`, 3 in `docs/ARCHIVE/`, and 8 at the repository root.**
 
 **This page says which four documents you need first, and then lists every
 other one.**
@@ -130,6 +130,7 @@ a refactor or fails loudly; a line number silently points at something else.
 | [`MCP_KEEP_RUNNING_DESIGN.md`](MCP_KEEP_RUNNING_DESIGN.md) | Keeping a user-marked MCP server (a browser) running between messages of one chat: the owner's opt-in decision of 2026-12-12, its lifecycle and threat-model rows. **Design for approval; not built.** |
 | [`MCP_LANE_B_THREAT_MODEL.md`](MCP_LANE_B_THREAT_MODEL.md) | Why Lane B is **unconfined**, stated plainly. Read before touching agent mode. |
 | [`GITHUB_THREAT_MODEL.md`](GITHUB_THREAT_MODEL.md) | What Mochiii's GitHub connection holds, reads and sends: the bot token, the one host, text anyone can write. Grows with each phase. Coderefs-enforced. |
+| [`CHANNELS_THREAT_MODEL.md`](CHANNELS_THREAT_MODEL.md) | Messaging channels (roadmap P4, E2): thirteen threats a chat bot driving headless runs brings (a public bot, forged senders, hostile text, a taken-over account, code stored by the chat service, floods, old messages) and the rule each needs; email does not qualify, and a channel never writes files. **Threat model before any design; nothing built.** |
 | [`MIGRATION_RUNBOOK_0000_0004.md`](MIGRATION_RUNBOOK_0000_0004.md) | Applying Supabase migrations by hand. Needs dashboard access. |
 | [`ENTERPRISE_QA_MASTER.md`](ENTERPRISE_QA_MASTER.md) | The whole-product QA campaign definition. |
 | [`SPEC_WORKFLOW.md`](SPEC_WORKFLOW.md) | The spec workflow: `/spec` writes one, then build to it and check the result against it, approving every change. |
