@@ -281,3 +281,45 @@ func TestTheOCRModelsArePinned(t *testing.T) {
 		}
 	}
 }
+
+// A turn with the question's own picture and a tool's (toolimages.go): on the
+// refusal, the question's picture goes as its text and the tool's is left out,
+// not read. The OCR stand-in is asked for the question's picture only.
+//
+// Neuter checks: read the tool's picture too; send the tool's picture again.
+func TestABlindModelGetsTheQuestionsTextAndNotTheToolsPicture(t *testing.T) {
+	bodies := blindProvider(t)
+	var read []string
+	saved := pictureText
+	t.Cleanup(func() { pictureText = saved })
+	ocrCache.Lock()
+	ocrCache.lines = nil
+	ocrCache.Unlock()
+	pictureText = func(_ context.Context, data []byte) ([]string, error) {
+		read = append(read, string(data))
+		return []string{"TypeError: x is undefined"}, nil
+	}
+	msgs := append(pictureQuestion("err.png"),
+		chatMessage{Role: "assistant", ToolCalls: []toolCall{{ID: "c1", Type: "function"}}},
+		chatMessage{Role: "tool", ToolCallID: "c1", Content: "screenshot taken",
+			Images: []imagePart{{Mime: "image/png", Data: []byte("tool screenshot"), W: 10, H: 10, From: "browser"}}})
+	resp, err := openCompletion(context.Background(), "https://blind.example/v1", "k", "blind-"+t.Name(),
+		msgs, nil, providerRouting{}, func(err error) error { return err })
+	if err != nil {
+		t.Fatalf("%v, want an answer from the question picture's text", err)
+	}
+	_ = resp.Body.Close()
+	if len(*bodies) != 2 {
+		t.Fatalf("%d requests, want 2: both pictures refused, then the text", len(*bodies))
+	}
+	last := (*bodies)[1]
+	if strings.Contains(last, "image_url") {
+		t.Errorf("the second request still carried a picture:\n%s", last)
+	}
+	if !strings.Contains(last, "TypeError: x is undefined") || !strings.Contains(last, "screenshot taken") {
+		t.Errorf("the second request lacks the question picture's text or the tool's result:\n%s", last)
+	}
+	if len(read) != 1 || read[0] != "picture bytes err.png" {
+		t.Errorf("OCR read %q, want only the question's picture", read)
+	}
+}

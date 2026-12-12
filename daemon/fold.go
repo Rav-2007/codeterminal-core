@@ -521,6 +521,7 @@ func (s *Server) foldChat(ctx context.Context, enc *json.Encoder, req *protocol.
 	if err := s.memory.ReplaceWorkspace(ctx, sc, next); err != nil {
 		return nil, nil, usage, fmt.Errorf("replacing the chat with its summary: %w", err)
 	}
+	s.keepFoldedRows(sc, p.folded, stored[p.cut]) // for /rewind (foldkeep.go)
 	if linked {
 		// The copy is the chat as it was; memory.db now holds fewer turns, and
 		// listChats compares the two counts to say whether work is unsaved.

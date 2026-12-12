@@ -1591,3 +1591,30 @@ not found by it. The first picture in a run says so under the prompt. What the d
 | A clipboard picture | written by the client to `<user cache>/mochiii/clipboard/` (0700 folder, 0600 file), never a shared `/tmp` name; removed after a day |
 | Storage | never: the chat keeps the `[image 1: name]` label, not the picture |
 | A model that cannot see | learned from its refusal and then refused before sending; the picture is never silently dropped |
+
+## Folded messages kept for /rewind (2026-12-11)
+
+A fold or `/compact` used to delete from the chat store the messages its summary replaced. They are now kept so `/rewind` can go back past the summary ([`docs/REWIND.md`](docs/REWIND.md)).
+
+| Concern | How it is handled |
+|---|---|
+| What is kept | the same rows the chat store held, as stored: user messages already scrubbed of secrets (`persistTurn`), answers as written |
+| Where | `<state>/folded/<sha256 of the chat scope>.jsonl.gz`, 0600 in a 0700 folder, beside `memory.db`; never in the project |
+| Another window or chat | the name is a hash of the whole scope (project, surface, window), and the file is read only while its first line names the message the chat kept after the fold |
+| A file grown or planted larger | at most 8 MB compressed when written; read through a 64 MB unpacked bound, at most 1,000 rows, each `user` or `assistant`; anything else is ignored with a log line |
+| How long | removed with the chat (ctrl+n, `/clear`, resuming another, rewinding into it); swept after 30 days unused |
+
+## Text drawn in the terminal
+
+Everything the terminal shows that it did not write itself (answers, reasoning,
+tool arguments on the approval panel, proposed edits, errors, history) passes
+through one filter, `clients/tui/sanitize.go`, before it reaches the screen. It is
+an allowlist: colour and weight (SGR) survive; every other escape sequence, C0 and
+C1 control, and the SGR forms that blink or hide text are removed.
+
+Since 2026-12-11 the nine Unicode bidi embeddings, overrides and isolates
+(U+202A–U+202E, U+2066–U+2069) are removed too. A bidi-aware terminal such as
+GNOME Terminal applies them, so a tool argument could otherwise show one command on
+the approval panel and run another ("Trojan Source"). Right-to-left text and the
+direction marks it uses (U+200E, U+200F, U+061C) are kept: a mark cannot turn a run
+of left-to-right text around.

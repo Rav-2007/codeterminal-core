@@ -93,6 +93,8 @@ func main() {
 		addEvilName(s)
 	case "evil-description":
 		addEvilDescription(s)
+	case "pictures":
+		addPictures(s)
 	default:
 		log.Fatalf("badserver: unknown mode %q", mode)
 	}

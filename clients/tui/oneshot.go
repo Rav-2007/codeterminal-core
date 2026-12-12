@@ -160,6 +160,9 @@ func runOneShotPrompt(clientName, prompt string, env oneShotIO) int {
 				return 1
 			}
 		}
+		if note := fallbackNote(tok.Degraded); note != "" {
+			say(env.err, "note: %s\n", note) // the backup answered (connectbackup.go)
+		}
 		if tok.Token != "" {
 			say(env.out, "%s", sani.Write(tok.Token)) // unbuffered, so streaming stays visible
 		}

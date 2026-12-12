@@ -16,3 +16,8 @@ const FeatureAttachedImages = "attached_images"
 // AttachedKindImage is AttachedOutput.Kind (and AttachedFile.Kind) for a
 // picture. Path is absolute, ~/..., or relative to the project.
 const AttachedKindImage = "image"
+
+// DegradedImages: a long task resumed without the pictures it started with.
+// They are held in memory for one run of a task, never in its saved state, so
+// a resumed run works from what its notes say they showed.
+const DegradedImages = "images"

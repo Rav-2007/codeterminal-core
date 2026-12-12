@@ -4,10 +4,12 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 
-import { GitHubRequest, GroundingInfo, Turn } from '../../daemonClient';
+import { GitHubRequest, GroundingInfo, RulesRequest, Turn } from '../../daemonClient';
 import { DAEMON_BIN_ENV } from '../../daemonBinary';
 import { LocalCommandHost, UNKNOWN_LOCAL_COMMAND, runLocalCommand } from '../../localCommands';
-import { SLASH_CATALOG, formatInitChecklist } from '../../slashCommands';
+import { SLASH_CATALOG, formatInitChecklist, lookupSlash } from '../../slashCommands';
+import { readUserCommands } from '../../userCommands';
+import { UsageTotals } from '../../spendCommands';
 
 // THE RULE, ENFORCED IN THIS CLIENT TOO -- not five fixes, one invariant.
 //
@@ -212,6 +214,8 @@ interface FakeState {
   exported: { text: string; suggestedName: string } | undefined;
   pagesOpened: string[];
   githubAsked: GitHubRequest[];
+  rulesAsked: RulesRequest[];
+  budgetAsked: string[];
 }
 
 function fakeHost(root: string, extensionPath: string): LocalCommandHost & FakeState {
@@ -260,6 +264,11 @@ function fakeHost(root: string, extensionPath: string): LocalCommandHost & FakeS
       host.connectCalls += 1;
       return 'key removed (stubbed)';
     },
+    // /connect backup: the masked box and the daemon, stubbed as above.
+    connectBackup: async () => {
+      host.connectCalls += 1;
+      return 'backup (stubbed)';
+    },
     // GitHub's answers, recorded rather than asked: /github, /issue, /issues
     // and /pr send words and numbers to the daemon and take no path. The token
     // box is recorded too; nothing here may ever reach it with a token.
@@ -294,6 +303,15 @@ function fakeHost(root: string, extensionPath: string): LocalCommandHost & FakeS
       host.modeSet = mode;
     },
     lastUsage: undefined,
+    // /usage sums these; /budget asks the daemon -- recorded, not asked: it
+    // sends a word to the daemon and takes no path.
+    chatUsage: new UsageTotals(),
+    sessionUsage: new UsageTotals(),
+    budgetAsked: [] as string[],
+    budget: async (action: 'status' | 'more') => {
+      host.budgetAsked.push(action);
+      return { session: { tokens: 0 }, day: { tokens: 0 } };
+    },
     writeClipboard: async (text: string) => {
       host.clipboard = text;
     },
@@ -306,6 +324,34 @@ function fakeHost(root: string, extensionPath: string): LocalCommandHost & FakeS
     },
     hasApiKey: async () => false,
     daemonReachable: async () => false,
+    // The daemon's answer, recorded rather than asked: /remember, /rules and
+    // /forget send words to the daemon and take no path.
+    rulesAsked: [] as RulesRequest[],
+    rules: async (req: RulesRequest) => {
+      host.rulesAsked.push(req);
+      return { rules: ['a rule'] };
+    },
+    // /instructions: the daemon's answer, recorded rather than asked. The words
+    // go to the daemon; nothing here takes a path or starts a program.
+    instructionsAsked: [] as string[],
+    instructions: async (req: { action: string }) => {
+      host.instructionsAsked.push(req.action);
+      return { exists: true, bytes: 10, lines: 1, decided: true, trusted: true, preview: 'a line' };
+    },
+    startInstructionsDraft: () => undefined,
+    openInstructionsFile: async () => undefined,
+    openUntitled: async () => undefined,
+    // /commands: the two folders read for real -- the hostile project's, and a
+    // home that is not the real one. Reading a command runs nothing; a
+    // command's text only ever becomes a question.
+    homeDir: path.join(extensionPath, 'home'),
+    userCommands: () => ({ set: readUserCommands(root, path.join(extensionPath, 'home'), (n) => !!lookupSlash(n)), trusted: true }),
+    isBuiltin: (name: string) => !!lookupSlash(name),
+    // /skills: the daemon's part answered here (the list comes from
+    // instructions above); a skill's question is recorded, never sent.
+    skillsSupported: async () => true,
+    startSkillTurn: () => undefined,
+    askSkillAdd: async () => false,
     // Records the page instead of opening it. The real one posts a message to
     // the webview; nothing it reaches takes a path or starts a program.
     pagesOpened: [] as string[],

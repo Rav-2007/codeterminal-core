@@ -57,6 +57,40 @@ var skillScriptInterpreters = map[string][]string{
 	".sh":  {"bash"},
 }
 
+// SKILLS THAT CARRY PYTHON OR NODE SCRIPTS ALSO GET THEIR INTERPRETER IN
+// sandbox_exec (2026-12-11). run_skill_script runs a skill's own scripts, but a
+// skill's steps often say to write a few lines of Python of its own -- the
+// public pdf skill does it throughout -- and sandbox_exec refused python3 in a
+// project without a Python manifest (2026-12-06, real model: the pdf skill was
+// opened and followed up to that step, then stopped). So the interpreter a skill
+// in use has a script for joins the extras, as a project's manifests do
+// (projecttoolchain.go), under the same condition: only where the host confines
+// the command (execProgramsWith), and every call still asked.
+//
+// NOT bash, though a skill's .sh runs with it: sandbox_exec is deliberately not
+// a shell (execdir.go), and `bash -c` would make it one.
+//
+// Which skills: the user's own, and the project's on the project's answer --
+// the set a chat turn takes (skillsFor(useAnswer)). A project's own scripts add
+// no more than its manifests already do: a requirements.txt adds python3
+// without any answer at all.
+func (s *Server) skillExecPrograms() []string {
+	set := map[string]bool{}
+	for _, sk := range s.skillsFor(useAnswer) {
+		for _, f := range sk.Scripts {
+			if prog := skillScriptProgram(f); prog != nil && prog[0] != "bash" {
+				set[prog[0]] = true
+			}
+		}
+	}
+	out := make([]string, 0, len(set))
+	for p := range set {
+		out = append(out, p)
+	}
+	sort.Strings(out)
+	return out
+}
+
 // skillScriptNamePattern is a script name that can be shown and run: no space,
 // no line break, nothing that could forge a line of the index or a prompt.
 var skillScriptNamePattern = regexp.MustCompile(`^[A-Za-z0-9._/-]{1,128}$`)
