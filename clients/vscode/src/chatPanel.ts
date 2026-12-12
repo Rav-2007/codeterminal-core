@@ -54,6 +54,7 @@ import {
   InstructionsState,
   INSTRUCTIONS_DRAFT_MODE,
   INSTRUCTIONS_FILE,
+  PROJECT_COMMANDS_DIR,
   spendStatus,
 } from './daemonClient';
 import { ChatHost, panelHost, viewHost } from './chatHost';
@@ -64,6 +65,20 @@ import { activeWorkingFolder } from './workingFolder';
 import { autoAskLine, autoAsks, editAsks } from './autoAccess';
 import { askAutoConsent, autoAccepted, autoNeedsConsent } from './autoConsent';
 import { askInstructions, listProjectCommands } from './instructionsGate';
+import { plainText } from './plainText';
+import {
+  EMPTY_SET,
+  UserCommand,
+  UserCommandSet,
+  expandUserCommand,
+  offeredUserCommands,
+  projectCommandsShown,
+  readCommandFolder,
+  readUserCommands,
+  SOURCE_PROJECT,
+  userCommandLine,
+  userCommandSummary,
+} from './userCommands';
 import {
   INSTRUCTIONS_DRAFT_PROMPT,
   answeredLine,
@@ -86,7 +101,7 @@ import { DAEMON_TASK_MODES, taskEndLine, taskSegmentLine } from './huntTask';
 import { isProtectedPath, isSecretName, projectTree } from './projectTree';
 import { GITHUB_CONNECT_CANCELLED, GITHUB_NO_TOKEN, GITHUB_TOKEN_PROMPT, attachedNames, formatGitHubResult } from './githubCommands';
 import { CLIENT_SESSION, UsageTotals, sessionUsage } from './spendCommands';
-import { SLASH_CATALOG, parseModelCommand, parseSlash, parseTeamCommand, steeredPrompt, unknownCommandNote } from './slashCommands';
+import { SLASH_CATALOG, lookupSlash, parseModelCommand, parseSlash, parseTeamCommand, steeredPrompt, unknownCommandNote } from './slashCommands';
 import {
   SpecGrants,
   activatedText,
@@ -417,6 +432,11 @@ export class ChatPanel {
   // had or kept, so a question is not held for it again in this session.
   private instr: { root: string; state?: InstructionsState; skip?: boolean } | undefined;
   private instrAsking = false;
+  // YOUR OWN COMMANDS (userCommands.ts): both folders as last read, when, and
+  // the catalog last posted, so the / menu is posted again only on a change.
+  private userCmds: UserCommandSet = EMPTY_SET;
+  private userCmdsReadAt = 0;
+  private postedCatalog = '';
 
   // THE LONG TASK (taskRun.ts): one per prompt, over as many turns as it takes.
   private task: TaskRun | undefined;
@@ -851,6 +871,8 @@ export class ChatPanel {
       // THE WEBVIEW HAS ITS LISTENER UP and is asking for what it needs to
       // render before the first turn. See the 'ready' post at the end of
       // media/main.js for why it asks rather than being told.
+      this.userCmds = readUserCommands(workspacePath(), os.homedir(), isBuiltinCommand);
+      this.userCmdsReadAt = Date.now();
       this.postSlashCatalog();
       this.postSafe({ type: 'editorContext', chars: editorContextForPrompt(workspacePath()).length, file: activeFileName() });
       this.postUiSettings();
@@ -860,6 +882,11 @@ export class ChatPanel {
       const waiting = ChatPanel.addWhenReady;
       ChatPanel.addWhenReady = [];
       if (waiting.length > 0) void this.attachFromExplorer(waiting);
+    } else if (msg.type === 'slashMenu') {
+      // A / was typed: the command folders are read again, at most every two
+      // seconds, so a command saved a moment ago is in the menu
+      // (usercommands.go refreshUserCommands).
+      if (Date.now() - this.userCmdsReadAt >= 2000) this.loadUserCommands();
     } else if (msg.type === 'addContext' && typeof msg.remaining === 'number') {
       void this.onAddContext(msg.remaining, typeof msg.kind === 'string' ? msg.kind : undefined);
     } else if (msg.type === 'focused') {
@@ -1312,6 +1339,22 @@ export class ChatPanel {
       }
     }
 
+    // A project's command typed before the question about the project was
+    // answered: the question comes first, and the command runs after a yes (a
+    // "Not here" leaves it the plain words it then is).
+    if (this.projectCommandWaits(text)) {
+      if (!this.instrAsking) void this.instructionsThenStart(() => this.onPrompt(text, autoApply, mode));
+      return;
+    }
+
+    // One of your own commands (userCommands.ts), after every built-in, which
+    // keeps its name: the folders are read again first, so a file just saved runs.
+    const own = this.userCommandFor(text);
+    if (own) {
+      this.runUserCommand(own.cmd, text, own.args, autoApply, mode);
+      return;
+    }
+
     // A bare "/word" that is no command here is answered, not sent: /save,
     // /resume and /history (the terminal client's) used to become billed model
     // turns. Same rule and words as the terminal client (slashCommands.ts).
@@ -1602,6 +1645,12 @@ export class ChatPanel {
         const doc = await vscode.workspace.openTextDocument({ content: text, language: 'markdown' });
         await vscode.window.showTextDocument(doc, { preview: false });
       },
+      homeDir: os.homedir(),
+      userCommands: () => {
+        this.loadUserCommands();
+        return { set: this.userCmds, trusted: this.projectCommandsTrusted() };
+      },
+      isBuiltin: (name: string) => isBuiltinCommand(name),
       chatUsage: this.chatUsage,
       sessionUsage,
       budget: (action) => sendBudget(CLIENT_NAME, CLIENT_SESSION, action),
@@ -1679,15 +1728,83 @@ export class ChatPanel {
   // replaced it. Only the fields the menu renders are sent -- the name, the
   // summary, and whether it needs arguments -- not the preambles, which are the
   // host's business and would be dead weight in the webview.
+  //
+  // The offered commands of your own follow the built-ins (userCommands.ts),
+  // as in the terminal's popup.
   private postSlashCatalog(): void {
-    this.postSafe({
-      type: 'slashCatalog',
-      commands: SLASH_CATALOG.map((d) => ({
+    this.postedCatalog = '';
+    this.repostCatalogIfChanged();
+  }
+
+  // repostCatalogIfChanged posts the / menu when it is not what was posted
+  // last: a command file changed, or the answer about the project did.
+  private repostCatalogIfChanged(): void {
+    const commands = [
+      ...SLASH_CATALOG.map((d) => ({
         name: d.name,
         summary: d.summary,
         needsArgs: d.needsArgs === true,
       })),
-    });
+      ...offeredUserCommands(this.userCmds, this.projectCommandsTrusted()).map((c) => ({
+        name: c.name,
+        summary: userCommandSummary(c),
+        needsArgs: c.argHint !== '',
+      })),
+    ];
+    const posted = JSON.stringify(commands);
+    if (posted === this.postedCatalog) {
+      return;
+    }
+    this.postedCatalog = posted;
+    this.postSafe({ type: 'slashCatalog', commands });
+  }
+
+  // YOUR OWN COMMANDS (userCommands.ts, mirrored from clients/tui/usercommands.go).
+
+  // loadUserCommands reads both folders again, and posts the / menu again when
+  // what it offers changed.
+  private loadUserCommands(): void {
+    this.userCmds = readUserCommands(workspacePath(), os.homedir(), isBuiltinCommand);
+    this.userCmdsReadAt = Date.now();
+    this.repostCatalogIfChanged();
+  }
+
+  // projectCommandsTrusted reports whether this project's commands are
+  // offered: the daemon said yes for this project, and it could say.
+  private projectCommandsTrusted(): boolean {
+    const known = this.instr;
+    return !!known && known.root === workspacePath() && !known.skip && known.state?.trusted === true;
+  }
+
+  // userCommandFor is the offered command text names, read from the folders as
+  // they are now; undefined for none.
+  private userCommandFor(text: string): { cmd: UserCommand; args: string } | undefined {
+    const line = userCommandLine(text);
+    if (!line) {
+      return undefined;
+    }
+    this.loadUserCommands();
+    const cmd = offeredUserCommands(this.userCmds, this.projectCommandsTrusted()).find((c) => c.name === line.name);
+    return cmd ? { cmd, args: line.args } : undefined;
+  }
+
+  // projectCommandWaits reports whether text names one of this project's
+  // commands while the answer about the project is still to be had.
+  private projectCommandWaits(text: string): boolean {
+    const line = userCommandLine(text);
+    if (!line || this.projectCommandsTrusted() || !this.instructionsPending()) {
+      return false;
+    }
+    this.loadUserCommands();
+    return this.userCmds.project.some((c) => c.name === line.name);
+  }
+
+  // runUserCommand sends the command's prompt as an ordinary question, with its
+  // mode and kind; the chat shows what was typed, under the file it came from.
+  // A command can ask only for plan (read-only) and reason (parseUserCommand).
+  private runUserCommand(c: UserCommand, typed: string, args: string, autoApply: boolean, mode?: string): void {
+    this.postSafe({ type: 'info', text: 'from ' + c.file });
+    this.startModelTurn(typed.trim(), expandUserCommand(c, args), c.kind || undefined, autoApply, c.mode || mode);
   }
 
   private async handleSpecCommand(args: string, autoApply: boolean): Promise<void> {
@@ -2715,6 +2832,7 @@ export class ChatPanel {
         }
         this.instr = { root, state: resp };
         this.postSafe({ type: 'info', text: answeredLine(st, commands.length, answer === 'trust') });
+        this.repostCatalogIfChanged(); // the project's commands, offered or not
       } catch (err) {
         // The answer could not be kept. The question goes ahead without the
         // file, which is what an undecided project gets, and is not held for
@@ -2750,7 +2868,11 @@ export class ChatPanel {
       }
     }
     if (commands.length > 0) {
-      parts.push('Commands in .mochiii/commands:\n' + commands.map((c) => '  ' + c).join('\n'));
+      // Each command's prompt, as it would be sent (usercommands.go projectCommandsShown).
+      const read = readCommandFolder(workspacePath(), PROJECT_COMMANDS_DIR, SOURCE_PROJECT, PROJECT_COMMANDS_DIR);
+      const lines = [projectCommandsShown(read.cmds)];
+      for (const s of read.skips) lines.push(`not a command: ${plainText(s.file)}: ${plainText(s.why)}`);
+      parts.push(lines.join('\n'));
     }
     if ((st?.skills ?? 0) > 0) {
       parts.push(`${st?.skills} skill(s) in .mochiii/skills: each folder's SKILL.md says what it is for.`);
@@ -2764,6 +2886,7 @@ export class ChatPanel {
   private noteInstructionsTurn(state: InstructionsState): void {
     const root = workspacePath();
     this.instr = { root, state, skip: this.instr?.root === root ? this.instr.skip : undefined };
+    this.repostCatalogIfChanged(); // an answer given in the terminal, say
     const changed = state.changed === true;
     const skills = state.skills_changed ?? [];
     if (!changed && skills.length === 0) {
@@ -3362,6 +3485,12 @@ ${chatPanelBodyMarkup(logoUri.toString())}  <script nonce="${nonce}" src="${cred
 // Falls back to the first folder only before activation has chosen one.
 function workspacePath(): string {
   return activeWorkingFolder() || (vscode.workspace.workspaceFolders?.[0]?.uri.fsPath ?? '');
+}
+
+// isBuiltinCommand reports whether a name is this client's own command, which
+// a command file cannot take (userCommands.ts).
+function isBuiltinCommand(name: string): boolean {
+  return lookupSlash(name) !== undefined;
 }
 
 // userDefaultMode is mochiii.defaultMode as the USER set it. A folder's

@@ -339,10 +339,7 @@ var notYetPorted = map[string]string{
 	// to save through until /history itself is ported, and goes with it.
 	"save":   "the short form of /history save; ported together with /history",
 	"resume": "the short form of /history resume (2026-10-05); ported together with /history",
-	// Your own commands from .md files (2026-12-01): read and run by the
-	// terminal client; the extension reads them after its 0.2.0 overhaul.
-	"commands": "user commands from .md files are read by the terminal client; the extension gets them next",
-	"skills":   "the daemon gives every client's turns the skills and read_skill; /skills, which lists, runs, writes and imports them, is the terminal's until the extension's Skills page manages them",
+	"skills": "the daemon gives every client's turns the skills and read_skill; /skills, which lists, runs, writes and imports them, is the terminal's until the extension's Skills page manages them",
 	// Long tasks (daemon/longtask.go) are terminal-first by the owner's
 	// decision (2026-09-30): the daemon side is client-neutral, and VS Code has
 	// no task meter or /task review yet.

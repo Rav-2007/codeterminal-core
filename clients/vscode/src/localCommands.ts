@@ -30,6 +30,7 @@
 // environment variable, or PATH. Never from the workspace, and never from the
 // working directory.
 
+import { commandsCommand } from './commandsCommand';
 import { parseConnectArgs } from './connectFlow';
 import {
   GitHubRequest,
@@ -49,6 +50,7 @@ import { formatRulesResult, rulesRequestFor } from './rulesCommands';
 import { BUDGET_USAGE, UsageTotals, budgetAction, budgetReport, usageReport } from './spendCommands';
 import { runGitDiff, runGitStatus } from './safeGit';
 import { formatInitChecklist, formatSlashHelp } from './slashCommands';
+import { UserCommandSet, formatUserCommandsHelp } from './userCommands';
 
 // LocalCommandHost is everything a local command may touch that lives on the
 // panel. It is an interface rather than the panel itself so the guard test can
@@ -216,6 +218,16 @@ export interface LocalCommandHost {
   openUntitled(text: string): Promise<void>;
 
   /**
+   * Your own commands and this project's (/commands; commandsCommand.ts):
+   * the home folder, the two folders read again, and which names are built-in.
+   * The only paths written are new files under .mochiii/commands (or
+   * ~/.mochiii/commands) named from a checked command name, and .gitignore.
+   */
+  readonly homeDir: string;
+  userCommands(): { set: UserCommandSet; trusted: boolean };
+  isBuiltin(name: string): boolean;
+
+  /**
    * Open one of the chat's pages (Stage 8): Customize (/mcp-server, which
    * goes to its MCP tab, and to the marketplace with `search` when given),
    * Account (/account) or Settings (/config).
@@ -252,8 +264,10 @@ export async function runLocalCommand(
   args: string,
 ): Promise<string> {
   switch (name) {
-    case 'help':
-      return formatSlashHelp();
+    case 'help': {
+      const { set, trusted } = host.userCommands();
+      return formatSlashHelp() + formatUserCommandsHelp(set, trusted);
+    }
 
     // TWO LITERAL SUBCOMMANDS, AND NOTHING ELSE -- the same rule as the terminal
     // client. What must never be typed here is a KEY: "/connect sk-..." is
@@ -378,6 +392,12 @@ export async function runLocalCommand(
     // nothing here takes a path from the words.
     case 'instructions':
       return instructionsCommand(host, args);
+
+    // Your own commands, from .md files (commandsCommand.ts, mirrored from
+    // clients/tui/usercommands.go). A command's name is checked against the
+    // terminal's pattern before it becomes a path; git runs through safeGitArgs.
+    case 'commands':
+      return commandsCommand(host, args);
 
     case 'search': {
       const q = args.toLowerCase();

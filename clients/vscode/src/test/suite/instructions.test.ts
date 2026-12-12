@@ -325,4 +325,71 @@ suite('E2E MOCHIII.md and /instructions (real daemon, fake model)', function () 
       fs.rmSync(outside, { recursive: true, force: true });
     }
   });
+
+  // YOUR OWN COMMANDS (roadmap C2b): a project's command waits for the same
+  // answer as its MOCHIII.md, then runs as the question its file writes.
+  const FIX_LINT = '---\ndescription: Fix the lint errors in a package\nargument-hint: <package>\nmode: plan\n---\n' +
+    'Fix the lint errors in $1, and only there. CMD-MARKER\n';
+
+  // modes records the mode each turn is sent with, and sends it.
+  function recordModes(): string[] {
+    const modes: string[] = [];
+    const real = panel.startModelTurn.bind(panel);
+    panel.startModelTurn = (...args: any[]) => {
+      modes.push(String(args[4] ?? ''));
+      return real(...args);
+    };
+    return modes;
+  }
+
+  // offered is what the last slash catalog posted lists.
+  const offered = (): string[] => {
+    const cat = posts.filter((m) => m?.type === 'slashCatalog').pop();
+    return cat ? cat.commands.map((c: any) => c.name) : [];
+  };
+
+  test("a project's command typed before the answer waits for it; yes runs it, in its plan mode (no MOCHIII.md)", async () => {
+    fs.mkdirSync(path.join(workspace, '.mochiii', 'commands'), { recursive: true });
+    fs.writeFileSync(path.join(workspace, '.mochiii', 'commands', 'fix-lint.md'), FIX_LINT);
+    const dialog = answering('Use in this project');
+    useInstructionsAsker(dialog);
+    const modes = recordModes();
+    assert.match(await say('/fix-lint "pkg/a b"'), /INSTR-REPLY/);
+    assert.strictEqual(dialog.asked.length, 1, 'the question about the project was not asked once');
+    assert.ok(model.bodies.length >= 1);
+    assert.ok(model.bodies[0].includes('Fix the lint errors in pkg/a b, and only there. CMD-MARKER'), 'the command was not expanded');
+    assert.ok(infos().includes('from .mochiii/commands/fix-lint.md'), infos().join(' | '));
+    assert.strictEqual(modes[modes.length - 1], 'plan', `sent in mode ${modes.join(',')}`);
+    assert.ok(offered().includes('fix-lint'), 'the / menu does not offer the command after the yes');
+    // And again, asked nothing.
+    const before = model.bodies.length;
+    assert.match(await say('/fix-lint other'), /INSTR-REPLY/);
+    assert.strictEqual(dialog.asked.length, 1);
+    assert.ok(model.bodies[before].includes('Fix the lint errors in other'));
+  });
+
+  test('"Not here" keeps the project\'s commands out: the words go as they are (no MOCHIII.md)', async () => {
+    fs.mkdirSync(path.join(workspace, '.mochiii', 'commands'), { recursive: true });
+    fs.writeFileSync(path.join(workspace, '.mochiii', 'commands', 'fix-lint.md'), FIX_LINT);
+    useInstructionsAsker(answering('Not here'));
+    assert.match(await say('/fix-lint pkg'), /INSTR-REPLY/);
+    assert.strictEqual(model.bodies.length, 1);
+    assert.ok(!model.bodies[0].includes('CMD-MARKER'), "a project's command ran after Not here");
+    assert.ok(!offered().includes('fix-lint'), 'the / menu offers a command the user said no to');
+  });
+
+  test('/commands lists them, and new writes one, all without a question to the model (no MOCHIII.md)', async () => {
+    fs.mkdirSync(path.join(workspace, '.mochiii', 'commands'), { recursive: true });
+    fs.writeFileSync(path.join(workspace, '.mochiii', 'commands', 'fix-lint.md'), FIX_LINT);
+    const dialog = answering();
+    useInstructionsAsker(dialog);
+    const listed = await say('/commands');
+    assert.match(listed, /\/fix-lint +Fix the lint errors in a package {2}<package> {2}\[mode: plan\] \(not offered yet\)/);
+    const wrote = await say('/commands new review');
+    assert.ok(wrote.startsWith('Wrote .mochiii/commands/review.md.'), wrote);
+    assert.ok(fs.existsSync(path.join(workspace, '.mochiii', 'commands', 'review.md')));
+    assert.match(fs.readFileSync(path.join(workspace, '.gitignore'), 'utf8'), /(^|\n)\.mochiii\/\*\n!\.mochiii\/commands\/\n/);
+    assert.strictEqual(model.bodies.length, 0, 'a local command reached the model');
+    assert.strictEqual(dialog.asked.length, 0, 'a local command asked about the project');
+  });
 });
