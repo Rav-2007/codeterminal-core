@@ -1928,24 +1928,32 @@ Nothing changes in the code.
 
 ## Rounds 5 and 6b — run on 2026-12-12 (rules written before any run)
 
-The owner asked for Rounds 5 and 6 to run, on DeepSeek V4 Pro through a paid OpenRouter key
-the owner funds and connects (`deepseek/deepseek-v4-pro`, the shipped default tier), and
-for Round 6 to be planned again, as Round 6b below.
+The owner asked for Rounds 5 and 6 to run, and for Round 6 to be planned again, as Round 6b
+below. **Both run on the owner's NVIDIA key, `nvidia/nemotron-3-ultra-550b-a55b`**, the model
+Rounds 7–9 used. The owner first chose DeepSeek V4 Pro on a paid key, then changed to NVIDIA
+before any trial ran.
 
 **The harness for both rounds is `main` at `2c2094a`, frozen as a copy before the first
 trial** (`git archive`, so nothing edited afterwards can reach a trial). A trial run on any
 other tree is VOID.
 
-**Spend.** The key's remaining limit is read before anything is spent. A pilot, one trial
-per arm on one task, measures $ per trial, and the owner approves each round's hard cap
-from it before the round starts. Round 5 is expected near $1–3, and Round 6b near $20–40.
+**Cost and the provider.** NVIDIA's free tier bills nothing and reports no price, so every
+rule below that compares **$ per solved task compares tokens per solved task** instead, at
+the same ratio. Its limits are per model, so the rounds run one after the other, Round 5
+first, never side by side. A pilot, one trial per arm on one task, comes first in each round.
+
+**From a shell, not a systemd unit.** Bubblewrap cannot start inside a systemd user unit on
+this machine (`bwrap: loopback: Failed RTM_NEWADDR: Operation not permitted`, checked
+2026-12-12), so the agent's sandboxed commands would fail there. Both rounds' loops run from
+a shell (`setsid`), with sleep held off by `systemd-inhibit`. Round 6b runs
+`run_round.sh`'s own loop this way, unchanged.
 
 ### Round 5 — amendments before the run
 
 Round 5's rules above stand: the arms, the tasks, the rules, the defects, and VOID. These
 are the changes:
 
-- **The model** is `deepseek/deepseek-v4-pro`, on the default tier's configuration.
+- **The model** is `nvidia/nemotron-3-ultra-550b-a55b` (`TASK_EVAL_MODEL`), on the default tier's configuration otherwise.
 - **The arms take turns on each task**, as in Rounds 7–9, instead of running one arm at a
   time. Trial 1 of a task runs B-shadow first and trial 2 runs B-on first, so both arms meet
   the provider at the same hour.
