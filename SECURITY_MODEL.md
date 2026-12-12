@@ -985,6 +985,16 @@ subprocess. Every tool resolves to `deny`, `ask` or `allow` from the user's own
 `models.json`; anything unlisted resolves to `ask`, and `ask` suspends the turn
 until a human answers on the same socket connection the turn is streaming over.
 
+> **Corrected 2026-12-01, against the code at `a93be0b`.** Two sentences above no
+> longer hold, and the paragraph is kept as written. *Agent mode is on* in the
+> configuration Mochiii ships: `models.agent.json` sets `mcp.enabled: true`, and it
+> is the configuration built into the binary (`daemon/builtinconfig.go`); agent mode
+> is off only under a `models.json` that leaves it out. *Lane A does write*, after a
+> question each time: `delete_path`, `move_path` and `restore_deleted` change real
+> files (`daemon/fileops.go`), and `run_command` and `sandbox_exec` run commands that
+> can change files. Each control's current state is in
+> [`docs/IMPLEMENTATION_STATUS.md`](docs/IMPLEMENTATION_STATUS.md), section J.
+
 ## The claim, stated exactly
 
 **For Lane B we claim consent and audit. We do not claim containment, and we
@@ -1007,6 +1017,15 @@ What is true, and what every approval prompt says in these words:
 That is a real protection and a narrower one than "sandboxed". The distinction
 is load-bearing: a user who believes Lane B is contained will configure servers
 they would otherwise refuse.
+
+> **Corrected 2026-12-01.** "It does not run unless the user approves that specific
+> call" has two exceptions in the code. A Lane B tool that the user's config sets to
+> `allow` runs without a question (`configPolicy.PolicyFor`, `daemon/mcpruntime.go`,
+> applied in `resolveExecutable`). And with the terminal's auto-approve on
+> (ctrl+space), the terminal answers a Lane B question itself, before drawing it, so
+> the user does not see those arguments (`autoSkips`, `clients/tui/autoapprove.go`);
+> VS Code's Auto always asks for a third-party tool. "Every decision is written" holds
+> unless the write fails: the audit sink ignores a failed write (`daemon/jsonlsink.go`).
 
 ## What the approval actually binds
 
@@ -1031,6 +1050,12 @@ than errors**:
 A timeout is a denial. A closed connection is a denial. No approval channel at
 all is a denial. **Silence is never consent**, and the code has no path on which
 "we could not ask" resolves to anything but "no".
+
+> **Corrected 2026-12-01.** Since 2026-11-21 there is no timeout to deny: a question
+> waits for as long as the person takes (`idleTimeout` is zero in production,
+> `daemon/toolapproval.go`), because a five-minute limit was expiring questions people
+> were still reading. A closed connection, a shutdown, or no approval channel at all is
+> still a denial.
 
 ## Credentials cannot reach a Lane B server
 
@@ -1143,6 +1168,130 @@ the servers a repository is meant to be worked with — is now read
   a name the user already uses keeps the user's server. VS Code offers Approve
   only in a trusted folder.
 
+## A project's instructions: MOCHIII.md (2026-12-01)
+
+A repository can carry `MOCHIII.md`, standing instructions that every turn in
+the project is given (`daemon/projectinstructions.go`). That is text from
+whoever can push, in front of the model every turn: exactly what the saved
+rules were placed outside the project to avoid. What holds:
+
+- **Used only after the user says yes, once per project.** The answer is kept in
+  the user's state folder (`trust/<workspace key>.json`, owner-only), which no
+  workspace can write; a repository cannot pre-answer it. Until then the file is
+  read only to ask the question, and a request is byte for byte what it was with
+  no file. A file the user writes through `/instructions` (or a draft the user
+  applies from review) is trusted in the same step.
+- **A change after a yes is used, and said once** (`Changed` in the handshake,
+  cleared when the client reports it shown). It is not asked about again: that
+  was the owner's choice (2026-11-27), so a pull that rewrites the file takes
+  effect on the next turn with one line of notice.
+- **Read like any file of the project, fenced like any text from outside it**:
+  `ResolveSafeTargetPath` (a link out of the project is refused), a regular file
+  only (a named pipe would hold the read, and with it every handshake), at most
+  32 KB cut at a line, scrubbed, neutralised, then wrapped in a registered
+  `<project_instructions>` fence (`protectedTagFamilies`).
+- **It narrows, never widens.** Nothing reads the file for a setting; the note
+  above it tells the model it does not change tools, approvals, reach or limits,
+  and that the user's rules and words win a conflict. Approvals are decided by
+  `resolveExecutable` as before.
+- **The agent cannot rewrite it behind the user.** In the terminal client,
+  auto-approve never applies an edit to `MOCHIII.md` and never answers a call
+  whose arguments name it (decoded, so an escape does not hide it); the review
+  marks such an edit. The draft mode (`/instructions draft`) is a doc mode like
+  `/spec`: read and search tools and `propose_edit` held to `MOCHIII.md`
+  (`docModeRefuses`); no command, no network, no third-party tool, no delete or
+  move, enforced at the menu and at dispatch.
+
+**Not claimed.** A trusted file can still ask the model for things the user did
+not ask for, as any text the model reads can; the fence and the note lower that,
+and the approvals still stand in front of anything that acts. The change line is
+a notice, not a question. VS Code uses a trusted file but does not yet show the
+change line or ask.
+
+**A project's commands** (`.mochiii/commands/*.md`, 2026-12-01) share that
+answer: the terminal client offers them only after the yes, and a project with
+commands and no `MOCHIII.md` is asked the same question. A command is text the
+user sends by typing its name, never added to a turn by itself; its front matter
+can ask only for plan mode or the reasoning tier, and the client refuses any
+other mode when it reads the file. The files are read by the client inside an
+`os.Root`, so a link cannot pull one in from outside. The agent cannot read,
+list or write them (`ProtectedDirNames` keeps `.mochiii/` from every tool), so a
+planted instruction cannot leave a command behind. A command changed by a pull
+is not announced: the next time the user types its name, the changed text is
+what is sent.
+
+**Skills** (`daemon/skills.go`, 2026-12-05) are read by the daemon, inside an
+`os.Root`, plain files only, bounded. A project's (`.mochiii/skills/`) follow
+the same answer, and in an unattended run only `--trust-project`; one added or
+changed after the yes is said once (`SkillsChanged`, from the hashes kept in the
+trust record). The index in the system message and every skill `read_skill`
+returns are scrubbed, neutralised and fenced (the `skill` tag family). A skill
+can only narrow: every front-matter key but `name`, `description` and
+`allowed-tools` is ignored, and `allowed-tools` removes tools, through
+`dropsForTurn` (menu and dispatch alike), only in a turn the user ran the skill
+for. `find_tools` now asks `dropsForTurn` too, so a tool taken away is not found
+again. `read_skill` reads only inside the skill's own folder; every other tool
+still cannot reach `.mochiii/`.
+
+**A skill's scripts** (`daemon/skillscript.go`, 2026-12-08) run only through
+`run_skill_script`, which executes code (`ExecutesCode`): every call is asked,
+auto-approve always asks, a yes for the turn is bound to the arguments, no spec
+grant covers it (a grant outlives the turn, and a script can change), plan and
+doc modes withhold it, and an unattended run needs `--allow run`. The daemon
+picks the interpreter from the ending (`.py`, `.js`/`.mjs`, `.sh`), never from a
+shebang or mode bits, and runs only a listed, whole file of at most 32 KB
+(`skillScriptProgram`, `copySkillForRun`). The skill's folder is copied for each
+call into a daemon-private folder bound **read-only** (`SandboxConfig.ReadOnlyPaths`);
+the call gets its own empty HOME, so nothing a project's build left in
+`sandbox_exec`'s HOME is loaded; the environment is scrubbed as `sandbox_exec`'s
+is. It runs **without network** (bwrap `--unshare-net`), so only where bubblewrap
+is usable: Landlock cannot cut the network, and on a host with neither it is
+refused before anyone is asked (`checkSkillScriptCall`) and by the runner
+(`confinedRun.confinedOnly`). It runs in the turn's working copy and nowhere else.
+What it changes, and new text files it makes, are offered for review named as
+the script's (`stagedWorkspace.byScript`); a build's new files are still not
+offered. A project skill's trust print covers its whole folder, so a changed
+script is reported.
+
+**Not claimed.** A script offered for review can change a file a later
+`sandbox_exec` command runs with the network on (a Makefile, a test); the change
+is shown and named, and it is the user's review that stands in front of it.
+
+**Not claimed.** A skill the user trusted can still ask the model for things the
+user did not ask for, as `MOCHIII.md` can; the approvals stand in front of
+anything that acts.
+
+## Unattended runs (2026-12-01)
+
+`mochiii -p ... --allow ...` runs with nobody to answer a question
+([`docs/HEADLESS.md`](docs/HEADLESS.md)). The client answers every question from
+its flags at once; the daemon holds the line the flags cannot move. A connection
+that declares `CapUnattended` (`daemon/headless.go`):
+
+- **is never offered, and is refused at dispatch,** `run_command`, code
+  execution the daemon cannot confine, and every third-party server the run did
+  not name (`allow_mcp:<server>`). Both the menu and `lookupForTurn` ask
+  `dropsForTurn`, so a model that names one anyway gets nothing;
+- **is refused before anyone is asked** a read outside the project and a
+  command in the project itself rather than a working copy;
+- gets no network tools unless the client declares the web allowed (the
+  existing `CapNoNetworkTools`, which a headless client sends by default);
+- uses the project's `MOCHIII.md` only with `CapTrustProject`, whatever the
+  user answered in the chat;
+- is not stored as a chat with `CapNoPersist` (the default without `--save`).
+
+Every yes the client gives is audited as `headless_allow` and every no as
+`headless_deny`, beside `user_approve` and `auto_approve`: the log never says a
+person approved, or refused, what no person saw. The client writes proposed edits only with `--allow edit`, never
+outside the project, with a backup `edits undo` restores. A daemon older than
+`FeatureUnattended` is refused by the client, since it would ignore all of this.
+
+**Not claimed.** What the run's own build runs (`go test`, `npm test`) is the
+project's code, confined by `sandbox_exec` but run. In CI, the provider key is in
+the job's environment, which `sandbox_exec` does not pass on. A run triggered by
+a fork's pull request must not be given `--allow edit,run` with a token that can
+write; that rule is the workflow author's to keep.
+
 ## Deleting and moving files (2026-10-14)
 
 `delete_path` and `move_path` (`daemon/fileops.go`) change the user's real files
@@ -1189,6 +1338,18 @@ What protects the user is the question, so:
 - **Where**: the project root, or a folder in it judged by the edit pipeline's
   rules (never `.git` or outside the project).
 - Withheld in plan, spec and check modes and in long tasks, which run unattended.
+
+> **Corrected 2026-12-01.** Two statements above have moved. *Where it runs*: since
+> 2026-10-26, inside the project `run_command` runs in the turn's working copy, so it
+> sees the turn's edits and what it changes comes back for review; only git and package
+> installers still run in the real project, and their question says so
+> (`daemon/runplace.go`). *Keys*: the environment drops this product's key variables
+> (`runCommandEnv`), but the rest of it is the user's own; a login shell re-reads the
+> user's profile, so a key exported there is present; and the command runs as the user,
+> so it can read `~/.mochiii/credentials.json`, which the read tools refuse
+> (`refusedPlace`, `daemon/outsideread.go`) but a shell does not. The question is still
+> what protects the user, and the terminal's auto-approve answers it for a command that
+> runs in the working copy (see the Lane B correction above).
 
 ## Tool output is egress, and is treated as egress
 
@@ -1288,6 +1449,12 @@ that wants better.
 size-rotated, `0600`. There is deliberately no `io.Writer` seam and no network
 path; it shares its substrate with the warn-mode sink for exactly that reason.
 
+> **Corrected 2026-12-01.** Rotation keeps one older file: the active file is renamed
+> to `toolcalls.jsonl.1`, replacing the previous one (`daemon/jsonlsink.go`), so
+> anything older is gone. A failed write is ignored rather than reported. Applying or
+> undoing an edit is not a dispatch decision and is not recorded here; the backups are
+> its record.
+
 **One record per dispatch decision, including calls that were never prompted**
 (policy `allow`). An audit covering only what the user already watched happen is
 a log of things they already knew.
@@ -1351,6 +1518,7 @@ saved. What it does and does not change:
 | A read outside the workspace | **still asked**: the row under the prompt says why |
 | A command that would run in the project itself (no working copy) | **still asked** |
 | An edit offered for review | applied as `y` applies it, backups kept; the summary names each file; `edits undo` restores |
+| An edit to `MOCHIII.md`, or a call whose arguments name it (2026-12-01) | **still asked**: the project's instructions are the person's to change |
 
 The two still asked are the two an instruction planted in a web page would most
 want answered for it, now that web calls under `allow` are not asked about: a
@@ -1393,7 +1561,9 @@ The mode is the person's to turn on, and the line above the prompt says
   immediately before each read, so a cancellation landing in a few-instruction
   window is overwritten and the wait runs its full length. Losing that race costs
   a slow shutdown, never a wrong decision — an unanswered ask is a denial either
-  way.
+  way. *Corrected 2026-12-01: closed. A shutdown now latches (`readsCancelled` on
+  `limitedConn`, `daemon/server_limits.go`), and `Read` re-applies the expired
+  deadline whenever the latch is set, so a cancellation can no longer be overwritten.*
 - **Reliability is measured, not proven.** 30 real agent turns, zero
   non-termination and zero repeated calls
   (`docs/AGENT_LOOP_RELIABILITY_2026-07-31.md`). The honest claim is "no failures
@@ -1406,3 +1576,18 @@ Implemented and gate-green as of 2026-08-01, with the residuals above accepted o
 the stated conditions. As everywhere else in this program, **nothing here is
 founder-closed** — this document exists to make that call reviewable rather than
 to pre-empt it.
+
+## Images sent with a question (terminal, 2026-12-11)
+
+A picture attached in the terminal ([`docs/IMAGES.md`](docs/IMAGES.md)) goes to the model
+provider **as it is**: the secret scrubber reads text, and a key visible in a screenshot is
+not found by it. The first picture in a run says so under the prompt. What the daemon does hold:
+
+| | |
+|---|---|
+| Where a picture is read from | a project path only through `read_file`'s gate; any other path the user named, except a credential location (`outsideReadRefusal`, judged as written and where a link leads) |
+| A decompression bomb | dimensions read from the header first; over 50 megapixels is refused before decoding; at most 20 MB read |
+| Metadata | every picture is decoded and encoded again, so EXIF, GPS and text chunks never leave |
+| A clipboard picture | written by the client to `<user cache>/mochiii/clipboard/` (0700 folder, 0600 file), never a shared `/tmp` name; removed after a day |
+| Storage | never: the chat keeps the `[image 1: name]` label, not the picture |
+| A model that cannot see | learned from its refusal and then refused before sending; the picture is never silently dropped |

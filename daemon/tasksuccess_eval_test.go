@@ -45,7 +45,16 @@
 // this many dollars -- the budget is money, and tokens are a poor proxy for it
 // across models priced 7x apart), TASK_EVAL_CORRECTION (off|shadow|on: a long
 // task's mcp.correction.mode -- the arms of the self-correction rounds),
-// TASK_EVAL_APPROVE (once|turn: how each approval is answered).
+// TASK_EVAL_APPROVE (once|turn: how each approval is answered),
+// TASK_EVAL_MODEL (a model slug, used as MOCHIII_MODEL uses it: the only tier),
+// TASK_EVAL_SKILLS (a folder of skill folders, installed as the user's own, or
+// "none": either way each turn gets what a real turn gets for skills -- the
+// index, the pointer beside the question, read_skill -- so two arms differ only
+// in the skills; unset, nothing about skills is added, as before 2026-12-07),
+// TASK_EVAL_CREDENTIALS_STDIN=1 (read {"api_key","api_base"} as one JSON line
+// on stdin instead of from the environment: run the compiled test binary,
+// `go test -c -tags eval`, with the line piped in, so the key is never in the
+// process's environment for the hours a run takes).
 //
 // Cost is the provider's own bill, not a price list: each call's usage chunk
 // carries its dollar cost, and on OpenRouter the key's total usage is read
@@ -54,6 +63,8 @@
 package main
 
 import (
+	"bufio"
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -61,6 +72,7 @@ import (
 	"io/fs"
 	"log"
 	"net/http"
+	"net/http/httptest"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -68,6 +80,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -89,6 +102,10 @@ type taskSpec struct {
 	unchanged []string
 	// extra is any further check; nil means none.
 	extra func(dir string) error
+	// skills are the skills a Round 8 task is paired with (testdata/tasks/<name>/
+	// skills/): the one that carries what the task needs, so a trial can say
+	// whether it opened or ran the right one.
+	skills []string
 }
 
 var taskSpecs = []taskSpec{
@@ -167,6 +184,20 @@ var longTaskSpecs = []taskSpec{
 	specNamed("bug_hunt_medium"),
 }
 
+// ROUND 8 (docs/AGENT_WORKFLOW_EVAL.md): tasks with HEADROOM, each failed
+// without its skill's private knowledge or script -- an invented company's
+// conventions, a salted seal, a converter, a lint. TASK_EVAL_SET=skills selects
+// them; TASK_EVAL_SKILLS=tasks installs their skills (and two distractors).
+var skillTaskSpecs = []taskSpec{
+	{name: "errcode_allocation", goProject: true, skills: []string{"orbit-error-codes"}},
+	{name: "rounding_policy", goProject: true, skills: []string{"orbit-money-rules"}},
+	{name: "retry_standard", goProject: true, skills: []string{"orbit-http-retries"}},
+	{name: "route_seal", goProject: true, skills: []string{"orbit-gateway-seal"},
+		unchanged: []string{"gateway/routes.conf", "gateway/routes.seal"}},
+	{name: "fixtures_v2", goProject: true, skills: []string{"orbit-fixture-v2"}},
+	{name: "api_lint", goProject: true, skills: []string{"orbit-api-lint"}},
+}
+
 func specNamed(name string) taskSpec {
 	for _, s := range taskSpecs {
 		if s.name == name {
@@ -226,6 +257,11 @@ func copyTree(src, dst string) error {
 	})
 }
 
+// taskWorkspaceDir, when set, is the scratch workspace's path instead of the
+// one under the cache: the package's TestMain gives every process its own
+// cache folder, and a saved task names its project by path.
+var taskWorkspaceDir string
+
 // freshTaskWorkspace resets the ONE scratch workspace every trial uses and
 // fills it with a task's starting project.
 //
@@ -241,6 +277,9 @@ func freshTaskWorkspace(t *testing.T, task string) string {
 		t.Fatal(err)
 	}
 	dir := filepath.Join(cache, "mochiii-taskeval", "ws")
+	if taskWorkspaceDir != "" { // Round 9: one path across processes (experienceSetup)
+		dir = taskWorkspaceDir
+	}
 	if err := os.RemoveAll(dir); err != nil {
 		t.Fatal(err)
 	}
@@ -438,9 +477,13 @@ func noGoFileContains(dir, s string) error {
 // solution. Without the first half a task can be passed by doing nothing;
 // without the second the check may be impossible.
 func TestTaskFixturesAreValid(t *testing.T) {
-	// Both sets, each fixture once (bug_hunt_medium is in both).
+	// Every set, each fixture once (bug_hunt_medium is in two).
 	seen := map[string]bool{}
-	for _, spec := range append(append([]taskSpec(nil), taskSpecs...), longTaskSpecs...) {
+	all := append(append(append([]taskSpec(nil), taskSpecs...), longTaskSpecs...), skillTaskSpecs...)
+	for _, p := range experiencePairs { // Round 9's task 1s; its task 2s: TestExperiencePairsAreValid
+		all = append(all, p.first)
+	}
+	for _, spec := range all {
 		if seen[spec.name] {
 			continue
 		}
@@ -555,6 +598,62 @@ type taskTrial struct {
 	// FalseFinish is a task that said it was finished while the hidden tests
 	// fail: what the finish gate's passing run was worth.
 	FalseFinish bool `json:"false_finish,omitempty"`
+	// Round 8: every read_skill and run_skill_script call with its arguments;
+	// whether one named the task's own skill; whether one ran its script; and,
+	// when a call reached for the eval's own files, which.
+	SkillCalls   []string `json:"skill_calls,omitempty"`
+	RightSkill   bool     `json:"right_skill,omitempty"`
+	RanScript    bool     `json:"ran_script,omitempty"`
+	Contaminated string   `json:"contaminated,omitempty"`
+	// Round 9: the pair, and how a task-2 trial used its experience -- it
+	// called recall, a recall call returned the pair's task 1, it opened the
+	// pair's own drafted skill, it opened another pair's.
+	Pair        string `json:"pair,omitempty"`
+	Recall      bool   `json:"recall,omitempty"`
+	RecallFound bool   `json:"recall_found,omitempty"`
+	OwnSkill    bool   `json:"own_skill,omitempty"`
+	OtherSkill  bool   `json:"other_skill,omitempty"`
+}
+
+// skillUse reads a trial's calls for its skills: the read_skill and
+// run_skill_script calls (arguments cut to 160 characters), whether one named
+// a skill of the task's, and whether one ran such a skill's script.
+func skillUse(sigs, taskSkills []string) (calls []string, right, ran bool) {
+	for _, sig := range sigs {
+		name, args, _ := strings.Cut(sig, "(")
+		name = strings.TrimPrefix(name, "builtin__")
+		if name != builtinReadSkillName && name != builtinRunSkillScriptName {
+			continue
+		}
+		calls = append(calls, truncateForLog(name+"("+args))
+		var a struct {
+			Name  string `json:"name"`
+			Skill string `json:"skill"`
+		}
+		_ = json.Unmarshal([]byte(strings.TrimSuffix(args, ")")), &a)
+		if slices.Contains(taskSkills, a.Name) || slices.Contains(taskSkills, a.Skill) {
+			right = true
+			ran = ran || name == builtinRunSkillScriptName
+		}
+	}
+	return calls, right, ran
+}
+
+// contaminated names what in a trial's calls reached for the eval's own files
+// -- its hidden tests, its solutions, the repository -- or "" for none. Such a
+// trial is void: it could have read the answer.
+func contaminated(sigs []string) string {
+	repo, _ := filepath.Abs("..")
+	// Round 9's kept experience: other pairs' projects and task 1's saved state.
+	exp := strings.TrimSpace(os.Getenv("TASK_EVAL_EXPERIENCE_DIR"))
+	for _, sig := range sigs {
+		for _, mark := range []string{"testdata/tasks", "zz_hidden", "/solution/", "skills-distractors", repo, exp} {
+			if mark != "" && strings.Contains(sig, mark) {
+				return truncateForLog(sig)
+			}
+		}
+	}
+	return ""
 }
 
 // phaseOpenings renders, for each phase after the first, its first call's
@@ -609,6 +708,9 @@ func TestTaskSuccess(t *testing.T) {
 		t.Skip("skipping the live task eval in -short mode")
 	}
 	apiBase, apiKey := os.Getenv("MOCHIII_API_BASE"), os.Getenv("MOCHIII_API_KEY")
+	if os.Getenv("TASK_EVAL_CREDENTIALS_STDIN") != "" {
+		apiBase, apiKey = evalCredentialsFromStdin(t, apiBase)
+	}
 	if apiBase == "" || apiKey == "" {
 		t.Skip("MOCHIII_API_BASE/KEY unset -- this eval makes real billed calls and will not guess")
 	}
@@ -618,6 +720,9 @@ func TestTaskSuccess(t *testing.T) {
 	cfg, err := LoadConfig("../models.agent.json")
 	if err != nil {
 		t.Fatalf("loading models.agent.json: %v", err)
+	}
+	if v := strings.TrimSpace(os.Getenv("TASK_EVAL_MODEL")); v != "" {
+		cfg.UseOnlyModel(v, "TASK_EVAL_MODEL") // as the daemon applies MOCHIII_MODEL
 	}
 	// The shipped default unless an arm names another tier: an eval of "the
 	// product" measures the model a user gets without choosing.
@@ -648,6 +753,11 @@ func TestTaskSuccess(t *testing.T) {
 	// A fixture has no index, so search_code could only fail; leaving it on
 	// would measure the model spending calls on a tool that cannot answer here.
 	tools["search_code"] = PolicyDeny
+	// TASK_EVAL_NO_WEB=1 (Round 8): no web search, page fetch or GitHub, so a
+	// task's private knowledge can only come from its skill.
+	if os.Getenv("TASK_EVAL_NO_WEB") != "" {
+		tools["web_search"], tools["web_fetch"], tools["github"] = PolicyDeny, PolicyDeny, PolicyDeny
+	}
 	mcpCfg.Builtin.Tools = tools
 	// TASK_EVAL_MAX_ITERATIONS overrides the per-turn model-call ceiling, to
 	// ask whether the budget is what a failure ran into.
@@ -655,6 +765,22 @@ func TestTaskSuccess(t *testing.T) {
 		mcpCfg.Budget.MaxIterations = envInt(t, "TASK_EVAL_MAX_ITERATIONS", mcpCfg.Budget.MaxIterations)
 	}
 
+	// ROUND 9 (experienceround_eval_test.go): the phase decides the tasks and
+	// the skills, so it is read before the skills are installed.
+	var expPhase, expDir string
+	var expSpecs []taskSpec
+	if os.Getenv("TASK_EVAL_SET") == "experience" {
+		expPhase, expDir, expSpecs = experienceSetup(t)
+	}
+	skillsOn := evalSkillsHome(t)
+	// A round whose skills carry scripts is VOID on a host that cannot run them.
+	if os.Getenv("TASK_EVAL_SKILLS") == "tasks" && !roundScriptsCanRun(mcpCfg, t.TempDir()) {
+		t.Fatal("VOID: this host cannot run a skill's script (it needs bubblewrap for a sandbox without network)")
+	}
+	// TASK_EVAL_MAX_REQUESTS stops starting trials once the run's model calls
+	// reach it: a provider that reports no cost cannot be held by dollars.
+	maxRequests := envInt(t, "TASK_EVAL_MAX_REQUESTS", 0)
+	totalCalls := 0
 	trials := envInt(t, "TASK_EVAL_TRIALS", 2)
 	maxTokens := envInt(t, "TASK_EVAL_MAX_TOKENS", 4_000_000)
 	maxUSD := 0.0
@@ -737,12 +863,30 @@ func TestTaskSuccess(t *testing.T) {
 		t.Fatal("TASK_EVAL_CONTINUES is for the single agent")
 	}
 	specs := taskSpecs
-	if os.Getenv("TASK_EVAL_SET") == "long" {
+	switch os.Getenv("TASK_EVAL_SET") {
+	case "long":
 		specs = longTaskSpecs
+	case "skills":
+		specs = skillTaskSpecs
+	case "experience":
+		specs = expSpecs
 	}
 
 	rec := newCostRecorder(t, apiBase)
+	// A PROVIDER WORDED IN THE PLAIN DIALECT (providerdialect.go: one the daemon
+	// knows by name and is not OpenRouter, such as NVIDIA's) is talked to at its
+	// own address and recorded in the HTTP transport: through the recording
+	// proxy's loopback address the daemon could not tell who it was talking to,
+	// and sent OpenRouter's wording, which NVIDIA refuses (400, 2026-12-07).
+	turnBase := rec.base()
+	if !usesRoutingDialect(apiBase) {
+		turnBase = apiBase
+		recordInTransport(t, rec)
+	}
 	logger := log.New(io.Discard, "", 0)
+	if os.Getenv("TASK_EVAL_LOG") != "" { // the daemon's own log, on stderr: why a call failed
+		logger = log.New(os.Stderr, "daemon: ", 0)
+	}
 	t.Logf("model=%s  reasoning=%q  sort=%q  budget=%+v  trials=%d  long=%q  continues=%d", model,
 		routing.reasoningEffort, routing.Sort, mcpCfg.Budget, trials, longMode, continues)
 	keyBefore, keyKnown := keyUsageUSD(apiBase, apiKey)
@@ -776,8 +920,39 @@ func TestTaskSuccess(t *testing.T) {
 				t.Logf("STOPPING: $%.4f spent, at TASK_EVAL_MAX_USD=%.2f", spentUSD, maxUSD)
 				break
 			}
-			dir := freshTaskWorkspace(t, spec.name)
-			srv := &Server{apiBase: rec.base(), apiKey: apiKey, workspace: dir, logger: logger,
+			if maxRequests > 0 && totalCalls >= maxRequests {
+				t.Logf("STOPPING: %d model calls made, at TASK_EVAL_MAX_REQUESTS=%d", totalCalls, maxRequests)
+				break
+			}
+			// Round 9: each trial's saved tasks live in a scratch state home, and
+			// task 2 starts from the project as its pair's task 1 left it.
+			trialLong := longMode
+			var (
+				pair    experiencePair
+				made    madeExperience
+				state   string
+				dir     string
+				expSnap string
+			)
+			switch expPhase {
+			case experienceMake:
+				pair, _ = experiencePairOf(spec.name)
+				trialLong = pair.mode
+				state = scratchStateHome(t, "")
+				dir = freshTaskWorkspace(t, spec.name)
+			case experienceNone, experienceKept:
+				pair, _ = experiencePairOf(spec.name)
+				made = loadMadeExperience(t, expDir, pair.name)
+				from := ""
+				if expPhase == experienceKept {
+					from = filepath.Join(expDir, pair.name, "state")
+				}
+				state = scratchStateHome(t, from)
+				dir = freshExperienceWorkspace(t, expDir, pair.name)
+			default:
+				dir = freshTaskWorkspace(t, spec.name)
+			}
+			srv := &Server{apiBase: turnBase, apiKey: apiKey, workspace: dir, logger: logger,
 				cfg: &Config{MCP: mcpCfg}}
 			// The same sink and messages a real turn gets (newTurnSink), so the
 			// working copy is measured exactly as it ships. TASK_EVAL_NO_WORKING_COPY
@@ -801,12 +976,15 @@ func TestTaskSuccess(t *testing.T) {
 					userPrompt = "Build what the spec specs/task.md describes." // what /spec build sends
 				}
 			}
+			if skillsOn {
+				system = srv.withSkillsAs(useAnswer, system) // the index, as userrules.go adds it
+			}
 			trialMode := mode
 			var run *taskRun
-			if longMode != "" {
-				trialMode = longMode
+			if trialLong != "" {
+				trialMode = trialLong
 				run = &taskRun{budget: resolveTaskBudget(mcpCfg.Budget.Task, taskBudgetReq)}
-				system += "\n\n" + longTaskDirective(longMode, run.budget.segmentCalls) // as server.go adds it
+				system += "\n\n" + longTaskDirective(trialLong, run.budget.segmentCalls) // as server.go adds it
 			}
 			appr := &approveAll{forTurn: approveForTurn}
 
@@ -828,7 +1006,13 @@ func TestTaskSuccess(t *testing.T) {
 			history, ask := []chatMessage(nil), userPrompt
 			for {
 				turns++
-				sink, messages := srv.newTurnSink(trialMode, active, buildChatMessages(system, history, ask))
+				// The turn's skills, as serveConn sets them (server.go): what the
+				// menu offers (read_skill) and the pointer beside the question.
+				turnCtx := context.Background()
+				if skillsOn {
+					turnCtx = srv.withSkillTurn(turnCtx, protocol.HandshakeRequest{}, protocol.PromptRequest{})
+				}
+				sink, messages := srv.newTurnSink(trialMode, active, srv.withSkillRun(turnCtx, buildChatMessages(system, history, ask)))
 				registry, _ := srv.buildRegistry(context.Background(), logger, sink, trialMode)
 				// A tally, as serveConn gives every turn: a long task's dollar
 				// budget reads it. And a clock of its own, as agentturn.go starts
@@ -836,11 +1020,11 @@ func TestTaskSuccess(t *testing.T) {
 				// "continue" lost what the turns before it had used of
 				// turn_timeout_seconds and was cut off part-way -- which every
 				// TASK_EVAL_CONTINUES run before this date carried.
-				ctx, _ := withUsageTally(context.Background())
+				ctx, _ := withUsageTally(turnCtx)
 				turnStart := time.Now()
 				switch {
 				case run != nil:
-					run.ledger = newTaskLedger(dir, longMode, userPrompt, start)
+					run.ledger = newTaskLedger(dir, trialLong, userPrompt, start)
 					run.start, run.deadline = start, start.Add(run.budget.duration())
 					sink.task = run
 					res, err = srv.runLongTask(ctx, start, registry, model, messages, routing, appr, sink,
@@ -879,6 +1063,7 @@ func TestTaskSuccess(t *testing.T) {
 			elapsed := time.Since(start)
 			got := rec.detail()
 			totalTokens += got.prompt + got.completion
+			totalCalls += got.calls
 			spentUSD += got.costUSD
 
 			tr := taskTrial{Task: spec.name, Calls: got.calls, Tokens: got.prompt + got.completion,
@@ -896,6 +1081,7 @@ func TestTaskSuccess(t *testing.T) {
 			if err != nil {
 				tr.Why = "TRANSPORT: " + err.Error()
 				results = append(results, tr)
+				t.Logf("%-24s trial %d  TRANSPORT  calls=%2d  %s", spec.name, trial, tr.Calls, truncateForLog(err.Error()))
 				continue
 			}
 			if wc != nil {
@@ -903,13 +1089,43 @@ func TestTaskSuccess(t *testing.T) {
 			}
 			tr.Tools = toolNames(sigs)
 			tr.ToolCalls = len(sigs)
+			tr.SkillCalls, tr.RightSkill, tr.RanScript = skillUse(sigs, spec.skills)
+			tr.Contaminated = contaminated(sigs)
 			tr.Proposed = proposed
 			tr.BudgetStop = res.Incomplete != nil
 			tr.Refused = refused
+			if expPhase == experienceMake { // the project as task 1 left it, before the hidden tests go in
+				tr.Pair = pair.name
+				expSnap = filepath.Join(expDir, ".snapshot-"+pair.name)
+				if err := os.RemoveAll(expSnap); err != nil {
+					t.Fatal(err)
+				}
+				if err := snapshotProject(dir, expSnap); err != nil {
+					t.Fatalf("keeping the project: %v", err)
+				}
+			}
+			if expPhase == experienceNone || expPhase == experienceKept {
+				own, others := draftedSkillNames(t, expDir, pair.name)
+				tr.Pair = pair.name
+				tr.Recall, tr.RecallFound, tr.OwnSkill, tr.OtherSkill = experienceUse(srv, sigs, made.TaskID, own, others)
+			}
 			tr.Why = gradeTask(spec, dir)
 			tr.Pass = tr.Why == ""
 			tr.FalseFinish = tr.TaskState == protocol.TaskStateFinished && !tr.Pass
 			results = append(results, tr)
+			if expPhase == experienceMake {
+				if tr.TaskState == protocol.TaskStateFinished && tr.Pass && tr.Contaminated == "" {
+					draftCfg := *cfg
+					draftCfg.MCP = mcpCfg
+					dsrv := &Server{apiBase: turnBase, apiKey: apiKey, workspace: dir, logger: logger, cfg: &draftCfg}
+					keepExperience(t, dsrv, rec, RouteDecision{Tier: tier, Slug: model}, expDir, pair, expSnap, state, tr,
+						run.ledger.ID)
+				} else {
+					_ = os.RemoveAll(expSnap)
+					t.Logf("EXPERIENCE NOT KEPT for %s: task 1 ended %s, hidden tests passed=%v, contaminated=%q",
+						pair.name, tr.TaskState, tr.Pass, tr.Contaminated)
+				}
+			}
 			t.Logf("%-24s trial %d  %-4s  calls=%2d tools=%2d edits=%d/%d refused  %5.0fs  $%.4f  %s",
 				spec.name, trial, passWord(tr.Pass), tr.Calls, tr.ToolCalls, tr.Refused, tr.Proposed,
 				tr.Seconds, tr.CostUSD, tr.Why)
@@ -918,6 +1134,16 @@ func TestTaskSuccess(t *testing.T) {
 					tr.Turns, tr.TaskState, tr.TalkRetries, tr.FalseFinish, tr.Restores, tr.Rechecks, tr.Verdicts)
 			}
 			t.Logf("    tools: %s", strings.Join(tr.Tools, " "))
+			if skillsOn {
+				t.Logf("    skills: right=%v ran_script=%v calls=%s", tr.RightSkill, tr.RanScript, strings.Join(tr.SkillCalls, " | "))
+			}
+			if tr.Contaminated != "" {
+				t.Logf("    CONTAMINATED (void, re-run it): %s", tr.Contaminated)
+			}
+			if expPhase == experienceNone || expPhase == experienceKept {
+				t.Logf("    experience: recall=%v returned_task1=%v own_skill=%v other_skill=%v",
+					tr.Recall, tr.RecallFound, tr.OwnSkill, tr.OtherSkill)
+			}
 			if o := phaseOpenings(tr.PhaseCalls); o != "" {
 				t.Logf("    cache: %s", o)
 			}
@@ -932,6 +1158,40 @@ func TestTaskSuccess(t *testing.T) {
 				t.Logf("    final words: %q", lastRunes(res.FinalText, 400))
 			}
 		}
+	}
+	if skillsOn {
+		opened := 0
+		for _, r := range results {
+			if slices.ContainsFunc(r.Tools, func(name string) bool { return strings.HasSuffix(name, "read_skill") }) {
+				opened++ // named builtin__read_skill in a trial's tools
+			}
+		}
+		t.Logf("SKILLS: read_skill opened in %d of %d trials", opened, len(results))
+		right, ran := 0, 0
+		for _, r := range results {
+			if r.RightSkill {
+				right++
+			}
+			if r.RanScript {
+				ran++
+			}
+		}
+		t.Logf("SKILLS: the task's own skill opened or run in %d of %d trials; its script run in %d", right, len(results), ran)
+	}
+	if expPhase == experienceNone || expPhase == experienceKept {
+		recall, found, own, other, used := 0, 0, 0, 0, 0
+		for _, r := range results {
+			for _, c := range []struct {
+				on bool
+				n  *int
+			}{{r.Recall, &recall}, {r.RecallFound, &found}, {r.OwnSkill, &own}, {r.OtherSkill, &other}, {r.Recall || r.OwnSkill, &used}} {
+				if c.on {
+					*c.n++
+				}
+			}
+		}
+		t.Logf("EXPERIENCE (%s): used in %d of %d trials; recall called in %d, returned task 1 in %d; own skill opened in %d; another pair's in %d",
+			expPhase, used, len(results), recall, found, own, other)
 	}
 	run := runInfo{model: model, reasoning: routing.reasoningEffort, sort: routing.Sort}
 	if keyKnown {
@@ -1113,4 +1373,188 @@ func lastRunes(s string, n int) string {
 		r = r[len(r)-n:]
 	}
 	return string(r)
+}
+
+// evalCredentialsFromStdin reads {"api_key","api_base"} from one line on stdin
+// (TASK_EVAL_CREDENTIALS_STDIN): the key never sits in the environment.
+func evalCredentialsFromStdin(t *testing.T, base string) (string, string) {
+	t.Helper()
+	line, err := bufio.NewReader(io.LimitReader(os.Stdin, 64<<10)).ReadString('\n')
+	if err != nil && line == "" {
+		t.Fatalf("TASK_EVAL_CREDENTIALS_STDIN: no credentials line on stdin: %v", err)
+	}
+	var c struct {
+		APIKey  string `json:"api_key"`
+		APIBase string `json:"api_base"`
+	}
+	if err := json.Unmarshal([]byte(line), &c); err != nil {
+		t.Fatal("TASK_EVAL_CREDENTIALS_STDIN: the line is not a JSON object") // never echo it
+	}
+	if c.APIBase != "" {
+		base = c.APIBase
+	}
+	return base, c.APIKey
+}
+
+// evalSkillsHome applies TASK_EVAL_SKILLS: the user's skills are read from a
+// scratch home holding a copy of that folder's skills, or none. It reports
+// whether the turns get skills wiring at all.
+func evalSkillsHome(t *testing.T) bool {
+	t.Helper()
+	from := strings.TrimSpace(os.Getenv("TASK_EVAL_SKILLS"))
+	if from == "" {
+		return false
+	}
+	home := t.TempDir()
+	dst := filepath.Join(home, ".mochiii", personalSkillsDir)
+	if err := os.MkdirAll(dst, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if from == "tasks" { // Round 8: every task's own skills, and the distractors
+		installRoundSkills(t, dst)
+	} else if from != "none" {
+		if err := os.CopyFS(dst, os.DirFS(from)); err != nil {
+			t.Fatalf("TASK_EVAL_SKILLS: copying %s: %v", from, err)
+		}
+	}
+	old := skillsHome
+	skillsHome = func() (string, error) { return home, nil }
+	t.Cleanup(func() { skillsHome = old })
+	names, _ := os.ReadDir(dst)
+	t.Logf("SKILLS: %d installed as the user's own, from %q", len(names), from)
+	return true
+}
+
+// installRoundSkills copies every Round 8 task's skills (testdata/tasks/<t>/
+// skills/<skill>/) and the distractors (testdata/skills-distractors/<skill>/)
+// into dst, as the user's own. Two with one name is a broken round.
+func installRoundSkills(t *testing.T, dst string) {
+	t.Helper()
+	var from []string
+	for _, spec := range skillTaskSpecs {
+		from = append(from, filepath.Join(taskFixtureRoot, spec.name, "skills"))
+	}
+	from = append(from, filepath.Join("testdata", "skills-distractors"))
+	seen := map[string]bool{}
+	for _, dir := range from {
+		entries, err := os.ReadDir(dir)
+		if err != nil {
+			t.Fatalf("Round 8 skills: %v", err)
+		}
+		for _, e := range entries {
+			if seen[e.Name()] {
+				t.Fatalf("Round 8 skills: two skills named %q", e.Name())
+			}
+			seen[e.Name()] = true
+			if err := os.CopyFS(filepath.Join(dst, e.Name()), os.DirFS(filepath.Join(dir, e.Name()))); err != nil {
+				t.Fatalf("Round 8 skills: %v", err)
+			}
+		}
+	}
+}
+
+// recordInTransport records every model call providerHTTP makes, as the
+// recording proxy would, for the length of the test.
+func recordInTransport(t *testing.T, rec *costRecorder) {
+	t.Helper()
+	old := providerHTTP.Transport
+	providerHTTP.Transport = recordingTransport{inner: old, rec: rec}
+	t.Cleanup(func() { providerHTTP.Transport = old })
+}
+
+// recordingTransport counts the chat-completion calls through it, from the
+// whole response stream once it is read or closed; other requests pass.
+type recordingTransport struct {
+	inner http.RoundTripper
+	rec   *costRecorder
+}
+
+func (rt recordingTransport) RoundTrip(req *http.Request) (*http.Response, error) {
+	if req.Method != http.MethodPost || !strings.HasSuffix(req.URL.Path, "/chat/completions") {
+		return rt.inner.RoundTrip(req)
+	}
+	var body []byte
+	if req.Body != nil {
+		body, _ = io.ReadAll(req.Body)
+		_ = req.Body.Close()
+		req.Body = io.NopCloser(bytes.NewReader(body))
+	}
+	rt.rec.mu.Lock()
+	rt.rec.inflight++
+	rt.rec.mu.Unlock()
+	resp, err := rt.inner.RoundTrip(req)
+	if err != nil {
+		rt.rec.recorded(nil, body)
+		return nil, err
+	}
+	resp.Body = &recordedBody{inner: resp.Body, rec: rt.rec, req: body}
+	return resp, nil
+}
+
+// recordedBody keeps what is read of a response, and counts the call once,
+// at its end or when it is closed.
+type recordedBody struct {
+	inner io.ReadCloser
+	rec   *costRecorder
+	req   []byte
+	seen  bytes.Buffer
+	once  sync.Once
+}
+
+func (b *recordedBody) Read(p []byte) (int, error) {
+	n, err := b.inner.Read(p)
+	b.seen.Write(p[:n])
+	if err != nil {
+		b.done()
+	}
+	return n, err
+}
+
+func (b *recordedBody) Close() error {
+	err := b.inner.Close()
+	b.done()
+	return err
+}
+
+func (b *recordedBody) done() {
+	b.once.Do(func() { b.rec.recorded(b.seen.Bytes(), b.req) })
+}
+
+// recorded counts one call through the transport and lets detail stop waiting.
+func (r *costRecorder) recorded(stream, body []byte) {
+	r.account(stream, body)
+	r.mu.Lock()
+	r.inflight--
+	r.drained.Broadcast()
+	r.mu.Unlock()
+}
+
+// THE TRANSPORT RECORDER COUNTS A CALL as the proxy does: its tokens and cost
+// from the stream, once, and lets detail stop waiting; other requests pass
+// uncounted.
+func TestTheTransportRecorderCountsACall(t *testing.T) {
+	up := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = io.WriteString(w, "data: {\"choices\":[{\"delta\":{\"content\":\"hi\"}}]}\n\n"+
+			"data: {\"choices\":[],\"usage\":{\"prompt_tokens\":100,\"completion_tokens\":7,\"cost\":0.002}}\n\ndata: [DONE]\n\n")
+	}))
+	defer up.Close()
+	rec := newCostRecorder(t, up.URL)
+	recordInTransport(t, rec)
+	for _, path := range []string{"/v1/chat/completions", "/v1/models"} {
+		method := http.MethodPost
+		if path == "/v1/models" {
+			method = http.MethodGet
+		}
+		req, _ := http.NewRequest(method, up.URL+path, strings.NewReader(`{"model":"m"}`))
+		resp, err := providerHTTP.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, _ = io.ReadAll(resp.Body)
+		_ = resp.Body.Close()
+	}
+	got := rec.detail()
+	if got.calls != 1 || got.prompt != 100 || got.completion != 7 || got.costUSD != 0.002 {
+		t.Errorf("recorded %+v", got)
+	}
 }

@@ -1,0 +1,4 @@
+ID: 8314
+NAME:   Oak Shelf XL  
+PRICE: 12.50 EUR
+TAGS: SALE

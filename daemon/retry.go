@@ -80,14 +80,7 @@ func rateLimitWait(wait time.Duration) protocol.ToolActivity {
 	}
 }
 
-// stoppedBecause is the reason in a task's stop notice: the kind of failure in
-// the user's terms, never its detail (clientMessages' rule).
-func stoppedBecause(err error) string {
-	if asModelError(err).Class == ClassRateLimited {
-		return "the model provider kept rate-limiting requests through a minute of waiting (give it a minute or two)"
-	}
-	return "the model provider failed"
-}
+// stoppedBecause is in failurewords.go.
 
 // backoffFor computes the delay before the given retry attempt (1-based:
 // attempt 1 is the wait after the first failure).
@@ -250,6 +243,7 @@ func streamWithRetry(
 			return nil, err
 		}
 		if !modelErr.Retryable() {
+			noteWindow(apiBase, model, modelErr) // a too-large refusal that names the window (fold.go)
 			return nil, err
 		}
 		limit, budget, delay := maxStreamAttempts, totalRetryBudget, backoffFor(attempt, modelErr.RetryAfter)

@@ -78,7 +78,7 @@ func TestPrepareHistory_RejectsSystemAndUnknownRoles(t *testing.T) {
 
 // TestPrepareHistory_CapsToMaxTurnsDroppingOldestFirst proves the overflow
 // policy: when more than maxHistoryTurns valid turns are supplied, the OLDEST
-// are dropped -- in whole blocks of historyBlockTurns (see historyCut) -- and
+// are dropped -- in whole blocks of historyBlockTurns (see historyCutWithin) -- and
 // the most recent survive in order.
 func TestPrepareHistory_CapsToMaxTurnsDroppingOldestFirst(t *testing.T) {
 	const total = maxHistoryTurns + 5

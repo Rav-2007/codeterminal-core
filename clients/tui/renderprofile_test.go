@@ -48,6 +48,9 @@ func TestMain(m *testing.M) {
 	if os.Getenv(renderProbeEnv) == "" {
 		lipgloss.SetColorProfile(termenv.Ascii)
 	}
+	// Tests type and press Enter in the same microsecond, as a pasting
+	// terminal does; the gap is on only where a test sets it (typedpaste_test.go).
+	typedPasteGap = 0
 	os.Exit(m.Run())
 }
 

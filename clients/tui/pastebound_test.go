@@ -1,7 +1,6 @@
 package tui
 
 import (
-	"sort"
 	"strings"
 	"testing"
 	"time"
@@ -33,7 +32,7 @@ func TestAnOversizedPasteSaysWhatItDropped(t *testing.T) {
 	}
 	notice := m.statusErr
 	if notice == "" {
-		t.Fatal("40,000 characters were pasted, at most 4,000 were kept, and the " +
+		t.Fatal("40,000 characters were pasted, at most 32,000 were kept, and the " +
 			"client said nothing. The user is now asking about an input that was " +
 			"silently cut.")
 	}
@@ -93,17 +92,22 @@ func TestNoPasteExceedsOneFrame(t *testing.T) {
 	sizes := []int{4096, 65536, 1024 * 1024}
 	for _, prior := range []int{0, 240} {
 		for _, size := range sizes {
-			ds := make([]time.Duration, 9)
-			for s := range ds {
-				m := benchTranscript(prior, 1200)
-				msg := pasteOf(size)
-				start := time.Now()
-				u, _ := m.Update(msg)
-				ds[s] = time.Since(start)
-				m = u.(chatModel)
-				_ = m
+			nine := func() []time.Duration {
+				ds := make([]time.Duration, 9)
+				for s := range ds {
+					m := benchTranscript(prior, 1200)
+					msg := pasteOf(size)
+					start := time.Now()
+					u, _ := m.Update(msg)
+					ds[s] = time.Since(start)
+					m = u.(chatModel)
+					_ = m
+				}
+				return ds
 			}
-			sort.Slice(ds, func(i, j int) bool { return ds[i] < ds[j] })
+			// The quietest of up to three rounds of nine: a pause on a shared
+			// runner is not a slow paste (quietest_test.go).
+			ds, _ := quietestOf(3, updateAssertedCeiling, nine)
 			lo, median, hi := ds[0], ds[4], ds[8]
 			t.Logf("%4d turns, %8d runes: min=%-11v median=%-11v max=%-11v spread=%.1fx (%.0f%% of a %v frame)",
 				prior, size, lo.Round(time.Microsecond), median.Round(time.Microsecond),
@@ -192,15 +196,15 @@ func TestBoundPasteLeavesNonRuneKeysAlone(t *testing.T) {
 // TestOneMegabytePasteIntoACeilingTranscript (repaintceiling_test.go) fails.
 func TestAnOversizedPasteIsSaidOnTheScreenAtAReadyPrompt(t *testing.T) {
 	m := newTestModel()
-	u, _ := m.Update(pasteOf(30008))
+	u, _ := m.Update(pasteOf(40008))
 	m = u.(chatModel)
 
-	if got := len([]rune(m.input.Value())); got != 4000 {
-		t.Fatalf("the box holds %d runes, want the 4,000 it can keep", got)
+	if got := len([]rune(m.input.Value())); got != promptCharLimit {
+		t.Fatalf("the box holds %d runes, want the 32,000 it can keep", got)
 	}
 	screen := ansi.Strip(m.View())
-	if !strings.Contains(screen, "pasted text was cut to 4,000 characters") {
-		t.Errorf("30,008 characters were pasted, 4,000 kept, and the screen does not say so:\n%s", screen)
+	if !strings.Contains(screen, "pasted text was cut to 32,000 characters") {
+		t.Errorf("40,008 characters were pasted, 32,000 kept, and the screen does not say so:\n%s", screen)
 	}
 	// It is chrome, not conversation, and it costs the transcript nothing: a new
 	// turn would invalidate the render cache (see boundPaste).
@@ -217,7 +221,7 @@ func TestThePasteNoticeStaysOnTheHeadersOneRow(t *testing.T) {
 	m := newTestModel()
 	u, _ := m.Update(tea.WindowSizeMsg{Width: 30, Height: 24})
 	m = u.(chatModel)
-	u, _ = m.Update(pasteOf(30008))
+	u, _ = m.Update(pasteOf(40008))
 	m = u.(chatModel)
 	first := strings.SplitN(ansi.Strip(m.View()), "\n", 2)[0]
 	if w := ansi.StringWidth(first); w > 30 {
@@ -232,7 +236,7 @@ func TestThePasteNoticeStaysOnTheHeadersOneRow(t *testing.T) {
 // (sent or deleted) and does not come back for what is typed next.
 func TestThePasteNoticeGoesWhenTheBoxIsEmptied(t *testing.T) {
 	m := newTestModel()
-	u, _ := m.Update(pasteOf(30008))
+	u, _ := m.Update(pasteOf(40008))
 	m = u.(chatModel)
 	if !strings.Contains(ansi.Strip(m.View()), "pasted text was cut") {
 		t.Fatal("no notice to begin with")
@@ -264,10 +268,10 @@ func TestAPasteInTheErrorStateKeepsTheFullerNotice(t *testing.T) {
 	m := newTestModel()
 	m.state = stateError
 	m.statusErr = "an earlier failure"
-	u, _ := m.Update(pasteOf(30008))
+	u, _ := m.Update(pasteOf(40008))
 	m = u.(chatModel)
 	screen := ansi.Strip(m.View())
-	if !strings.Contains(screen, "paste of 30,008 characters") {
+	if !strings.Contains(screen, "paste of 40,008 characters") {
 		t.Errorf("the error state lost the full notice:\n%s", screen)
 	}
 	if strings.Contains(screen, "pasted text was cut") {

@@ -65,7 +65,7 @@ func reachFor(t *testing.T, s *Server, mode string) (reach string, offered func(
 func TestMachineReachSaysOnlyWhatTheToolsDo(t *testing.T) {
 	_, project := homeAndProject(t)
 	modes := []string{"", modeAuto, modeManual, modePlan, modeSpec, modeCheck, modeBuild,
-		modeTask, modeDebug, modeFix, modeRefactor, modeHunt}
+		modeTask, modeDebug, modeFix, modeRefactor, modeHunt, modeInstructions}
 
 	for _, mode := range modes {
 		s := &Server{cfg: &Config{MCP: MCPConfig{Enabled: true}}, workspace: project, logger: quietLogger()}
@@ -85,12 +85,15 @@ func TestMachineReachSaysOnlyWhatTheToolsDo(t *testing.T) {
 			t.Errorf("mode %q: says it reads anywhere = %v, but read tools offered = %v", mode, got, canRead)
 		}
 
-		writesHome := offered(builtinProposeEditName) && !isSpecMode(mode)
+		writesHome := offered(builtinProposeEditName) && !isDocMode(mode)
 		if got := strings.Contains(reach, reachWriteHome); got != writesHome {
 			t.Errorf("mode %q: says it writes in the home folder = %v, but propose_edit does = %v", mode, got, writesHome)
 		}
 		if got := strings.Contains(reach, reachSpecsOnly); got != (offered(builtinProposeEditName) && isSpecMode(mode)) {
 			t.Errorf("mode %q: says it writes under specs/ only = %v", mode, got)
+		}
+		if got := strings.Contains(reach, instructionsModeReach); got != (offered(builtinProposeEditName) && isInstructionsMode(mode)) {
+			t.Errorf("mode %q: says it writes %s only = %v", mode, protocol.InstructionsFile, got)
 		}
 		if got := strings.Contains(reach, reachNoWrite); got != !offered(builtinProposeEditName) {
 			t.Errorf("mode %q: says it cannot write = %v, but propose_edit offered = %v", mode, got, offered(builtinProposeEditName))

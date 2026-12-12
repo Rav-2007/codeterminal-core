@@ -82,7 +82,7 @@ var slashCatalog = []slashDef{
 	{Name: "account", Kind: slashLocal, Summary: "provider, key and model in use, and the spend"},
 	{Name: "mcp", Kind: slashLocal, Summary: "MCP servers in a panel: see each one's state, add (paste JSON), give keys, sign in, pause, remove"},
 	{Name: "mcp-server", Kind: slashLocal, Summary: "the tools this daemon offers; add or remove an MCP server (/mcp-server add <name> <command>)"},
-	{Name: "clear", Kind: slashLocal, Summary: "start a new chat (same as ctrl+n)"},
+	{Name: "clear", Kind: slashLocal, Summary: "start a new chat (same as ctrl+n)"}, {Name: "rewind", Kind: slashLocal, Summary: "go back to before an earlier question: the conversation, the files, or both (also esc esc)"}, {Name: "undo", Kind: slashLocal, Summary: "put back the files the last answer changed; the conversation stays"},
 	{Name: "compact", Kind: slashLocal, Summary: "summarise the earlier part of this chat to save context (the full chat stays in History)"},
 	{Name: "mouse", Kind: slashLocal, Summary: "toggle mouse capture: off (the start) lets a drag select text; on scrolls by wheel where ↑/↓ do not"},
 	{Name: "auto", Kind: slashLocal, Summary: "auto-approve on or off: tool calls run and edits apply without asking (also ctrl+space)"},
@@ -95,10 +95,11 @@ var slashCatalog = []slashDef{
 	{Name: "resume", Kind: slashLocal, Summary: "continue a saved chat (/resume <name or number>)"},
 	{Name: "history", Kind: slashLocal, Summary: "saved chats: list them, read one (/history <n>), /history delete <n>"},
 	{Name: "usage", Kind: slashLocal, Summary: "tokens and cost this session, and how full the context is"},
-	{Name: "budget", Kind: slashLocal, Summary: "spending limits for this session and today (/budget more raises one that is near)"},
+	{Name: "budget", Kind: slashLocal, Summary: "spending limits for this session and today (/budget more raises one that is near)"}, {Name: "jobs", Kind: slashLocal, Summary: "this project's scheduled jobs and their last runs (/jobs <name> shows one's answer; mochiii jobs add makes one)"},
 	{Name: "remember", Kind: slashLocal, Summary: "keep a fact or an instruction for every later chat in this project (/remember <text>)", NeedsArgs: true},
 	{Name: "rules", Kind: slashLocal, Summary: "the rules saved for this project, numbered"},
 	{Name: "forget", Kind: slashLocal, Summary: "remove a saved rule (/forget <number>)", NeedsArgs: true},
+	{Name: "instructions", Kind: slashLocal, Summary: "this project's MOCHIII.md, for everyone who clones it: show, write, draft or import it (/instructions add <text>, draft, view, on, off)"}, {Name: "commands", Kind: slashLocal, Summary: "your own commands from .md files, and this project's: list them, /commands new <name>, share, import"}, {Name: "skills", Kind: slashLocal, Summary: "procedures Mochiii follows when a request matches (SKILL.md): list them, /skills <name> <request> runs one, new, import, share"},
 	{Name: "github", Kind: slashLocal, Summary: "Mochiii on GitHub: who it is, and this project's repository (/github connect, use, disconnect)"},
 	{Name: "issue", Kind: slashLocal, Summary: "a GitHub issue and its comments, attached to your next question (/issue <number>)", NeedsArgs: true},
 	{Name: "issues", Kind: slashLocal, Summary: "the open GitHub issues (/issues <label> narrows them)"},
@@ -172,7 +173,7 @@ var slashCatalog = []slashDef{
 	{Name: "hunt", Kind: slashSteered, NeedsArgs: true, Mode: modeHunt,
 		Summary: "hunt for real bugs, each proved by a failing run: a long task"},
 	{Name: "task", Kind: slashLocal,
-		Summary: "run a long task (/task <goal>); /task shows it · resume [note] · review · discard · budget"},
+		Summary: "run a long task (/task <goal>); /task shows it · resume [note] · review · skill · discard · budget"},
 	{Name: "explore", Kind: slashSteered, NeedsArgs: true, Summary: "explore the codebase to gather context",
 		Preamble: "Explore the codebase to understand the following concept or component. Read files, grep for usages, and build a comprehensive understanding before answering.\n\n"},
 	{Name: "research", Kind: slashSteered, NeedsArgs: true, Summary: "research a topic comprehensively",
@@ -212,7 +213,7 @@ func lookupSlash(name string) *slashDef {
 			return &slashCatalog[i]
 		}
 	}
-	return nil
+	return lookupUserCommand(name) // usercommands.go: only after every built-in, which keeps its name
 }
 
 // parseSlash inspects trimmed input. Non-commands return RawPassthrough.
@@ -289,9 +290,9 @@ func formatSlashHelp() string {
 		}
 		fmt.Fprintf(&b, "  /%-12s %s\n", d.Name, d.Summary)
 	}
-	// The keys, listed here because /help is where someone looks for "how do I
-	// make it do X" -- and the one they most need mid-turn is the one they
-	// cannot go looking for once a turn is running.
+	b.WriteString(formatUserCommandsHelp()) // usercommands.go
+	// The keys, listed here because /help is where someone looks for "how do I make it do X" -- and
+	// the one they most need mid-turn is the one they cannot go looking for once a turn is running.
 	b.WriteString("\nkeys:\n")
 	b.WriteString("  esc            stop the turn in flight; the transcript is kept\n")
 	b.WriteString("  ctrl+c         stop the turn in flight, or quit when nothing is running (asks first if this chat is not saved)\n")
@@ -305,7 +306,7 @@ func formatSlashHelp() string {
 	}
 	b.WriteString("  ctrl+↑ ctrl+↓  the prompts you sent before (alt+↑ alt+↓ too)\n")
 	b.WriteString("  drag           select text; " + copyKey() + " copies it (the terminal's own copy)\n")
-	b.WriteString(fmt.Sprintf("  %-15spaste (the terminal's own paste)\n", pasteKey()))
+	b.WriteString(fmt.Sprintf("  %-15spaste (the terminal's own); a picture's path, or one dragged in, attaches it\n", pasteKey()))
 	b.WriteString(fmt.Sprintf("  %-15sopen a link (the terminal's own; a plain click only selects)\n", linkKey()))
 
 	// THE AUTOMATIC BOUND, said here because /help is where someone goes after
@@ -394,12 +395,13 @@ func runGitStatus(workspace string) string {
 	return s
 }
 
-func formatInitChecklist(workspace string) string {
+func formatInitChecklist(workspace, instructions string) string {
 	return strings.TrimSpace(fmt.Sprintf(`workspace init checklist:
   workspace: %s
   1. Daemon running (it finds models.json beside its own binary)
   2. A provider key: /provider (any major provider), or MOCHIII_API_KEY, or run-proxy.sh
   3. Optional: ./daemon/mochiii-daemon index %s
   4. /model to pick a model; /account to see what is connected; /mcp-server for agent tools
-  5. /help for all slash commands`, workspace, workspace))
+  5. %s
+  6. /help for all slash commands`, workspace, workspace, instructions))
 }

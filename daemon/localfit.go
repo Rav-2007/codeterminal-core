@@ -89,13 +89,22 @@ func (f *localFitState) budgetFor(base, model string) (int, bool) {
 
 // budgetChars is the code budget for the next question: contextBudgetChars,
 // or less when a fit for the address and model in force said so.
+//
+// A fit counts the system message as a fixed overhead (localChatOverheadTokens),
+// which a project's MOCHIII.md is not: up to 32 KB of it rides every turn once
+// the user trusts it (projectinstructions.go). So when a fit is in force, the
+// instructions come out of the code's room, and the request still fits the
+// window instead of being cut by the server.
 func (s *Server) budgetChars() int {
 	if !s.localFit.any() {
 		return s.contextBudgetChars
 	}
 	_, base := s.credentials()
-	if chars, ok := s.localFit.budgetFor(base, s.route("", "").Slug); ok && chars < s.contextBudgetChars {
-		return chars
+	if chars, ok := s.localFit.budgetFor(base, s.route("", "").Slug); ok {
+		chars = max(0, chars-len(s.withInstructions("")))
+		if chars < s.contextBudgetChars {
+			return chars
+		}
 	}
 	return s.contextBudgetChars
 }

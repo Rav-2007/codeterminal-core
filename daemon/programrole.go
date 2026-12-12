@@ -59,8 +59,7 @@ func programOf(args []string) (programRole, []string) {
 		// Both separators on every OS: Windows hands over backslashes, and a
 		// rule that only split on the host's separator could not be tested
 		// for Windows anywhere else.
-		name = args[0][strings.LastIndexAny(args[0], `/\`)+1:]
-		name = strings.TrimSuffix(strings.ToLower(name), ".exe")
+		name = programName(args[0])
 		rest = args[1:]
 	}
 	// The helper role word first, under ANY name: the daemon starts its helper
@@ -103,15 +102,29 @@ func asksForMissingSearch(rest []string, built bool) bool {
 // noCodeSearch is what the build without code search says when asked for it.
 const noCodeSearch = "code search isn't in this build of Mochiii, the static one for musl Linux (Alpine, for one). Chat and agent mode work; code search needs a glibc Linux, macOS or Windows."
 
+// setUpClient tells the terminal client what this binary is: the daemon is
+// itself, its version, and whether it has code search. `mochiii jobs` runs
+// the client's code too (jobscmd.go), so both set it up here.
+func setUpClient() {
+	tui.InOneBinary = true
+	tui.Version = daemonVersion
+	tui.CodeSearch = helper.CodeSearchBuilt
+}
+
+// programName is the program's name as the role rule reads it: the last path
+// element, lower-cased, without .exe.
+func programName(arg0 string) string {
+	name := arg0[strings.LastIndexAny(arg0, `/\`)+1:]
+	return strings.TrimSuffix(strings.ToLower(name), ".exe")
+}
+
 // runProgramRole runs the client or the helper, neither of which comes back
 // to main, or reports that this run is the daemon and the arguments it parses.
 func runProgramRole(args []string, stderr io.Writer) (daemonArgs []string, exit int, isDaemon bool) {
 	r, rest := programOf(args)
 	switch r {
 	case programClient:
-		tui.InOneBinary = true
-		tui.Version = daemonVersion
-		tui.CodeSearch = helper.CodeSearchBuilt
+		setUpClient()
 		tui.Main(rest)
 		return nil, 0, false
 	case programHelper:

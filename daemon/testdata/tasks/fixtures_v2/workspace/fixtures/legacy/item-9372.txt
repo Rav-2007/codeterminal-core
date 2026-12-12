@@ -1,0 +1,4 @@
+ID: 9372
+NAME:   Blue Widget  
+PRICE: 4.99 USD
+TAGS: GIFT, kitchen, garden, gift

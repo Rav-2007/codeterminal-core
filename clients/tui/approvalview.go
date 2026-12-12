@@ -101,7 +101,7 @@ func (m chatModel) pendingQuestion() (of any, panel string) {
 	case m.state == stateToolApproval && m.pendingApproval != nil:
 		return m.pendingApproval, renderApprovalPanel(*m.pendingApproval)
 	case m.state == stateEditReview && m.reviewPrepared != nil:
-		return m.reviewPrepared, renderReviewPanel(m.reviewIndex, len(m.reviewBlocks), m.reviewPrepared)
+		return m.reviewPrepared, renderReviewPanel(m.workspaceRoot, m.reviewIndex, len(m.reviewBlocks), m.reviewPrepared)
 	}
 	return nil, ""
 }

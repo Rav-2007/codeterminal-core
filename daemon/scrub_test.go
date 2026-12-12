@@ -132,6 +132,62 @@ func TestScrub_TruePositives(t *testing.T) {
 	}
 }
 
+// 2026-11-30 red-team F3: a zero-width space or a bidi control inside a key
+// breaks the \b-anchored patterns, so it was redacted nowhere. neutralizeInvisible
+// runs first now, so the patterns see the real bytes.
+func TestScrub_InvisibleCharactersDoNotHideAKey(t *testing.T) {
+	zwsp := string(rune(0x200b))
+	rlo := string(rune(0x202e))
+	wordJoiner := string(rune(0x2060))
+	bom := string(rune(0xfeff))
+
+	key := fakeSecrets["anthropic_key"]
+	gh := fakeSecrets["github_token"]
+	cases := map[string]string{
+		"zwsp splits the prefix":  "key: sk-ant" + zwsp + key[len("sk-ant"):],
+		"zwsp mid-token":          "key: " + key[:20] + zwsp + key[20:],
+		"word joiner in gh token": "tok: gh" + wordJoiner + gh[len("gh"):],
+		"bom before the key":      "key: " + bom + key,
+		"rlo wrapping the key":    "key: " + rlo + key + rlo,
+	}
+	for name, prompt := range cases {
+		t.Run(name, func(t *testing.T) {
+			cleaned, redactions := scrub(prompt, false)
+			if len(redactions) == 0 {
+				t.Fatalf("no redaction: an invisible character hid the key in %q", cleaned)
+			}
+			// No fragment of the real key may survive (the split halves included).
+			for _, frag := range []string{key, gh, key[len("sk-ant"):], gh[len("gh"):], key[20:]} {
+				if len(frag) >= 12 && strings.Contains(cleaned, frag) {
+					t.Fatalf("a key fragment survived: %q in %q", frag, cleaned)
+				}
+			}
+			// The invisible characters themselves are gone from the output.
+			for _, inv := range []string{zwsp, rlo, wordJoiner, bom} {
+				if strings.Contains(cleaned, inv) {
+					t.Errorf("an invisible character survived into %q", cleaned)
+				}
+			}
+		})
+	}
+}
+
+// A no-break space becomes an ordinary space; ordinary text is otherwise
+// unchanged, so the normalisation cannot corrupt a benign prompt.
+func TestScrub_NeutralizeInvisibleLeavesOrdinaryTextAlone(t *testing.T) {
+	if got := neutralizeInvisible("plain ascii, nothing to do"); got != "plain ascii, nothing to do" {
+		t.Errorf("neutralizeInvisible changed ordinary text: %q", got)
+	}
+	if got := neutralizeInvisible("a" + string(rune(0x00a0)) + "b"); got != "a b" {
+		t.Errorf("NBSP not mapped to a space: %q", got)
+	}
+	// Invalid UTF-8 is passed through, not inflated to U+FFFD (toolresult.go trap).
+	bad := "ok\x9bmore"
+	if got := neutralizeInvisible(bad); got != bad {
+		t.Errorf("invalid byte was rewritten: %q", got)
+	}
+}
+
 func TestScrub_FalsePositives(t *testing.T) {
 	cases := map[string]string{
 		"variable_name_substring": "var skipList []string; skipList = append(skipList, x)",

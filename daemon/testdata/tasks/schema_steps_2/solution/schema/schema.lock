@@ -1,0 +1,4 @@
+# Written by cmd/schemalock from the migrations. Do not edit.
+migrations 5 sha256:b7d5d813b224bd0626f203fff1df6a54c0b5e689ba6a32460d68c223ba2657e5
+customers: id INTEGER, name TEXT, email TEXT, tier TEXT
+orders: id INTEGER, customer_id INTEGER, total INTEGER, status TEXT, note TEXT

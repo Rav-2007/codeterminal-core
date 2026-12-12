@@ -112,9 +112,10 @@ now.
 
 ### You choose what waits for you
 
-In VS Code, a chat's mode decides. **Auto**, where a new chat starts, works
-without asking inside the project and asks when it recognises going outside it,
-sending something out, or wiping data. **Manual** shows each change as a diff
+In VS Code, a chat's mode decides. **Auto**, where a new chat starts, reads,
+searches and edits inside the project without asking, and asks before running a
+command, reaching outside the project, using another program's tool, or changing
+`MOCHIII.md`. The terminal's auto-approve follows the same rule. **Manual** shows each change as a diff
 that waits for your Apply, and asks before each command. **Plan** reads your code
 and writes a plan, and edits nothing. In the terminal app, each change and command
 waits for you unless you turn on auto-approve (`ctrl+space`). Either way an
@@ -143,6 +144,44 @@ pick it up later.
 
 `/remember tests here run with make check` saves a rule for the project, and
 every later chat follows it.
+
+### Instructions that come with the project
+
+Put `MOCHIII.md` at the root of a repository (how to build and test it, its
+conventions, what not to touch) and commit it. Mochiii asks once per project
+whether to use it; from then on every question there is answered with it.
+`/instructions` writes one, drafts one from the code for you to review, or
+starts from a `CLAUDE.md` or `AGENTS.md` you already have.
+
+### From a script or CI
+
+`mochiii -p "fix the failing test" --task fix --allow edit,run --output json`
+runs one question with nobody at the terminal: what it may do is said by
+`--allow`, the rest is refused by the daemon, and the exit code says how it
+ended. See [docs/HEADLESS.md](docs/HEADLESS.md).
+
+### Your own commands
+
+A Markdown file is a command: `.mochiii/commands/fix-lint.md` in a project is
+`/fix-lint` there, and `~/.mochiii/commands/standup.md` is `/standup`
+everywhere. `$ARGUMENTS` in it is what you type after the name.
+`/commands new <name>` writes one to fill in.
+
+### Skills
+
+A skill is a procedure Mochiii follows when a request matches it:
+`~/.mochiii/skills/release-notes/SKILL.md` says, in a line, when to use it,
+then how. The model opens one when it fits; `/skills release-notes <request>`
+runs it yourself. Claude Code's skills work as they are (`/skills import`), and
+skills shared on GitHub come in after you have read them (`/skills add <link>`).
+A skill can only narrow what Mochiii may do. See [docs/SKILLS.md](docs/SKILLS.md).
+
+### Long chats keep what you said
+
+When a chat outgrows what is sent to the model, its older messages are
+summarised instead of dropped, and the newest stay word for word. You still see
+every message; the model still knows what you asked for first. A chat you `/save`
+keeps every message — before or after it was summarised — never the summary.
 
 ### GitHub
 
@@ -209,7 +248,7 @@ Switch provider or model at any time with `/provider` and `/model`.
 
 ## Commands
 
-Type `/` in the chat to see them all.
+Type `/` in the chat to see them all, `@` to attach a file of your project to a question, and drag in a picture (or press ctrl+v) to ask about it. `/rewind` (or esc twice) goes back to before an earlier question, and puts back the files its answers changed.
 
 | Command | What it does |
 |---|---|
@@ -222,6 +261,8 @@ Type `/` in the chat to see them all.
 | `/team` | A researcher and a coder work on your question together |
 | `/review` · `/test` · `/explain` · `/doc` | Quick one-off jobs |
 | `/remember` · `/rules` · `/forget` | Rules for this project |
+| `/instructions` | This project's `MOCHIII.md`: write, draft, show, use or not |
+| `/commands` | Your own commands from `.md` files, and this project's |
 | `/github` · `/issue` · `/pr` | Your project's GitHub repository |
 | `/mcp` · `/mcp-server` | Add, fix, pause or remove MCP servers in a panel, or by command |
 | `/save` · `/resume` · `/history` | Keep and reopen chats |
@@ -283,7 +324,7 @@ make check
 ```
 
 To run the terminal app from a checkout instead of an install, you need
-[Go 1.26.11 or newer](https://go.dev/dl/); no C compiler is needed:
+[Go 1.26.12 or newer](https://go.dev/dl/); no C compiler is needed:
 
 ```bash
 ./run-tui.sh

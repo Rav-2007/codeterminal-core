@@ -15,6 +15,18 @@ import (
 var SecretFileGlobs = []string{
 	".env",
 	".env.*",
+	// Other env files (2026-11-30 red-team F5): `prod.env`, `app.env` and
+	// `.envrc` hold the same kind of secrets as `.env` and were readable because
+	// only `.env`/`.env.*` were listed. Conservative on purpose -- config files
+	// that merely CONTAIN a secret (docker-compose.yml, database.yml) stay
+	// editable and rely on content scrubbing, so the owner can still work on
+	// them. `*.env` matches `.env` too (harmless; already listed above).
+	"*.env",
+	".envrc",
+	// Terraform variable files: routinely hold credentials in plaintext, like
+	// the *.tfstate sibling already listed below.
+	"*.tfvars",
+	"*.tfvars.json",
 	"*.pem",
 	"*.key",
 	"id_rsa*",

@@ -31,6 +31,7 @@ const (
 	denyByMismatch  = "mismatch"   // the answer did not echo the question
 	denyByMalformed = "malformed"  // not recognisably an approval at all
 	denyByNoChannel = "no_channel" // there was nobody to ask
+	denyByAutoRule  = "auto_rule"  // auto-approve said yes to a call the rule leaves to the person (autorule.go)
 )
 
 // approvalDecision is one answer, plus the two things the caller needs to know
@@ -48,6 +49,8 @@ type approvalDecision struct {
 	// would punish exactly the care this prompt is asking them to take.
 	Waited time.Duration
 	Auto   bool // a plain yes the client's auto-approve mode gave (answeredByAutoApprove)
+	// Headless marks an answer an unattended run's flags gave (headless.go).
+	Headless bool
 }
 
 func (d approvalDecision) approved() bool {
@@ -248,10 +251,17 @@ func (a *connApprover) Ask(ctx context.Context, req protocol.ToolApprovalRequest
 			req.Server, req.Tool)
 	}
 
+	auto := decision == protocol.ApprovalApprove && answeredByAutoApprove(raw)
+	// THE RULE BINDS THE CLIENT TOO: an auto-approve yes to a call the rule
+	// says to ask about is refused, whatever the client's own reading. A client
+	// that is out of date, or wrong, cannot widen it (autorule.go).
+	if auto && (req.Auto == nil || req.Auto.Asks != "") {
+		decision, cause, auto = protocol.ApprovalDeny, denyByAutoRule, false
+	}
 	if cause != "" {
 		a.logger.Printf("agent: refusing %s__%s: %s", req.Server, req.Tool, cause)
 	}
-	return approvalDecision{Decision: decision, Cause: cause, Waited: waited, Auto: decision == protocol.ApprovalApprove && answeredByAutoApprove(raw)}
+	return approvalDecision{Decision: decision, Cause: cause, Waited: waited, Auto: auto}
 }
 
 // answersAnotherQuestion reports whether raw is a well-formed approval response

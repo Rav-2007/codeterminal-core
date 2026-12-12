@@ -246,7 +246,9 @@ func TestTheWebToolsAndTheTurnReportWhatWasRead(t *testing.T) {
 	if turn["sendToken(sources)"] == 0 {
 		t.Error("runAgentTurn no longer sends the sources block to the client")
 	}
-	if turn["persistTurn(sources)"] == 0 {
+	// persistTurnIn is persistTurn for a connection that may have asked not to
+	// be stored (headless.go); it saves the same answer when it saves at all.
+	if turn["persistTurn(sources)"]+turn["persistTurnIn(sources)"] == 0 {
 		t.Error("runAgentTurn no longer saves the sources block with the answer")
 	}
 }

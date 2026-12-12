@@ -211,14 +211,14 @@ func TestALaunchKeyIsReportedAsALauncherOverride(t *testing.T) {
 	t.Cleanup(func() { launchKeySupplied.Store(prev) })
 
 	launchKeySupplied.Store(false)
-	if launcherKeyWins() || !keyReplaceable(ClassAuth) {
+	if launcherKeyWins() || !keyReplaceable(&ModelError{Class: ClassAuth}) {
 		t.Fatal("with no launcher key, a connected key should be the one in force")
 	}
 	launchKeySupplied.Store(true)
 	if !launcherKeyWins() {
 		t.Error("a key read from stdin is not reported as outranking a stored one")
 	}
-	if keyReplaceable(ClassAuth) {
+	if keyReplaceable(&ModelError{Class: ClassAuth}) {
 		t.Error("a key read from stdin is reported as replaceable through Connect, which it is not until restart")
 	}
 }

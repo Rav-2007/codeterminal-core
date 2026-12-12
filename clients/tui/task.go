@@ -62,6 +62,8 @@ func (m chatModel) handleTaskCommand(args string) (tea.Model, tea.Cmd) {
 		return m.beginTaskTurn("/task "+args, "review", "", taskFields{id: id, action: protocol.TaskActionReview})
 	case word == "discard" && (rest == "" || taskIDShape.MatchString(rest)):
 		return m.beginTaskTurn("/task "+args, "discard", "", taskFields{id: id, action: protocol.TaskActionDiscard})
+	case word == "skill" && (rest == "" || taskIDShape.MatchString(rest)):
+		return m.draftSkillFrom(id, "/task "+args) // a skill from a finished task (experience.go)
 	case word == "budget" && (rest == "" || looksLikeTaskBudget(rest)):
 		reply = m.setTaskBudget(rest)
 	case word == "budget" && triesTaskBudget(rest):
@@ -209,6 +211,7 @@ func (m chatModel) handleTaskStatus(msg taskStatusMsg) (tea.Model, tea.Cmd) {
 	st := msg.status
 	prev := m.taskStatus
 	m.taskStatus = &st
+	m.noteTaskTurn(st.ID) // the review this turn ends in is this task's (experience.go)
 	switch {
 	case st.State == protocol.TaskStateRunning && (prev == nil || prev.Segment != st.Segment):
 		m.appendTurn(turn{role: roleSystem, text: taskSegmentLine(st, prev == nil)})
@@ -357,6 +360,6 @@ func (m chatModel) taskStatusText() string {
 		}
 	}
 	b.WriteString("\nbudget: " + describeTaskBudget(m.taskBudget))
-	b.WriteString("\n\n/task <goal> · /task resume [note] · /task review · /task discard · /task budget 45m $1 200")
+	b.WriteString("\n\n/task <goal> · /task resume [note] · /task review · /task skill · /task discard · /task budget 45m $1 200")
 	return b.String()
 }

@@ -124,9 +124,11 @@ func TestOnlySandboxExecIsMarkedAsExecutingCode(t *testing.T) {
 		}
 	}
 	// run_command joined on 2026-10-14, on purpose: the real terminal the user
-	// asked for, which always asks (runcommand.go).
-	if strings.Join(marked, ",") != "sandbox_exec,run_command" {
-		t.Fatalf("tools marked as executing code: %v, want exactly [sandbox_exec run_command]", marked)
+	// asked for, which always asks (runcommand.go). run_skill_script on
+	// 2026-12-08, on purpose: a skill's own script, sandboxed, without network
+	// (skillscript.go).
+	if strings.Join(marked, ",") != "sandbox_exec,run_command,run_skill_script" {
+		t.Fatalf("tools marked as executing code: %v, want exactly [sandbox_exec run_command run_skill_script]", marked)
 	}
 }
 
@@ -232,6 +234,15 @@ var allBuiltinNames = []string{
 	"delete_path", "move_path", "restore_deleted",
 	// The real terminal (runcommand.go): it executes code, unconfined.
 	"run_command",
+	// A skill's text (skills.go): read inside its folder, never run.
+	"read_skill",
+	// This project's saved task ledgers (recall.go, 2026-12-08): read in this
+	// process, never run. A long task's tool since 2026-12-09, so it is looked
+	// up in one (builtinModeFor).
+	"recall",
+	// A skill's own script (skillscript.go, 2026-12-08): it executes code, in a
+	// sandbox without network, and only where one can be had.
+	"run_skill_script",
 	// An ordinary turn's since 2026-10-08, when exact search stopped being a
 	// long-task tool. It reads the project's files in this process, under the
 	// gates read_file is under: it runs nothing and reaches nothing.
@@ -239,6 +250,29 @@ var allBuiltinNames = []string{
 	// Since 2026-10-15 (findfiles.go): grep's walk and gate, names only. It runs
 	// nothing and reaches nothing.
 	"find_files",
+	// THE TOOLS ONLY A LONG TASK, OR SPEC AND BUILD, IS OFFERED, asked on
+	// 2026-12-09, when the test below began reading every mode's list
+	// (everyTurnMode). Registered for months and never asked until then.
+	//
+	// A long task's ledger (longtask.go): record_finding and finish_task write
+	// the task's own record in this process. They run nothing.
+	"record_finding", "finish_task",
+	// Snapshots of the working copy (checkpoint.go), restored through the edit
+	// gates. It runs nothing.
+	"checkpoint",
+	// git's log, show, diff and blame, read-only (githistory.go). It starts git, a
+	// program this daemon does not confine, so it declares LaunchesSubprocess;
+	// it does not execute the project's code.
+	"git_history",
+	// A rename through the language server (rename.go), as the query_compiler
+	// pair starts one: LaunchesSubprocess. The edits go through the edit gates.
+	"rename_symbol",
+	// A sub-run with the read tools only (investigate.go, roleInvestigator,
+	// enforced in resolveExecutable). It runs nothing itself.
+	"investigate",
+	// A spec's task list and criteria (spec.go), kept in this process. They run
+	// nothing.
+	"update_tasks", "record_criterion",
 }
 
 // AND THE LIST HAS TO BE COMPLETE, or the sentence above is not true.
@@ -253,14 +287,29 @@ func TestEveryBuiltinAnswersTheConfinementQuestion(t *testing.T) {
 	// Built-ins are registered only when agent mode is configured, which is the
 	// state this list describes.
 	s.cfg.MCP.Enabled = true
-	registry, _ := s.buildRegistry(context.Background(), s.logger, &proposalSink{}, "")
-	t.Cleanup(func() { _ = registry.Close() })
-
-	advertised, _ := registry.Advertised(context.Background())
+	withASavedTask(t, s.workspace) // so recall, registered only then, is on the list (recall.go)
+	advertisedIn := func(mode string) []string {
+		registry, _ := s.buildRegistry(context.Background(), s.logger, &proposalSink{}, mode)
+		t.Cleanup(func() { _ = registry.Close() })
+		advertised, _ := registry.Advertised(context.Background())
+		var names []string
+		for _, tool := range advertised {
+			if tool.Server == mcp.BuiltinServerName {
+				names = append(names, tool.Name)
+			}
+		}
+		return names
+	}
+	// EVERY MODE'S, not an ordinary turn's alone (2026-12-09). A long task's
+	// tools -- recall, record_finding, finish_task, git_history and the rest --
+	// were registered in no mode this test built, so none of them had been asked
+	// the question. everyTurnMode is in builtinmodes_test.go.
 	var registered []string
-	for _, tool := range advertised {
-		if tool.Server == mcp.BuiltinServerName {
-			registered = append(registered, tool.Name)
+	for _, mode := range everyTurnMode(t) {
+		for _, name := range advertisedIn(mode) {
+			if !slices.Contains(registered, name) {
+				registered = append(registered, name)
+			}
 		}
 	}
 	if len(registered) == 0 {
@@ -290,7 +339,8 @@ func TestEveryBuiltinAnswersTheConfinementQuestion(t *testing.T) {
 // reads what the approval prompt is actually built from.
 func builtinSpec(t *testing.T, s *Server, name string) mcp.Tool {
 	t.Helper()
-	registry, _ := s.buildRegistry(context.Background(), s.logger, &proposalSink{}, "")
+	withASavedTask(t, s.workspace) // so recall, registered only then, can be looked up (recall.go)
+	registry, _ := s.buildRegistry(context.Background(), s.logger, &proposalSink{}, builtinModeFor(t, s, name))
 	t.Cleanup(func() { _ = registry.Close() })
 	spec, _, err := registry.Lookup(context.Background(), mcp.BuiltinServerName+"__"+name)
 	if err != nil {

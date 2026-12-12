@@ -59,7 +59,7 @@ func (s *Server) runAgentTurn(
 	// the very connection the answer is streaming over, so it dies when the
 	// connection does. A per-turn grant the user gives inside it cannot outlive
 	// it either -- that state lives on agentTurn, not here and not on Server.
-	appr := &connApprover{enc: enc, dec: dec, lc: lc, logger: s.logger}
+	appr := forUnattended(ctx, &connApprover{enc: enc, dec: dec, lc: lc, logger: s.logger}) // headless.go
 
 	// A turn with an active spec may offer and honour a grant for one exact
 	// command while that spec stays active (specgrant.go). The grants come
@@ -269,7 +269,7 @@ func (s *Server) runAgentTurn(
 			Done:            true,
 			Error:           modelErr.Error() + s.quietModelHint(model, modelErr.Class),
 			ErrorClass:      string(modelErr.Class),
-			KeyReplaceable:  keyReplaceable(modelErr.Class),
+			KeyReplaceable:  keyReplaceable(modelErr),
 			Usage:           usageTallyFrom(ctx).report(model, s.contextWindowFor(model)),
 			Spend:           usageTallyFrom(ctx).spendReport(),
 		})
@@ -330,7 +330,7 @@ func (s *Server) runAgentTurn(
 	// The spec modes withhold text edits the same way: /spec writes only its
 	// spec, and /spec check writes nothing but the spec's ticks (already in
 	// filed, from finish).
-	if isSpecMode(promptReq.Mode) || isCheckMode(promptReq.Mode) {
+	if isDocMode(promptReq.Mode) || isCheckMode(promptReq.Mode) {
 		blocks, rejections = specModeWithholdEdits(promptReq.Mode, filed, textBlocks, rejections)
 	}
 	// Persisted as ONE user + ONE assistant turn, with a compact note of which
@@ -347,7 +347,7 @@ func (s *Server) runAgentTurn(
 	// Saved BEFORE the Done, as the chat path is (server.go), so the Done can
 	// say where the shared chat now stands.
 	persist := trace.From(ctx).Begin(trace.StagePersist, trace.Tool{}, 0) // TRACE D9
-	before, after := s.persistTurn(s.scope(ctx), promptReq.Prompt, remembered+sources+report+summariseToolActivity(result.ToolNames), result.Incomplete)
+	before, after := s.persistTurnIn(ctx, s.scope(ctx), promptReq.Prompt, remembered+sources+report+summariseToolActivity(result.ToolNames), result.Incomplete)
 	persist.End(trace.StatusOK, trace.ClassNone) // TRACE D9
 	traceDone(ctx, "", result.Incomplete)        // TRACE D9
 

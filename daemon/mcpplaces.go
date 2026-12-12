@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"fmt"
+	"regexp"
 	"strings"
 
 	"mochiii/protocol"
@@ -32,7 +33,10 @@ func withClientName(ctx context.Context, hs protocol.HandshakeRequest) context.C
 }
 
 // mcpPlaces says where, in one client, the user does each thing to a server.
-type mcpPlaces struct{ terminal bool }
+//
+// unasked leaves out the how-to of pasteRule: the conversation has not
+// mentioned a server (mentionsMCPSetup).
+type mcpPlaces struct{ terminal, unasked bool }
 
 // mcpPlacesFor is the places of the client this turn came from.
 func mcpPlacesFor(ctx context.Context) mcpPlaces {
@@ -110,7 +114,7 @@ func (p mcpPlaces) change(name string) string {
 // it can do is turn the entry into the command that does. The GUI's Add Server
 // takes JSON itself, so its model needs no rule.
 func (p mcpPlaces) pasteRule() string {
-	if !p.terminal {
+	if !p.terminal || p.unasked {
 		return ""
 	}
 	return "\n- You cannot add, change or remove an MCP server: only the user can, in /mcp -- a panel that lists " +
@@ -138,4 +142,36 @@ func commandPerValue(prefix string, values []string) string {
 		return strings.Join(cmds, "")
 	}
 	return fmt.Sprintf("%s, then %s", strings.Join(cmds[:len(cmds)-1], ", "), cmds[len(cmds)-1])
+}
+
+// THE HOW-TO OF ADDING A SERVER, SENT WHEN THE CONVERSATION IS ABOUT ONE.
+//
+// pasteRule is 1,196 characters, about 300 tokens, and it was in the system
+// message of every call of every agent turn in the terminal app: MEASURED
+// 2026-12-10 with a recording provider, against 12,282 characters in all. It
+// is about one thing, the user wanting a server added, and that thing names
+// itself: the setup pages paste "mcpServers" (or VS Code's "servers"), a
+// "command" or a "url" entry, and a user asking says MCP or asks to add or
+// connect a server. So the
+// how-to goes when any user message of the conversation has one of those, and
+// only the one-line pointer to /mcp is sent otherwise. A mention matched
+// wrongly costs those tokens back; nothing else changes. Decided once per
+// turn, before its first call, from the whole conversation, so every call of
+// a turn sends the same system message and the turn after the mention keeps
+// it.
+//
+// "server" alone is not a mention: a coding question names its HTTP server or
+// dev server all the time. It counts beside a word for setting one up.
+var mcpSetupMention = regexp.MustCompile(`(?i)mcp|"(?:servers|command|url)"\s*:|\bconnectors?\b|` +
+	`\b(?:add|connect|install|set\s*up|configure|remove|enable|sign\s*in)\w*\b[^.\n]{0,40}\bservers?\b`)
+
+// mentionsMCPSetup reports whether any user message of messages is about
+// adding a server.
+func mentionsMCPSetup(messages []chatMessage) bool {
+	for _, m := range messages {
+		if m.Role == "user" && mcpSetupMention.MatchString(m.Content) {
+			return true
+		}
+	}
+	return false
 }

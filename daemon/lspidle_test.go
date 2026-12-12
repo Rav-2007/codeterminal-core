@@ -165,6 +165,19 @@ func TestTheJanitorStopsAnIdleServerOnItsOwn(t *testing.T) {
 		}
 		time.Sleep(10 * time.Millisecond)
 	}
+	// evictIdle takes the server out of the bridge BEFORE the janitor logs the
+	// stop, so Running can read false a moment before the line is written; macOS
+	// CI read the log in that moment and found it empty (2026-11-29). Wait for the
+	// line, within the same deadline.
+	for {
+		mu.Lock()
+		n := len(lines)
+		mu.Unlock()
+		if n > 0 || time.Now().After(deadline) {
+			break
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
 
 	mu.Lock()
 	defer mu.Unlock()

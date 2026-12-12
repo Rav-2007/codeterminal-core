@@ -128,7 +128,7 @@ func looksLikeLiveWorldQuestion(q string) bool {
 	// A very long message is a paste, a stack trace or a spec, not a lookup.
 	// Bounding it keeps a 4 KB code dump that happens to contain the word
 	// "current" from buying a search.
-	if len(q) > 600 {
+	if len(q) > 600 || asksAboutPastedText(q) {
 		return false
 	}
 	// PRECISION FIRST: a workspace question is never a live-world question,

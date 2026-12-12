@@ -149,6 +149,10 @@ func (s *Server) builtinWebSearch(ctx context.Context, raw json.RawMessage) (mcp
 	if strings.TrimSpace(args.Query) == "" {
 		return toolError("no query was supplied")
 	}
+	// A turn that keeps finding nothing is told to answer instead (webbudget.go).
+	if res, stop := webLookupStop(ctx, true); stop {
+		return res, nil
+	}
 	// LITERAL CREDENTIAL CHECK FIRST, and it REFUSES rather than strips: a search
 	// for the daemon's own key, in any form, must not be sent at all (the search
 	// service would see the request was made even with the key removed). Always
@@ -181,9 +185,11 @@ func (s *Server) builtinWebSearch(ctx context.Context, raw json.RawMessage) (mcp
 		if errors.Is(err, errSearchParse) {
 			s.count(func(c *counters) { c.webSearchParseFailures.Add(1) })
 		}
+		noteWebMiss(ctx)
 		return toolError("%v", err)
 	}
 	if len(results) == 0 {
+		noteWebMiss(ctx)
 		return toolError("that search returned no results; try different words")
 	}
 	var b strings.Builder
@@ -393,8 +399,12 @@ func (s *Server) builtinWebFetch(ctx context.Context, raw json.RawMessage) (mcp.
 		return toolError("that host is not in mcp.web.allow_hosts, which this workspace restricts fetching to")
 	}
 
+	if res, stop := webLookupStop(ctx, false); stop {
+		return res, nil
+	}
 	page, err := fetchURL(ctx, s.webHTTPClient(), args.URL, maxWebFetchBytes)
 	if err != nil {
+		noteWebMiss(ctx)
 		return toolError("%v", err)
 	}
 	notePageRead(ctx, page.URL)

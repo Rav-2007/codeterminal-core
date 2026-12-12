@@ -67,6 +67,7 @@ func (m chatModel) now() time.Time {
 // noteKeyArrival runs first for every key, whatever the state: what was typed
 // before a question appeared must still count as typing when it does.
 func (m *chatModel) noteKeyArrival(msg tea.KeyMsg) {
+	m.noteAnyKey() // typedpaste.go: every key, not only letters
 	m.prevTypedAt = m.lastTypedAt
 	if msg.Type == tea.KeyRunes {
 		m.lastTypedAt = m.now()

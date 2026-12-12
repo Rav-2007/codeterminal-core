@@ -254,6 +254,11 @@ func openCompletion(ctx context.Context, apiBase, apiKey, model string, messages
 	url := strings.TrimRight(apiBase, "/") + chatCompletionsPath
 	dialect := dialectFor(apiBase, model)
 	adapted := false
+	// A model already known to take no images is not sent one (images.go).
+	withImages := hasImages(messages)
+	if _, blind := noVisionModels.Load(noVisionKey(apiBase, model)); blind && withImages {
+		return nil, noVisionError(model)
+	}
 
 	for attempt := 1; ; attempt++ {
 		reqBody, err := dialect.body(model, messages, tools, routing)
@@ -285,6 +290,10 @@ func openCompletion(ctx context.Context, apiBase, apiKey, model string, messages
 		_ = resp.Body.Close()
 		bodyStr := strings.TrimSpace(string(body))
 
+		if withImages && refusesImages(resp.StatusCode, bodyStr) {
+			noVisionModels.Store(noVisionKey(apiBase, model), true)
+			return nil, noVisionError(model).withUpstreamRequestID(upstreamRequestID(resp.Header))
+		}
 		if attempt < maxDialectAttempts {
 			if next, changed := dialect.adapt(resp.StatusCode, bodyStr, routing.maxTokens); changed {
 				dialect, adapted = next, true

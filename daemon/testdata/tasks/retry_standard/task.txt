@@ -1,0 +1,1 @@
+Implement ShouldRetry and Backoff in retry/retry.go, following Orbit's HTTP retry standard.

@@ -132,6 +132,43 @@ func TestACheckpointNeverWritesThroughALink(t *testing.T) {
 	}
 }
 
+// A FILE TOO LARGE TO HOLD IS REFUSED, NOT READ (2026-12-09). A command can
+// make an edited file any size in the copy, and a sparse one costs no disk; a
+// checkpoint read each file whole and only then counted it. Every read of the
+// copy is bounded now (readCopyFile), and one that names no bound is refused.
+//
+// Neuter checks: restore readCopyFile's "0: no bound" (max > 0 && ...) and the
+// last assertion fails; drop its LimitReader and
+// TestNoBuiltinReachesAnUnboundedRead names checkpoint, sandbox_exec and
+// run_command.
+func TestACheckpointRefusesAFileTooLargeToHold(t *testing.T) {
+	s := builtinTestServer(t)
+	if err := os.WriteFile(filepath.Join(s.workspace, "a.txt"), []byte("one\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	root, _ := editapply.ResolveRealWorkspaceRoot(s.workspace)
+	p := &proposalSink{stageFrom: root}
+	t.Cleanup(p.discard)
+	st, err := p.workingCopy()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.apply(editapply.EditBlock{FilePath: "a.txt", Search: "one", Replace: "two"}); err != nil {
+		t.Fatal(err)
+	}
+	// What a command could do next: grow it past every snapshot's room.
+	if err := os.Truncate(filepath.Join(st.root, "a.txt"), maxCheckpointBytes+1); err != nil {
+		t.Skipf("cannot grow a file here: %v", err)
+	}
+	out, ok := checkpointCall(t, s, p, "save", "big")
+	if ok || !strings.Contains(out, "larger than") {
+		t.Errorf("a checkpoint of a file past maxCheckpointBytes was not refused for its size: ok=%v %q", ok, out)
+	}
+	if _, _, err := st.readCopyFile("a.txt", 0); err == nil {
+		t.Error("readCopyFile read a file with no size bound given; every read of the copy names one")
+	}
+}
+
 // A CHECKPOINT NEVER BRINGS BACK WHAT THE PROJECT DELETED OR MOVED. A file
 // edited and saved in a checkpoint, then deleted or moved in the project
 // (delete_path, move_path, which the user agreed to), was written back into

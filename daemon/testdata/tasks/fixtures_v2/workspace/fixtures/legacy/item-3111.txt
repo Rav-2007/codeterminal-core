@@ -1,0 +1,4 @@
+ID: 3111
+NAME: Blue Widget XL
+PRICE: 123.45 GBP
+TAGS: gift, KITCHEN, sale, gift

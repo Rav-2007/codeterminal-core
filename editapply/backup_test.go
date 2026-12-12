@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 )
 
 func mkBackupSessionDir(t *testing.T, backupsRoot, name string) string {
@@ -213,5 +214,51 @@ func TestPruneBackupSessions_ConfinedToBackupsRoot(t *testing.T) {
 	remaining := readDirNames(t, backupsRoot)
 	if len(remaining) != 5 {
 		t.Errorf("expected exactly 5 session dirs to remain inside backupsRoot, got %d: %v", len(remaining), remaining)
+	}
+}
+
+// A session a chat window pinned survives pruning; a pin older than pinKeep,
+// a pin removed by its window, and a pin with a name that is not a window id
+// do not hold it (PinBackupSession, docs/REWIND.md).
+func TestAPinnedSessionSurvivesPruning(t *testing.T) {
+	root := realTempDir(t)
+	backupsRoot := filepath.Join(root, ".mochiii", "backups")
+	names := []string{"20200101-000001", "20200101-000002", "20200101-000003", "20200101-000004",
+		"20200101-000005", "20200101-000006", "20200101-000007", "20200101-000008"}
+	for _, n := range names {
+		mkBackupSessionDir(t, backupsRoot, n)
+	}
+	const window = "0123456789abcdef"
+	if err := PinBackupSession(filepath.Join(backupsRoot, names[0]), window); err != nil {
+		t.Fatal(err)
+	}
+	if err := PinBackupSession(filepath.Join(backupsRoot, names[1]), window); err != nil {
+		t.Fatal(err)
+	}
+	old := time.Now().Add(-pinKeep - time.Hour)
+	_ = os.Chtimes(filepath.Join(backupsRoot, names[1], pinPrefix+window), old, old)
+	if err := PinBackupSession(filepath.Join(backupsRoot, names[2]), "zz/../../x"); err == nil {
+		t.Error("a pin named like a path was written")
+	}
+	if err := PinBackupSession(filepath.Join(backupsRoot, names[2]), "Not-A-Window"); err == nil {
+		t.Error("a pin not named like a window id was written")
+	}
+	if _, err := NewBackupSessionDir(root); err != nil {
+		t.Fatal(err)
+	}
+	left := readDirNames(t, backupsRoot)
+	if !containsString(left, names[0]) {
+		t.Errorf("the pinned session was pruned: %v", left)
+	}
+	if containsString(left, names[1]) || containsString(left, names[2]) {
+		t.Errorf("an old pin, or no pin, kept a session: %v", left)
+	}
+
+	UnpinBackupSessions(root, window)
+	if _, err := NewBackupSessionDir(root); err != nil {
+		t.Fatal(err)
+	}
+	if containsString(readDirNames(t, backupsRoot), names[0]) {
+		t.Error("an unpinned session was still kept")
 	}
 }

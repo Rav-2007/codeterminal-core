@@ -48,11 +48,11 @@ func normalizeMode(raw string) (string, error) {
 	m := strings.ToLower(strings.TrimSpace(raw))
 	switch m {
 	case "", modeAuto, modeManual, modePlan, modeSpec, modeCheck, modeBuild,
-		modeTask, modeDebug, modeFix, modeRefactor, modeHunt:
+		modeTask, modeDebug, modeFix, modeRefactor, modeHunt, modeInstructions:
 		return m, nil
 	default:
 		return "", fmt.Errorf("unknown mode %q (want one of: auto, manual, plan, spec, check, build, "+
-			"task, debug, fix, refactor, hunt)", raw)
+			"task, debug, fix, refactor, hunt, instructions)", raw)
 	}
 }
 
@@ -197,6 +197,8 @@ func planModeSystemPrompt(base, mode string) string {
 		directive = planModeDirective
 	case isSpecMode(mode):
 		directive = specModeDirective
+	case isInstructionsMode(mode):
+		directive = instructionsModeDirective // projectinstructions.go
 	case isCheckMode(mode):
 		directive = checkModeDirective
 	case isBuildMode(mode):

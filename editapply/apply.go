@@ -194,7 +194,7 @@ func PrepareEdit(realWorkspaceRoot string, block EditBlock) (*PreparedEdit, erro
 	// IsEmptySearch for why this used to be three different behaviours.
 	if IsEmptySearch(block.Search) {
 		if exists {
-			data, err := os.ReadFile(targetPath)
+			data, err := readFileBounded(targetPath)
 			if err != nil {
 				return nil, describeFileError("reading", block.FilePath, targetPath, err)
 			}
@@ -209,7 +209,7 @@ func PrepareEdit(realWorkspaceRoot string, block EditBlock) (*PreparedEdit, erro
 		return nil, fmt.Errorf("%s does not exist; to create it, send an edit block with an empty SEARCH section and the file's content as REPLACE", block.FilePath)
 	}
 
-	data, err := os.ReadFile(targetPath)
+	data, err := readFileBounded(targetPath)
 	if err != nil {
 		return nil, describeFileError("reading", block.FilePath, targetPath, err)
 	}
@@ -294,13 +294,13 @@ func PrepareEdit(realWorkspaceRoot string, block EditBlock) (*PreparedEdit, erro
 // passes there; the TUI's review flow puts a human confirmation in between, and
 // that is the window this closes.
 func VerifyUnchanged(prepared *PreparedEdit) error {
-	current, err := os.ReadFile(prepared.TargetPath)
+	current, err := readFileBounded(prepared.TargetPath)
 	if err != nil {
 		// A creating edit expects exactly this: nothing there. Anything else
 		// appearing in the meantime is the same staleness failure as a changed
 		// file, so absence is only acceptable when absence is what was prepared.
 		//
-		// Note this ReadFile FOLLOWS symlinks, so a DANGLING symlink planted at
+		// Note this read FOLLOWS symlinks, so a DANGLING symlink planted at
 		// the target reports os.IsNotExist and reaches this "absence is fine"
 		// branch. That is intentionally not caught here — staleness is this
 		// function's job, not symlink safety — because the write itself no longer

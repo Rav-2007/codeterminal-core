@@ -9,7 +9,75 @@
 // something that guarantees no secret ever reaches the model API.
 package main
 
-import "regexp"
+import (
+	"regexp"
+	"strings"
+	"unicode/utf8"
+)
+
+// invisibleScrubRunes are removed by neutralizeInvisible: zero-width characters
+// and bidirectional format controls. Both are invisible on screen and let a
+// secret-shaped string be split (`sk-ant<ZWSP>-...`) or visually reordered
+// (right-to-left override) without changing what is sent. The same zero-width
+// set editapply normalises for edit matching (editapply/match.go) and refuses
+// in paths (editapply/pathhazard.go); the bidi controls are the overrides and
+// isolates named there too.
+var invisibleScrubRunes = map[rune]bool{
+	0x200b: true, // zero-width space
+	0x200c: true, // zero-width non-joiner
+	0x200d: true, // zero-width joiner
+	0x2060: true, // word joiner
+	0xfeff: true, // byte-order mark / zero-width no-break space
+	0x200e: true, // left-to-right mark
+	0x200f: true, // right-to-left mark
+	0x202a: true, // left-to-right embedding
+	0x202b: true, // right-to-left embedding
+	0x202c: true, // pop directional formatting
+	0x202d: true, // left-to-right override
+	0x202e: true, // right-to-left override
+	0x2066: true, // left-to-right isolate
+	0x2067: true, // right-to-left isolate
+	0x2068: true, // first strong isolate
+	0x2069: true, // pop directional isolate
+}
+
+// neutralizeInvisible drops zero-width and bidi control runes and maps a
+// no-break space to an ordinary one, so the secret patterns and the name rule
+// see the real text. It keeps every other byte exactly, including invalid
+// UTF-8 (a lone 0x80-0xFF decodes as RuneError size 1 and is copied through,
+// never re-encoded to U+FFFD -- the inflation trap documented in
+// toolresult.go). Returns the input unchanged, no allocation, when there is
+// nothing to drop.
+func neutralizeInvisible(s string) string {
+	const nbsp = 0x00a0
+	hit := false
+	for _, r := range s {
+		if invisibleScrubRunes[r] || r == nbsp {
+			hit = true
+			break
+		}
+	}
+	if !hit {
+		return s
+	}
+	var b strings.Builder
+	b.Grow(len(s))
+	for i := 0; i < len(s); {
+		r, size := utf8.DecodeRuneInString(s[i:])
+		switch {
+		case size == 1 && r == utf8.RuneError:
+			b.WriteByte(s[i]) // invalid byte, kept as itself
+		case invisibleScrubRunes[r]:
+			// dropped
+		case r == nbsp:
+			b.WriteByte(' ')
+		default:
+			b.WriteString(s[i : i+size])
+		}
+		i += size
+	}
+	return b.String()
+}
 
 // Redaction records that a match was found and replaced. It deliberately
 // carries no secret material — Kind is a fixed label (e.g. "openai_key"),
@@ -136,7 +204,14 @@ func scrub(text string, disabled bool) (cleaned string, redactions []Redaction) 
 		return text, nil
 	}
 
-	cleaned = text
+	// Invisible characters first. A zero-width space inside a key --
+	// `sk-ant<U+200B>-api03-...` -- breaks the \b-anchored patterns below, so
+	// the key is redacted NOWHERE: not in the model's view, not in the approval
+	// panel, not on the wire (2026-11-30 red-team F3). They carry no meaning in
+	// any text scrub() sees (a prompt, code, an outbound URL or tool argument),
+	// so dropping them loses nothing and the patterns then see the real bytes.
+	// Done here, at the one choke point every scrubbed channel runs through.
+	cleaned = neutralizeInvisible(text)
 	for _, p := range scrubPatterns {
 		matches := p.re.FindAllStringIndex(cleaned, -1)
 		if matches == nil {

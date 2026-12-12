@@ -79,6 +79,10 @@ func TestTheQuestionReusesTheWarmedConnection(t *testing.T) {
 
 	w.warm(target.srv.URL + "/v1")
 	waitUntil(t, "the warm-up's connection", func() bool { _, reqs := target.seen(); return len(reqs) == 1 && conns.open(addr) })
+	// The server seeing the HEAD is not the client being done with it: until the
+	// warm-up returns, its connection may not be back in the pool, and a question
+	// sent in that gap dials a second one. Under load that gap refused a push.
+	waitUntil(t, "the warm-up to finish", func() bool { w.mu.Lock(); defer w.mu.Unlock(); return !w.inFlight[addr] })
 
 	req, _ := http.NewRequest(http.MethodPost, target.srv.URL+"/v1/chat/completions", strings.NewReader("{}"))
 	req.Header.Set("Authorization", "Bearer k")

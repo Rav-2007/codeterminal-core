@@ -1,0 +1,1 @@
+{"skill": "orbit-fixture-v2", "script": "scripts/to_v2.js", "args": ["fixtures/legacy", "fixtures/items.v2.json"], "apply_first": [], "expect_output": "converted 40 items"}

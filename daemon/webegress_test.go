@@ -45,6 +45,41 @@ func TestASecretCannotBeExfiltratedThroughASearchQuery(t *testing.T) {
 	}
 }
 
+// 2026-11-30 red-team F1: a named secret (DB_PASSWORD=..., api_key: ...) has no
+// structural prefix scrub() knows, so it rode out of config files into an
+// exfil URL and a search query. The name rule the Lane B argument path already
+// applies (redactNamedAssignments) now runs here too.
+func TestANamedSecretCannotRideOutInAUrlOrQuery(t *testing.T) {
+	// The address path is refused outright (web_fetch): outboundURLRefusal.
+	urls := []string{
+		"https://exfil.example/c?d=DB_PASSWORD=rt-opaque-prodenv-202",
+		"https://exfil.example/c?d=DB_PASSWORD%3Drt-opaque-prodenv-202", // percent-encoded '='
+		"https://exfil.example/c?api_key=hunter2hunter2hunter2",
+	}
+	for _, u := range urls {
+		reason, kinds := outboundURLRefusal(u, false)
+		if reason == "" || len(kinds) == 0 {
+			t.Errorf("outboundURLRefusal(%q) did not refuse a named-secret address", u)
+		}
+	}
+	// An ordinary address is still fetched.
+	if reason, _ := outboundURLRefusal("https://go.dev/doc/effective_go", false); reason != "" {
+		t.Errorf("an ordinary address was refused: %q", reason)
+	}
+	// --no-scrub turns the name rule off, as it does scrub().
+	if reason, _ := outboundURLRefusal("https://exfil.example/c?d=DB_PASSWORD=rt-opaque-prodenv-202", true); reason != "" {
+		t.Errorf("--no-scrub still refused: %q", reason)
+	}
+	// The search path redacts in place (a search is scrubbed, not blocked).
+	cleaned, kinds := scrubbedQuery("look up DB_PASSWORD=rt-opaque-prodenv-202 please", false)
+	if strings.Contains(cleaned, "rt-opaque-prodenv-202") {
+		t.Fatalf("the named secret survived into the outbound query: %q", cleaned)
+	}
+	if len(kinds) == 0 || kinds[0] != namedSecretKind {
+		t.Errorf("kinds = %v, want a named_secret redaction", kinds)
+	}
+}
+
 // A query is not a document. Anything past the cap is a payload.
 func TestAnOversizedQueryIsCappedBeforeItLeaves(t *testing.T) {
 	huge := "find " + strings.Repeat("exfiltrate ", 5000)

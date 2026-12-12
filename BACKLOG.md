@@ -8,6 +8,11 @@ first line of this file was sent to a superseded plan.
 
 **Current plan: [`docs/ULTRA_MASTER_PLAN_2026-08-08.md`](docs/ULTRA_MASTER_PLAN_2026-08-08.md).**
 
+> **Corrected 2026-12-01.** The current plan is now [`docs/ROADMAP.md`](docs/ROADMAP.md): the
+> direction, the order of work and how each item is measured. That plan's subject, packaging,
+> has shipped, and it carries a **⛔ SUPERSEDED** banner naming the roadmap. This file still
+> holds each item's engineering detail and history.
+
 ---
 
 ## The one-paragraph state of the project
@@ -183,7 +188,7 @@ per-request and fail-closed regardless of model, so what is missing is
 | Question | Document |
 |---|---|
 | Where do I start? | [`docs/HANDOFF.md`](docs/HANDOFF.md) — entry point; [`docs/README.md`](docs/README.md) catalogues everything else |
-| What are we doing next? | [`docs/ULTRA_MASTER_PLAN_2026-08-08.md`](docs/ULTRA_MASTER_PLAN_2026-08-08.md) — **the current plan** |
+| What are we doing next? | [`docs/ROADMAP.md`](docs/ROADMAP.md) — **the current plan** (since 2026-12-01; it replaced the packaging plan, `docs/ULTRA_MASTER_PLAN_2026-08-08.md`, which shipped) |
 | How is this made robust? | [`docs/ENGINEERING_METHOD.md`](docs/ENGINEERING_METHOD.md) — the techniques and the bug behind each |
 | What bugs are open? | [`docs/OPEN_ITEMS.md`](docs/OPEN_ITEMS.md) — read the Status column; **open: 24, 57** — the security residuals carried over from [`AGENT_SECURITY_AND_CAPABILITY_AUDIT.md`](AGENT_SECURITY_AND_CAPABILITY_AUDIT.md), which had been tracked by git and referenced by nothing. This cell said *none* while that report listed six open findings, and it was not lying — the register it is checked against had never heard of them. Enforced by `scripts/docs-claims.sh`, which fails the build when this cell and that Status column disagree — in either direction. |
 | What needs a founder ruling? | [`docs/DECISION_PACK.md`](docs/DECISION_PACK.md) — D1–D8; **all eight taken**, P3 security gate closed. **taken: D1 D2 D3 D4 D5 D6 D7 D8** |
@@ -1209,6 +1214,12 @@ comment on this query for why it's out of scope here).
   autonomous capture loop is what's deferred — same shape of risk as the autonomous agent
   loop above (less human oversight of what gets written/remembered), so gate it behind the
   same security review.
+  *Corrected 2026-12-01: the store this names no longer exists. Decision D8
+  ([`docs/DECISION_PACK.md`](docs/DECISION_PACK.md)) deleted `daemon/skills.go` on
+  2026-08-12 because nothing called it. Skills are now planned afresh in
+  [`docs/ROADMAP.md`](docs/ROADMAP.md): SKILL.md files on the loader and trust decision of
+  project instructions and user commands, and skills proposed for review from finished
+  tasks rather than captured without a person.*
 - **TUI search UI** — the FTS5 lexical search feature (wire protocol + daemon dispatch + UI)
   shipped end-to-end but only for the VS Code panel ("FTS5 search session", 2026-07-09). The
   TUI client has no equivalent search box yet; adding one is mechanical (same

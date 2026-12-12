@@ -179,6 +179,7 @@ type resetOkMsg struct{ rev string }
 // startStream), in its own goroutine, returning a Cmd that reports only
 // failure via resetErrMsg.
 func startReset(ctx context.Context, clientName string, ch chan tea.Msg) tea.Cmd {
+	unpinRewind() // the chat these backups were kept for is going (rewind.go)
 	return func() tea.Msg {
 		go resetHistoryOnDaemon(ctx, clientName, ch)
 		return <-ch
@@ -274,6 +275,10 @@ type taskFields struct {
 	// whenever MOCHIII_TRACE is not 1. It carries the id the request names its turn
 	// with and is what the stream goroutine writes its lines to.
 	trace *tuitrace.Turn
+	// skill is the skill the user ran for this question (/skills <name> ...,
+	// skills.go): the daemon puts it beside the question and narrows the turn
+	// to its allowed-tools.
+	skill string
 }
 
 // askForApproval hands the request to the UI and waits for the user's answer,
@@ -410,7 +415,7 @@ func streamPromptWith(ctx context.Context, clientName, workspace, prompt, prompt
 		defer st.finish(ctx)
 	}
 	st.dialStart()
-	sess, err := connectWithPolicy(clientName, promptCapabilities()) // localmodels.go
+	sess, err := connectWithPolicy(st, clientName, withInstructionsCap(withFoldCap(promptCapabilities()))) // localmodels.go, fold.go, instructions.go
 	st.dialDone(err)
 	if err != nil {
 		if ctx.Err() != nil {
@@ -434,11 +439,31 @@ func streamPromptWith(ctx context.Context, clientName, workspace, prompt, prompt
 		}
 	}()
 
+	// A daemon that predates images would ignore them: said, and not sent.
+	if !hasFeature(sess.handshake, protocol.FeatureAttachedImages) {
+		var report []protocol.AttachedFile
+		if task.attached, report = imagesNotSent(task.attached); len(report) > 0 {
+			deliver(ctx, ch, attachedReportMsg{report})
+		}
+	}
+
+	// A daemon that predates @files ignores their names: said, and not sent.
+	if names, n := fileMentionNames(task.attached); n > 0 && !hasFeature(sess.handshake, protocol.FeatureAttachedFiles) {
+		deliver(ctx, ch, mentionsNotSentMsg{names: names, count: n})
+		task.attached = withoutFileMentions(task.attached)
+	}
+
 	// A daemon that does not know the field would ignore it and the transcript
 	// would go on saying it was sent. Said now, before the answer starts.
 	if len(task.attached) > 0 && !hasFeature(sess.handshake, protocol.FeatureAttachedOutput) {
 		deliver(ctx, ch, attachedNotSentMsg{commands: attachedNames(task.attached)})
 		task.attached = nil
+	}
+
+	// This project's MOCHIII.md as this question finds it: said once when it
+	// changed (instructions.go).
+	if hs := sess.handshake.Instructions; hs != nil {
+		deliver(ctx, ch, instructionsTurnMsg{state: *hs})
 	}
 
 	st.requestSent()
@@ -460,6 +485,7 @@ func streamPromptWith(ctx context.Context, clientName, workspace, prompt, prompt
 		ChatRevision:    chatRev,
 		Session:         clientSession,
 		Trace:           task.trace.ID(),
+		PromptExtras:    protocol.PromptExtras{Skill: task.skill},
 	}); err != nil {
 		if ctx.Err() != nil {
 			return
@@ -499,6 +525,12 @@ func streamPromptWith(ctx context.Context, clientName, workspace, prompt, prompt
 		if tok.History != nil && !deliver(ctx, ch, historyMsg{tok.History}) {
 			return
 		}
+		if tok.Fold != nil && !deliver(ctx, ch, foldMsg{tok.Fold}) { // fold.go
+			return
+		}
+		if len(tok.Attached) > 0 && !deliver(ctx, ch, attachedReportMsg{tok.Attached}) { // mention.go
+			return
+		}
 		if len(tok.Redactions) > 0 && !deliver(ctx, ch, redactionsMsg{tok.Redactions}) {
 			return
 		}
@@ -520,6 +552,11 @@ func streamPromptWith(ctx context.Context, clientName, workspace, prompt, prompt
 		// A long task's progress, as each segment starts and once more at the
 		// end -- including on the Done of a /task review.
 		if tok.TaskStatus != nil && !deliver(ctx, ch, taskStatusMsg{*tok.TaskStatus}) {
+			return
+		}
+		// A skill drafted from a finished task, on the Done of /task skill
+		// (experience.go): shown for review, written only on a yes.
+		if tok.SkillDraft != nil && !deliver(ctx, ch, skillDraftMsg{*tok.SkillDraft}) {
 			return
 		}
 		if tok.ToolApproval != nil {

@@ -115,9 +115,12 @@ func TestAProviderThatGoesSilentMidAnswerEndsPromptly(t *testing.T) {
 // A slow model that is still talking is never cut: any byte, keep-alive
 // comments included, re-arms the watchdog.
 func TestASlowButLiveStreamIsNotCut(t *testing.T) {
-	shortStall(t, 300*time.Millisecond)
+	// Each gap is a tenth of the watchdog; the whole stream outlasts it by half.
+	// With 100ms gaps against a 300ms watchdog a slow macOS CI runner stretched
+	// one gap past the limit and cut the stream (#184's first run).
+	shortStall(t, time.Second)
 	base, requests := stallServer(t, func(w http.ResponseWriter, _ *http.Request) {
-		for i := 0; i < 8; i++ { // 8 x 100ms = well past the 300ms watchdog
+		for i := 0; i < 15; i++ { // 15 x 100ms = well past the 1s watchdog
 			fmt.Fprint(w, ": OPENROUTER PROCESSING\n\n")
 			w.(http.Flusher).Flush()
 			time.Sleep(100 * time.Millisecond)

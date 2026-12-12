@@ -360,8 +360,25 @@ func TestPruneHistory_CapsTheWholeFolderOldestFirst(t *testing.T) {
 
 // historyServer is a Server with a memory store and a real workspace folder,
 // with its history under the package's temp XDG_STATE_HOME (see TestMain).
+// resetWindowCaches clears the package-global model-window caches so one test
+// cannot read a window another test learned. Both maps are keyed by
+// dialectKey(base, model); a test server's ephemeral port is recycled freely on
+// macOS (far less so on Linux), so a later server can land on a base that a
+// closed one left a window under. Since 2026-12-02 the fold budget scales with
+// that window (history.go), so a leaked large window lifts the turn budget to
+// its ceiling and a small-window fold test then keeps every turn and never
+// folds -- the macOS-only TestFold_AStalledSummaryDoesNotHoldTheQuestion
+// failure. No daemon test runs in parallel, so clearing here between tests is
+// safe.
+func resetWindowCaches() {
+	learnedWindows.Range(func(k, _ any) bool { learnedWindows.Delete(k); return true })
+	localKnown.windows.Range(func(k, _ any) bool { localKnown.windows.Delete(k); return true })
+}
+
 func historyServer(t *testing.T, mem *MemoryStore) *Server {
 	t.Helper()
+	resetWindowCaches()
+	t.Cleanup(resetWindowCaches)
 	// Redirect the state home to a per-test temp dir on EVERY platform. StateDir
 	// reads XDG_STATE_HOME on unix and LOCALAPPDATA on Windows (statedir_*.go), so
 	// setting only the former left Windows writing saved chats to the real

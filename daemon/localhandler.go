@@ -97,5 +97,5 @@ func lookupForTurn(ctx context.Context, registry *mcp.Registry, qualified string
 	case dropsForTurn(ctx, tool):
 		return mcp.Tool{}, mcp.PolicyDeny, errToolNotOffered
 	}
-	return tool, policy, err
+	return tool, policy, countedCall(ctx, err) // headless.go: an unattended run's --max-calls
 }

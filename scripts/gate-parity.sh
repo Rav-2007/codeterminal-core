@@ -195,8 +195,8 @@ if [ "${1:-}" = "--what-ci-adds" ]; then
   done
   echo ""
   echo "  Capabilities a developer machine does not have (NOT derived -- see above):"
-  echo "    real Windows execution    cross (windows-latest) BUILDS, VETS and RUNS the tests"
-  echo "                              for five modules including helper. \`make crossvet\`"
+  echo "    real Windows and macOS    cross (windows-latest, macos-latest) BUILDS, VETS and RUNS"
+  echo "    execution                 the tests for five modules including helper. \`make crossvet\`"
   echo "                              only COMPILES, and \`make standalone\` only builds."
   echo "                              Every runtime platform defect is invisible on this"
   echo "                              machine, by construction."

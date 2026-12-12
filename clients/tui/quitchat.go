@@ -66,6 +66,7 @@ func (m chatModel) quitNow(erase bool) (tea.Model, tea.Cmd) {
 	// In inline mode the program's own lines are cleared on the way out, so
 	// the terminal is left with the chat and not a prompt box under it.
 	m.inline.quitting = m.inline.on
+	unpinRewind() // the backups this window kept for /rewind (rewind.go)
 	if erase {
 		return m, eraseThenQuit(m.clientName)
 	}
@@ -101,6 +102,7 @@ func (m chatModel) answerQuitQuestion(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 func (m chatModel) saveThenQuit() (tea.Model, tea.Cmd) {
 	if _, err := sendHistory(m.clientName, protocol.HistoryRequest{
 		Action: protocol.HistorySave, Workspace: m.workspaceRoot, Spec: m.activeSpec,
+		HistoryRequestExtras: m.foldedForSave(), // fold.go
 	}); err != nil {
 		m.appendTurn(turn{role: roleSystem, text: "the chat could not be saved, so it was not closed: " + err.Error()})
 		m.resizeViewport()

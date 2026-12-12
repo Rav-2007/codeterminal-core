@@ -229,7 +229,16 @@ func (r *costRecorder) handle(w http.ResponseWriter, req *http.Request) {
 		}
 	}
 
-	u := parseUsageDetail(seen.Bytes())
+	r.account(seen.Bytes(), body)
+	counted = true
+}
+
+// account counts one call from its whole response stream and its request
+// body: the proxy's handle and the transport recorder (recordingTransport)
+// both end here. A call whose stream is nil failed before a byte arrived.
+func (r *costRecorder) account(stream, body []byte) {
+	u := parseUsageDetail(stream)
+	seen := bytes.NewBuffer(stream)
 	// TASK_EVAL_DUMP_EMPTY=<dir>: keep the raw request and response of a call
 	// that brought back neither text nor a tool call -- the reply the loop can
 	// only call empty -- so what the provider actually sent can be read.
@@ -241,7 +250,6 @@ func (r *costRecorder) handle(w http.ResponseWriter, req *http.Request) {
 	}
 	r.mu.Lock()
 	r.calls++
-	counted = true
 	r.promptTokens += u.prompt
 	r.completionTokens += u.completion
 	r.cachedTokens += u.cached

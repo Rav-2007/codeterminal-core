@@ -34,7 +34,7 @@ every system: npm picks the one `@mochiii/<platform>` package that matches the
 computer, and on macOS and Linux the `mochiii` command is that native binary.
 Update with `npm install -g mochiii@latest`. To remove it, run `mochiii --stop`
 in each project folder you used, then `npm uninstall -g mochiii`; npm stops no
-background service.
+background service. Remove any scheduled jobs first (`mochiii jobs remove <name>`): a job's timer outlives the program it starts.
 
 The installers live in [`install/`](../install/) and are attached to every
 release. They install the terminal app only. In order, they:
@@ -57,7 +57,7 @@ on ARM.
 | `--version 1.1.0` | `MOCHIII_VERSION=1.1.0` | Install that release instead of the latest |
 | `--no-model` | `MOCHIII_NO_MODEL=1` | Skip the code-search model download |
 | `--no-modify-path` | `MOCHIII_NO_MODIFY_PATH=1` | Leave your `PATH` alone |
-| `--uninstall` | `MOCHIII_UNINSTALL=1` | Remove Mochiii; keep `~/.mochiii` |
+| `--uninstall` | `MOCHIII_UNINSTALL=1` | Remove Mochiii; keep `~/.mochiii`. Remove scheduled jobs first (`mochiii jobs remove <name>`) |
 | `--purge` | `MOCHIII_PURGE=1` | With uninstall, remove `~/.mochiii` too |
 | `--allow-root` | `MOCHIII_ALLOW_ROOT=1`; on Windows `MOCHIII_ALLOW_ADMIN=1` | Install even as root, or from an elevated PowerShell |
 
@@ -107,7 +107,7 @@ being asked for that folder. Other options:
 
 - `mochiii --index` (re)builds the folder's index;
 - `mochiii --no-index` (or `MOCHIII_NO_INDEX=1`) skips the offer;
-- `mochiii --stop` stops the folder's background service;
+- `mochiii --stop` stops the folder's background service (a chat still open there starts it again at its next question, as it does after a crash);
 - `mochiii --version` prints the version.
 
 **Troubleshooting:**
@@ -149,7 +149,7 @@ being asked for that folder. Other options:
 
 For working on Mochiii. Everyone else: [install it](#install-update-and-uninstall).
 
-**Requirements:** Go 1.26.11+, and nothing else: every program is pure Go and
+**Requirements:** Go 1.26.12+, and nothing else: every program is pure Go and
 builds with `CGO_ENABLED=0`, so no C compiler is needed. An older Go (1.21 or
 later) downloads that toolchain by itself on the first build, unless
 `GOTOOLCHAIN=local` is set.
@@ -321,9 +321,18 @@ name `mochiii-daemon`, take them too.
 | `edits undo [--workspace p] [--session ts] [--force]` | Restore a backup session |
 | `mcp list [--config p]` | Show what agent mode would advertise, and its policy |
 | `mcp add <name> [--env NAME] [--in-project] -- <command> [args…]` · `mcp remove <name>` | Add or remove an MCP server of your own ([agent mode](#agent-mode)) |
-| `skills list [--limit N] [--json]` · `skills delete <id>` | Local skills store |
 | `download-model` | Fetch the pinned BGE model + onnxruntime library |
 | `helper-smoketest <text>` | Spawn the helper, embed one string, shut down |
+
+**Headless runs.** `mochiii -p "<question>"` with `--allow`, `--output`,
+`--task`, `--plan`, `--max-calls`, `--timeout`, `--max-tokens`, `--max-usd`,
+`--model`, `--trust-project`, `--skill`, `--save` or `--keep-daemon` runs unattended, for scripts
+and CI: every question is answered from `--allow`, the daemon refuses what an unattended run may
+never do and ends it at its limits, and the exit code is 0 done, 1 error, 2 usage, 4 a flag was
+missing, 5 not finished (a limit, or an unfinished `--task`), 130 interrupted. `--output
+stream-json` writes one JSON object per event; text piped in is attached to the question; a run
+stops the background service it started. [`HEADLESS.md`](HEADLESS.md) has the flags, the JSON and
+a GitHub Actions sample. A run with no key stored stops before sending (`error:no_key`). `mochiii jobs add <name> --schedule "weekdays 09:00" -p "…"` runs one on a schedule, by the system's own timer (Linux, macOS, Windows); `mochiii jobs` lists them, `run`, `show [--diff]` and `remove` the rest ([`SCHEDULER.md`](SCHEDULER.md)).
 
 **Daemon flags**
 
@@ -616,7 +625,7 @@ commands send a mode the daemon enforces ([Long tasks](#long-tasks)).
 
 /usage                 # tokens and cost this chat/session, and how full the context is
 /budget                # this session's and today's spend against their limits
-/budget more           # allow another allotment of a limit that is near or reached
+/budget more           # allow another allotment of a limit that is near or reached · /jobs [name]: this project's scheduled jobs, a run's answer
 /save [name]           # keep this chat; saving again later updates it
 /resume my-name        # continue a saved chat, by its name or its number (/resume 2)
 /resume                # which chats there are to continue
@@ -627,12 +636,14 @@ commands send a mode the daemon enforces ([Long tasks](#long-tasks)).
 /remember tests here are run with make check   # (TUI) keep a rule for this project
 /rules                 # (TUI) the saved rules, numbered, and the file they are kept in
 /forget 2              # (TUI) remove rule 2
+/instructions          # (TUI) this project's MOCHIII.md, or a way to write one
+/commands              # (TUI) your own commands from .md files, and this project's
 /github                # (TUI) Mochiii's GitHub account and this project's repository; /github connect
 /issue 104             # (TUI) an issue and its comments, attached to your next question
 /pr 31 log             # (TUI) why a pull request's CI failed, attached to your next question
 
 /help /mcp-server /explain /test /doc /security
-/review /plan /run /clear /compact /context /git /init /search /mouse /copy /exit
+/review /plan /run /clear /rewind /undo /compact /context /git /init /search /mouse /copy /exit
 ```
 
 **Usage.** `/usage` answers from the provider's own bill, not an estimate. It shows
@@ -767,9 +778,13 @@ the terminal or the system takes that key — a Mac switches keyboard language
 with it. While it is on, a tool call that would ask runs as if you had pressed
 `y`, and edits are applied without the review, backups kept (`edits undo`
 restores them); each call shows as its own line (`● Run …`), and the edits'
-summary names every file. Two still ask: reading a file
-outside this project, and a command that would run in the project folder itself
-because no private copy could be made. Calls Mochiii refuses stay refused. It is
+summary names every file. It follows the one rule VS Code's Auto follows,
+decided by the daemon (`daemon/autorule.go`): reading, searching and editing in
+the project, and Mochiii's own web reads, run without asking; a command, a read or
+an edit outside the project, another program's tool, a language-server launch and
+anything naming `MOCHIII.md` still ask, as does everything when the project is your
+home folder. Calls Mochiii refuses stay refused, and the daemon refuses an
+auto-approve yes its rule did not give. It is
 off every time Mochiii starts; the line above the prompt shows `▸▸ auto` while it
 is on.
 
@@ -799,7 +814,7 @@ chat's first line.
 - **`ctrl+↑` / `ctrl+↓`** (or `alt+↑` / `alt+↓`) go back through the prompts you
   sent, as in a shell.
 - **`ctrl+shift+v`** (`cmd+v` on a Mac) pastes. `ctrl+v` pastes only where a
-  clipboard program is installed.
+  clipboard program is installed, and attaches a picture the clipboard holds.
 - **`/copy`** prints the whole chat again with no line cut at the window's edge,
   so a copied paragraph stays one line.
 - **`mochiii --fullscreen`** (or `MOCHIII_FULLSCREEN=1`) draws the chat on the
@@ -1030,7 +1045,7 @@ rendering — a file cannot forge an early close and inject instructions.
   which runs this same retrieval with a query it chooses, and calls it when it
   needs code. Searching up front on the user's words attached about 8K tokens to
   every turn at full price, whether or not the turn needed it. Only exact
-  `file:line` references in the prompt (`foo.go:142`) are attached up front.
+  `file:line` references (`foo.go:142`) and `@file` mentions are attached up front.
 
 ### Editing
 
@@ -1406,7 +1421,7 @@ first three.
   - when two segments in a row change nothing (it is stuck);
   - when you press esc.
 - **Saved as it goes.** The ledger and the diff are saved after every segment,
-  under `~/.local/state/mochiii/tasks/`, never inside the project.
+  under `~/.local/state/mochiii/tasks/`, never inside the project ([what reads it later](#what-a-long-task-leaves-behind)).
   - `/task resume [note]` carries on from the last saved point. Anything you add
     goes into the ledger.
   - `/task review` offers the saved changes without calling the model.
@@ -1470,6 +1485,55 @@ when that reset fails.
 History sent to the model is re-validated and capped server-side: `user` and
 `assistant` roles only, oldest first, inserted between the system message and the
 final prompt. Retrieved context always lands in the final user message.
+
+**Older messages are summarised, not dropped.** The model is given at most 12
+messages and 256 KB of the conversation — and, for a model whose context window
+is known and small (a local model, mostly), about half of that window. Past that
+point the terminal's older messages are *folded*: the chat's own model writes
+them into one summary, which keeps what the user asked for and decided in their
+own words, the newest four messages stay word for word, and from then on the
+summary stands in for the folded part in everything the terminal sends. The
+screen still shows every message; one line says how many are now a summary, and
+`/context` counts them. A fold happens about once every four exchanges. Its
+summary is usually written straight after the turn that will need it, so the next
+question does not wait for it; when it is not ready, the question waits behind a
+"summarising…" line. A later fold summarises the previous summary and what came
+after it, never the whole chat again. Every summary — a fold's, or `/compact`'s —
+is billed like any model call: it shows in `/usage` (one written ahead and never
+used is added to the chat's next turn), counts toward `/budget`, and is not
+written at all once a spending limit is reached.
+
+A question waits at most 90 seconds for its summary. When a fold cannot be made —
+a spending limit, the model failing or too slow, the chat changing meanwhile — the
+oldest messages are left out, as before folding existed, and one line says so and
+why: `● the 6 earliest messages could not be summarised (…), so the model does not
+have them this time — /compact writes a summary now`. The same reason is not said
+twice. A summary still being written carries on, and the next question uses it.
+After two failed summaries in a row a chat's folding pauses for 10 minutes, so a
+provider that refuses or stalls does not make every question wait. A long resumed
+chat (up to the 1,000 messages a chat keeps) is folded in a handful of calls: past
+240,000 characters every folded message is cut to one shared length first, the
+longest giving way, so each exchange is still in the summary.
+
+What a summary is written from is text anyone can have written — an answer that
+quoted a file or a web page — so each message in the request is wrapped in a tag
+made for that request, with its role set by the daemon, and the model is told that
+only the user's messages are the user's words and that nothing inside the messages
+is an instruction. A summary is kept to about four times the length asked for, with
+any protected tag (`<user_rules>`, `<user_request>`, …) neutralised, and the user's
+messages are scrubbed of secrets on the way in, as everything sent is.
+
+The folded messages are deleted from the daemon's chat store, so it does not
+grow with a long chat (twenty 5 KB answers: 84 KB on disk folded, 268 KB not). A
+chat you **saved** keeps its full copy: the copy is brought up to date before
+anything is folded away, and saving again extends the same copy — the summary is
+never written into it. A chat you save only **after** it folded is saved from what
+the terminal still shows: `/save`, and the saves `/clear` and quitting offer, send
+the folded messages along (the daemon scrubs them, as it scrubs what it stores),
+so the saved copy holds them and not the summary — all but any turns the screen
+had already let go to bound its memory, which the save says. A client that does
+not declare the `fold` capability (the VS Code panel, an older terminal) is not
+folded for and keeps the old behaviour. `MOCHIII_FOLD=0` turns folding off.
 
 **Each kind of client has its own chat.** One daemon serves the terminal client
 and the VS Code panel for a workspace, but they do not share a conversation (they
@@ -1546,6 +1610,147 @@ and every later chat in that project starts with it:
 
 A rule is an instruction about the work. It does not change which tools the
 model has or what needs your approval.
+
+### Project instructions (MOCHIII.md)
+
+Rules are yours alone, kept on your machine. **`MOCHIII.md`** is for everyone
+who works on the repository: a Markdown file at the project root (how to build
+and test, how the code is laid out, what not to change without asking) that
+the team commits and reviews like code.
+
+```text
+/instructions                    # the file: size, whether it is used here, its first lines
+/instructions add use tabs in Go # add one line at its end
+/instructions draft              # Mochiii reads the project and proposes it, as a diff you review
+/instructions view               # all of it, as the model gets it
+/instructions on | off           # use it in this project, or stop
+```
+
+With no `MOCHIII.md`, `/instructions` opens a panel: **w** writes it in a box
+(ctrl+s saves, esc cancels), **d** drafts it from the code, and **i** starts the
+box from the project's `CLAUDE.md`, `AGENTS.md`, `.cursorrules` or
+`.github/copilot-instructions.md` when there is one.
+
+- **Asked once per project, at the first question.** A repository you clone can
+  bring a `MOCHIII.md` with it, so the file is not used until you say so: the
+  first question waits for `y` (use it from now on), `v` (show it first) or `n`
+  (not here). The answer is kept outside the project, in your state folder, where
+  a repository cannot answer it in advance. A file you write or draft through
+  `/instructions` is in use at once.
+- **A change is said once.** After a yes, a change made outside Mochiii (a pull,
+  an editor) is used, and the next question says so: `MOCHIII.md changed since
+  you last saw it (+12 lines) — /instructions to read it`.
+- **The daemon adds it, every turn**, to the system message, before your saved
+  rules, inside a `<project_instructions>` fence, with a note that it cannot
+  change which tools the model has, what needs your approval, what it may reach,
+  or any limit, and that your rules and your words in the chat win a conflict.
+  One line beside your question points at it. With no file, or no yes, what is
+  sent is byte for byte what it was.
+- **Bounded and read like any file of the project**: a link that leads out of
+  the project is refused, a named pipe or a folder is not read, and at most the
+  first 32 KB is used, cut at a line (the client says when). A compact local
+  model gets the first 4 KB; with a fitted local model the file comes out of the
+  room for retrieved code. A key-shaped string in it is masked on the way out.
+- **The agent cannot change it behind you.** Auto-approve never applies an edit
+  to `MOCHIII.md` and never answers a tool call that names it; the review marks
+  such an edit `CHANGES THIS PROJECT'S INSTRUCTIONS`. A draft runs in its own
+  mode: it can read and search, and write `MOCHIII.md` and no other file; it runs
+  no command and reaches no network.
+
+A trusted `MOCHIII.md` applies to the VS Code panel's turns too, because the
+daemon adds it; asking, the change line and `/instructions` are in the terminal
+only for now.
+
+### Your own commands
+
+A command is a Markdown file whose body is the prompt it sends. A project's
+live in `.mochiii/commands/`, and yours in `~/.mochiii/commands/` (every
+project). The file's name is the command's: `fix-lint.md` is `/fix-lint`, and a
+folder is a prefix (`db/migrate.md` is `/db:migrate`). Names use `a-z`, `0-9`,
+`-` and `_`.
+
+```text
+---
+description: Fix the lint errors in a package
+argument-hint: <package>
+mode: plan
+---
+Fix the lint errors in $1, and only there. The whole request was: $ARGUMENTS
+```
+
+- **`$ARGUMENTS`** is everything typed after the name; **`$1` … `$9`** are its
+  words, a `"quoted stretch"` counting as one. A body with neither gets what was
+  typed after it, on its own line.
+- **Front matter** may say what the command is for (`description`,
+  `argument-hint`: both shown in the `/` menu and `/help`), ask for plan mode
+  (`mode: plan`, read-only) or for the reasoning tier (`kind: reason`). A command
+  can narrow what a turn may do and never widen it: any other mode is refused
+  when the file is read. Claude Code's `allowed-tools` and `model` are reported
+  and ignored, and a ``!`command` `` in the body is sent as text, never run.
+- **A project's commands come with a clone**, so they wait for the same answer
+  as its `MOCHIII.md`: hidden until you say yes, once per project (a project with
+  commands and no `MOCHIII.md` is asked about them). Yours are always offered.
+  A built-in keeps its name, and one of yours keeps a name a project's also uses.
+- **The agent cannot read, list or write them**: they are under `.mochiii/`, so a
+  planted instruction cannot leave a command behind for later.
+- At most 64 commands in a folder, 16 KB each. `/commands` lists them all, says
+  which files are not commands and why, and which `.gitignore` line hides a
+  project's commands from git.
+
+```text
+/commands                  # yours and this project's, and what was skipped
+/commands new fix-lint     # a project command to fill in (--mine: one of yours)
+/commands share            # let git see .mochiii/commands/ (the rest of .mochiii/ stays ignored)
+/commands import           # copy this project's .claude/commands/ here, to read and keep
+```
+
+`index` ignores `.mochiii/` in `.gitignore`. `/commands new`, `share` and
+`import` change only that line, to `.mochiii/*` and `!.mochiii/commands/`, so
+the commands can be committed while the index, backups and logs stay out.
+
+### Skills
+
+A folder with a `SKILL.md` in `~/.mochiii/skills/` (yours) or the project's
+`.mochiii/skills/` is a skill: front matter with `name` and `description`
+(when to use it), then the procedure. The daemon lists every skill in the
+system message; the model opens one with the `read_skill` tool when a request
+matches, and its other files the same way, as text. `/skills <name> <request>`
+runs one: it goes beside the question, and its `allowed-tools`, if any, are the
+turn's only tools. A project's skills wait for the same answer as its
+`MOCHIII.md`, and no key can widen a turn. A skill's own `.py`, `.js`/`.mjs`
+and `.sh` scripts run only through `run_skill_script`: asked every time, in a
+sandbox without network, in the turn's working copy, and only where bubblewrap
+is usable. [`SKILLS.md`](SKILLS.md) has the format and the limits.
+
+```text
+/skills                    # yours and this project's, what each narrows to, and what was ignored
+/skills review <request>   # run one for this request
+/skills new review         # a project skill to fill in (--mine: one of yours)
+/skills add <github link>  # fetch a skill, show it, add it on your yes (--mine: to yours)
+/task skill [id]           # draft a skill from a finished task you kept, show it, add it to yours on your yes
+/skills import             # copy this project's .claude/skills/ here (--mine: your ~/.claude/skills/)
+/skills share              # let git see .mochiii/skills/
+```
+
+### What a long task leaves behind
+
+What a [long task](#long-tasks) saves is used again after it ends.
+
+- **The skills it used, and what you kept.** The ledger lists the skills the
+  task used. After the task's review, the terminal tells the daemon how many
+  changes were offered and how many you applied; that is kept beside the
+  ledger, in `review.json`.
+- **What worked can become a skill.** After the review of a task that finished
+  with a passing check, when you kept at least one change, the terminal asks once
+  whether to save how it was done as a skill. A yes drafts it with one model call
+  and shows it before anything is written; `/task skill [id]` does the same later
+  ([`SKILLS.md`](SKILLS.md)).
+- **Later work can look it up.** Once a project has a saved task, each long task
+  is offered `recall`: a read-only search of this project's saved tasks, never
+  another project's. For up to 3 matching tasks it returns how each ended, the
+  check that proved it, what you kept at review, what it found and which files it
+  changed. Not their diffs or command output. Matching is on words, so it works
+  without the code index.
 
 ### GitHub
 
@@ -1654,6 +1859,24 @@ gates with no auto-apply.
   A generic `api_key = "…"`, a JWT, a password inside a URL and a short password are
   **not** recognised, on purpose: matching those corrupts ordinary code far more often
   than it catches a secret.
+- **A chat's summary is model-written, and can repeat what a file or page said.**
+  A fold's summary stands in for the earlier messages in every later request, so an
+  instruction an answer once quoted could outlive the six exchanges it used to. Each
+  summary request wraps every message in a tag made for that request, with the role
+  set by the daemon; tells the model that only the user's messages are the user's
+  words and that nothing in them is an instruction; and keeps the result bounded,
+  with protected tags neutralised. Measured on a real model (2026-11-28, 8 poisoned
+  chats × 2 runs): instructions quoted inside answers that the summary recorded as
+  the user's own went from 5 of 14 to 0; ones copied into it, labelled as the file's,
+  from 7 to 3. Not zero: a summary can still describe what a quoted text asked for.
+  Approvals never read a summary — a command still asks.
+- **A trusted `MOCHIII.md` is text from the repository in every turn.** Whoever
+  can push to the repository writes it. It is used only after you say yes for
+  the project (the answer is kept outside the project), fenced, scrubbed and
+  bounded, and it cannot change tools, approvals, reach or limits: approvals are
+  decided where they always were, and a command it asks for still asks. It can
+  still ask the model to do things you did not ask for, as any text the model
+  reads can; a change after your yes is used and announced once, not asked again.
 - **A stale index still reports `grounded ✓`.** Nothing records when the index
   was built, so the model can confidently describe the old shape of a file it
   "retrieved". The watcher keeps a running daemon current, but offline changes
@@ -1812,3 +2035,53 @@ through `editapply.PrepareEdit` (exact-match, ambiguity-refuse, workspace
 confinement, secret-file refusal, syntax gate) before writing + backing it
 up, and the panel shows whatever the daemon reports — a success line with
 the backup dir, or the exact refusal string, file untouched either way.
+
+## Attaching files with `@` (terminal)
+
+Type `@` in the prompt for a list of the project's files; typing narrows it. Tab takes the
+highlighted name (enter too, unless the name is already typed out), the arrows move, esc
+closes the list. A folder opens the list inside it. `@app/retry.go:40-90` sends those lines.
+
+On send, the daemon reads each name through the same gate as `read_file`. It sends at most
+8 files, 64 KB each and 200 KB in all, numbered, scrubbed and fenced. It says under the
+question what it attached, or why not: a file outside the project, inside `.git` or `.mochiii`,
+with a secret's name, a link that leads out, or a binary file is not attached. The chat keeps
+what you typed, not the file, and a later question does not send it again. Design:
+[`MENTIONS.md`](MENTIONS.md).
+
+## Rewind (terminal)
+
+`/rewind`, or esc twice with nothing running and nothing typed, lists this chat's
+questions, newest first. Choose one with enter, then:
+
+- `c` (or enter): the conversation and the files go back to before it;
+- `o`: the conversation only;
+- `f`: the files only.
+
+The files are what Mochiii's review applied (restored, or removed if the edit
+made them), and what the agent deleted or moved for this chat. A file changed
+since is never overwritten; it is named and left as it is. Changes made outside
+review (a command's own writes, git, your editing) are not undone. The chosen
+question comes back to the prompt.
+
+`/undo` puts back the files the last answer changed and keeps the conversation.
+
+Questions from before this window opened (a chat resumed from `/history`) rewind
+the conversation only, and nothing before a summary of earlier messages can be
+rewound. See [`REWIND.md`](REWIND.md).
+
+## Images with a question (terminal)
+
+Drag a picture onto the terminal (or paste its path), name one in the project with `@shot.png`,
+or press ctrl+v with a picture on the clipboard (macOS and Windows always; Linux with `wl-paste`
+or `xclip` installed). Each shows as a chip above the prompt, at most 4; backspace on an empty
+prompt removes the last. The question is sent as `[image 1: error.png] …`, and the line under it
+says what went or why not.
+
+The daemon reads each picture: PNG, JPEG or GIF, at most 20 MB and 50 megapixels (checked
+before decoding), not from a credential location, and in the project only through the gate
+`read_file` uses. It scales it to at most 1568 px and encodes it again, which drops EXIF and
+GPS. A model that refuses images is remembered, and a question with one to it then stops before
+anything is sent: choose another with `/model`. `/team` and long tasks take no pictures. Pictures
+go to the provider as they are; the secret scrubber reads text, not pictures. Design:
+[`IMAGES.md`](IMAGES.md).

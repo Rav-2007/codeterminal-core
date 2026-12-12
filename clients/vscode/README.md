@@ -13,11 +13,12 @@ your code, fix bugs, write tests, and review the changes Mochiii makes.
   Apply, or to Plan for a plan with no edits.
 - **An agent, with your say.** With a provider's model that supports tools,
   Mochiii reads and searches the project, makes edits, and runs commands and
-  tests. In Auto it does that without asking, after a warning the first time.
-  It still asks when it recognises something that reaches outside the project,
-  sends something out or wipes data. Commands are not sandboxed, and that check
-  can miss some.
-  Web search is off as shipped.
+  tests. In Auto, after a warning the first time, it reads, searches and edits
+  the project without asking, and asks before it runs a command, reaches outside
+  the project, uses another program's tool, or changes MOCHIII.md. The terminal's
+  auto-approve follows the same rule, which Mochiii's service decides.
+  Web search and page fetching ask in Manual and run without asking in Auto;
+  a model on your computer gets neither.
 - **Build from a spec.** `/spec` writes down what you want, `/spec build` builds
   it tests-first, and `/spec check` grades the result.
 - **MCP servers.** Add them from the built-in Marketplace, or your own by

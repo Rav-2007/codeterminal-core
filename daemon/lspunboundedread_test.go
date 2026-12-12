@@ -180,6 +180,14 @@ func isUnboundedRead(call *ast.CallExpr, honourBounds bool) (string, bool) {
 	case recv == "os" && (name == "ReadFile" || name == "ReadDir"):
 		return text, true
 
+	// THE SAME WHOLE FILE THROUGH A HANDLE (2026-12-09): os.Root's ReadFile,
+	// and fs.ReadFile over an fs.FS, read all of it as os.ReadFile does.
+	// Matched on the name with any receiver: the safe over-approximation.
+	// readCopyFile read the working copy through root.ReadFile with no bound
+	// for three callers, checkpoint's among them, and this case was missing.
+	case name == "ReadFile":
+		return text, true
+
 	// To EOF -- unless something bounds it.
 	case (recv == "io" || recv == "ioutil") && name == "ReadAll":
 		if honourBounds && readerIsBounded(call) {
@@ -397,7 +405,7 @@ func knownAnswerFixture(t *testing.T) string {
 	// Vacuity floor: an empty or truncated fixture makes every "must not fire"
 	// assertion below pass for free.
 	if len(src) < 400 {
-		t.Fatalf("known-answer fixture is %d bytes; it holds sixteen declarations and cannot be "+
+		t.Fatalf("known-answer fixture is %d bytes; it holds seventeen declarations and cannot be "+
 			"that small. A truncated fixture would pass every negative assertion.", len(src))
 	}
 	return string(src)
@@ -427,6 +435,7 @@ func TestUnboundedReadDetectorKnowsTheAnswers(t *testing.T) {
 		"unboundedDelim":        "out.ReadString",
 		"unboundedBytes":        "out.ReadBytes",
 		"unboundedHandle":       "dir.ReadDir(-1)",
+		"unboundedRoot":         "root.ReadFile",
 	}
 	for fn, want := range mustFire {
 		got, ok := sites[fn]
@@ -565,7 +574,7 @@ func TestNoBuiltinReachesAnUnboundedRead(t *testing.T) {
 	}
 
 	s := builtinTestServer(t)
-	tools := s.builtinTools(&proposalSink{}, "")
+	tools := everyBuiltin(t, s) // every mode's, so a long task's tools are walked too (builtinmodes_test.go)
 	if len(tools) == 0 {
 		t.Fatal("vacuity floor: no built-ins registered, so nothing was walked")
 	}

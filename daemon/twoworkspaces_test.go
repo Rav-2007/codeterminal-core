@@ -202,17 +202,29 @@ func startDaemon(t *testing.T, bin, runtimeDir, workspace string) (stop func()) 
 	return stop
 }
 
+// readLockFileAt reads a daemon's lockfile once the daemon has finished writing
+// it. The daemon creates the file and then writes it (writeFileNoFollow, not a
+// rename), so a test that saw it appear can read it empty: macOS CI did, as
+// `parsing lockfile ""` (2026-11-28). The terminal's own start-up loop already
+// retries a lockfile it cannot parse; this does the same, for up to 5 s.
 func readLockFileAt(t *testing.T, path string) protocol.LockFile {
 	t.Helper()
-	raw, err := os.ReadFile(path)
-	if err != nil {
-		t.Fatalf("reading lockfile: %v", err)
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		raw, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatalf("reading lockfile: %v", err)
+		}
+		var lf protocol.LockFile
+		err = json.Unmarshal(raw, &lf)
+		if err == nil {
+			return lf
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("parsing lockfile %q: %v", raw, err)
+		}
+		time.Sleep(10 * time.Millisecond)
 	}
-	var lf protocol.LockFile
-	if err := json.Unmarshal(raw, &lf); err != nil {
-		t.Fatalf("parsing lockfile %q: %v", raw, err)
-	}
-	return lf
 }
 
 // lockPathIn derives the lockfile a client with this workspace open would read,

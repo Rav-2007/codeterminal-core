@@ -85,13 +85,36 @@ func TestACommandRunsOnlyInAFolderOfTheProject(t *testing.T) {
 	s := terminalServer(t)
 	_ = os.MkdirAll(filepath.Join(s.workspace, "sub"), 0o755)
 	_ = os.MkdirAll(filepath.Join(s.workspace, ".git"), 0o755)
-	if res := runCmd(t, s, map[string]any{"command": "pwd", "cwd": "sub"}); !strings.Contains(res.Content, filepath.Join(s.workspace, "sub")) {
+	sub, _ := filepath.EvalSymlinks(filepath.Join(s.workspace, "sub")) // pwd prints the real folder
+	if res := runCmd(t, s, map[string]any{"command": "pwd", "cwd": "sub"}); !strings.Contains(res.Content, sub) {
 		t.Errorf("cwd sub: %q", res.Content)
 	}
 	for _, cwd := range []string{"..", ".git", "/tmp", "missing"} {
 		if res := runCmd(t, s, map[string]any{"command": "pwd", "cwd": cwd}); !res.IsError {
 			t.Errorf("cwd %q was allowed: %q", cwd, res.Content)
 		}
+	}
+}
+
+// A project the daemon reaches through a symlink -- every macOS temp folder is
+// one, /var -> /private/var -- still runs a command in a folder of it, and still
+// refuses one outside it. This is the macOS failure of the test above, made on
+// any system (macOS CI, 2026-11-28).
+//
+// Neuter check: resolve cwd against s.workspace in runCommandDir -- this fails.
+func TestACommandRunsInAFolderOfAProjectReachedThroughASymlink(t *testing.T) {
+	s := terminalServer(t)
+	link := filepath.Join(t.TempDir(), "project")
+	if err := os.Symlink(s.workspace, link); err != nil {
+		t.Skipf("no symlinks here: %v", err)
+	}
+	_ = os.MkdirAll(filepath.Join(s.workspace, "sub"), 0o755)
+	s.workspace = link
+	if res := runCmd(t, s, map[string]any{"command": "pwd", "cwd": "sub"}); res.IsError || !strings.Contains(res.Content, "sub") {
+		t.Errorf("cwd sub, in a project reached through a symlink: %q", res.Content)
+	}
+	if res := runCmd(t, s, map[string]any{"command": "pwd", "cwd": ".."}); !res.IsError {
+		t.Errorf("cwd .. was allowed: %q", res.Content)
 	}
 }
 
