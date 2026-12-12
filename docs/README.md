@@ -1,6 +1,6 @@
 # Documentation index
 
-**106 documents: 95 in `docs/`, 3 in `docs/ARCHIVE/`, and 8 at the repository root.**
+**107 documents: 95 in `docs/`, 4 in `docs/ARCHIVE/`, and 8 at the repository root.**
 
 **This page says which four documents you need first, and then lists every
 other one.**
@@ -305,6 +305,7 @@ evidence trail; the ones that are plans carry a `⛔ SUPERSEDED` banner.
 | [`MCP_ROBUSTNESS_REPORT_2026-08-03.md`](MCP_ROBUSTNESS_REPORT_2026-08-03.md) | The MCP numbers `MCP_MASTER.md` cites. |
 | [`ENTERPRISE_QA_REPORT_2026-08-03.md`](ENTERPRISE_QA_REPORT_2026-08-03.md) · [`-04`](ENTERPRISE_QA_REPORT_2026-08-04.md) · [`-05`](ENTERPRISE_QA_REPORT_2026-08-05.md) | Three consecutive QA passes on SHA `8979530`. |
 | [`ARCHIVE/BACKLOG_2026-07.md`](ARCHIVE/BACKLOG_2026-07.md) | 3,839 lines of verbatim July record: SHAs, transcripts, measured numbers. Moved, never summarised. |
+| [`ARCHIVE/BACKLOG_2026-12.md`](ARCHIVE/BACKLOG_2026-12.md) | Archived 2026-12-12. `BACKLOG.md` word for word as it stood before it was rewritten to hold only open work, with a list of the claims in it that had gone stale. |
 | [`ARCHIVE/PRODUCT_OVERVIEW.md`](ARCHIVE/PRODUCT_OVERVIEW.md) | Archived 2026-11-01. The old product overview. It describes a managed-proxy plan (key held on a server, zero data retention enforced there) that is not offered. Not current. |
 | [`ARCHIVE/PROJECT_INTELLIGENCE_BLUEPRINT.md`](ARCHIVE/PROJECT_INTELLIGENCE_BLUEPRINT.md) | Archived 2026-11-01. The old capability map and landing-page spec, written around the same managed-proxy plan. Not current. |
 
