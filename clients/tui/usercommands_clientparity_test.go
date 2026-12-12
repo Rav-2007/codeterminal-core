@@ -25,7 +25,7 @@ func TestUserCommandRulesAgreeAcrossClients(t *testing.T) {
 	if err != nil {
 		t.Fatalf("reading the VS Code userCommands.ts: %v", err)
 	}
-	src := string(raw)
+	src := strings.ReplaceAll(string(raw), "\r\n", "\n") // a Windows checkout's line endings
 
 	pattern := regexp.MustCompile(`const NAME_PATTERN = /(.+)/;`).FindStringSubmatch(src)
 	if pattern == nil {
@@ -73,7 +73,10 @@ func TestCommandTemplateAgreesAcrossClients(t *testing.T) {
 	if err != nil {
 		t.Fatalf("reading the VS Code commandsCommand.ts: %v", err)
 	}
-	m := regexp.MustCompile("(?s)export const COMMAND_TEMPLATE = `(.*?)`;").FindStringSubmatch(string(raw))
+	// A Windows checkout gives the file CRLF line endings; the template is what
+	// the code holds, with \n (CI, 2026-12-12).
+	src := strings.ReplaceAll(string(raw), "\r\n", "\n")
+	m := regexp.MustCompile("(?s)export const COMMAND_TEMPLATE = `(.*?)`;").FindStringSubmatch(src)
 	if m == nil {
 		t.Fatal("COMMAND_TEMPLATE not found in commandsCommand.ts")
 	}
