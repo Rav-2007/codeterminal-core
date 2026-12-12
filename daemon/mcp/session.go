@@ -263,7 +263,26 @@ func callSessionTool(ctx context.Context, session *sdk.ClientSession, server, na
 		return Result{}, fmt.Errorf("calling %s on server %s: %w", name, server, err)
 	}
 
-	return Result{Content: renderCallResult(res), IsError: res.IsError}, nil
+	return Result{Content: renderCallResult(res), IsError: res.IsError, Images: callImages(res.Content)}, nil
+}
+
+// callImages is the pictures among a result's blocks, for the daemon to show a
+// model that can see (daemon/toolimages.go): the first MaxImagesPerResult of at
+// most MaxImageBytes each. Only the type's word is trusted here, never acted
+// on: the daemon reads the bytes themselves before anything decodes them.
+func callImages(content []sdk.Content) []Image {
+	var out []Image
+	for _, c := range content {
+		v, ok := c.(*sdk.ImageContent)
+		if !ok || len(v.Data) == 0 || len(v.Data) > MaxImageBytes {
+			continue
+		}
+		out = append(out, Image{MIMEType: capField(v.MIMEType, maxContentFieldBytes), Data: v.Data})
+		if len(out) == MaxImagesPerResult {
+			break
+		}
+	}
+	return out
 }
 
 // renderCallResult is everything the model is told about one tool result.

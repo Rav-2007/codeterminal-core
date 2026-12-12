@@ -1454,7 +1454,7 @@ func (s *Server) dispatchToolCall(
 	}
 	audit.ResultBytes = emitted
 	s.toolAudit.record(audit)
-	return toolResultMessage(call, rendered), false
+	return withToolImages(toolResultMessage(call, rendered), s.toolImages(result.Images, repeated, turn, name)), false
 }
 
 // toolDecision is the outcome of resolving one requested call: against config

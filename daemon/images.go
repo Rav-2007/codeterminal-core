@@ -79,6 +79,7 @@ type imagePart struct {
 	Mime string
 	Data []byte // encoded, as sent
 	W, H int
+	From string // the tool that returned it (toolimages.go); "" for the question's own
 }
 
 func (p imagePart) dataURL() string {
