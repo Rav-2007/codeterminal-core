@@ -126,6 +126,12 @@ export interface HandshakeResponse {
    * Absent from a daemon older than the list, which then has none of them.
    */
   features?: string[];
+  /**
+   * This project's MOCHIII.md and the answer about it (protocol.InstructionsState),
+   * sent only to a client that declared CAP_INSTRUCTIONS, and only when there is
+   * a file, an answer or a skill to report.
+   */
+  instructions?: InstructionsState;
 }
 
 /** protocol.ConnectRequest. The key crosses the local, peer-authenticated socket and nothing else. */
@@ -1104,6 +1110,12 @@ export interface StreamHandlers {
   // CAP_TOOL_APPROVAL at handshake -- the promise and the ability to keep it
   // are the same fact, so they cannot drift apart.
   onToolApproval?: (req: ToolApprovalRequest, respond: (decision: string, auto?: boolean) => void) => void;
+  /**
+   * This project's MOCHIII.md as the turn's handshake found it. Providing it
+   * declares CAP_INSTRUCTIONS: a caller that can say the file changed gets the
+   * state, and one that cannot does not ask for it (instructionsCommands.ts).
+   */
+  onInstructions?: (state: InstructionsState) => void;
   // onChatRevision fires just before onDone with where the shared chat stands
   // after this turn (TokenResponse.chat_revision/chat_behind).
   onChatRevision?: (revision: string, behind: boolean) => void;
@@ -1203,6 +1215,9 @@ export async function streamPrompt(
   // can render an approval provides one, and a caller that cannot does not, so
   // there is no way to declare the promise without the means to keep it.
   const capabilities = handlers.onToolApproval ? [CAP_TOOL_APPROVAL] : [];
+  if (handlers.onInstructions) {
+    capabilities.push(CAP_INSTRUCTIONS);
+  }
 
   let conn: DaemonConnection;
   try {
@@ -1214,7 +1229,7 @@ export async function streamPrompt(
     // model is in force is the daemon's to say, at the handshake, so the
     // question is asked again declaring it -- as the terminal's
     // connectWithPolicy does.
-    if (capabilities.length > 0 && (conn.handshake.features ?? []).includes(FEATURE_LOCAL_IN_FORCE)) {
+    if (handlers.onToolApproval && (conn.handshake.features ?? []).includes(FEATURE_LOCAL_IN_FORCE)) {
       conn.socket.destroy();
       conn = await connectToDaemon(clientName, signal, [...capabilities, CAP_NO_NETWORK_TOOLS]);
     }
@@ -1229,6 +1244,9 @@ export async function streamPrompt(
   if (signal.aborted) {
     socket.destroy();
     return;
+  }
+  if (conn.handshake.instructions) {
+    handlers.onInstructions?.(conn.handshake.instructions);
   }
 
   let finished = false;
@@ -2274,4 +2292,87 @@ export async function preflightHandshake(clientName: string): Promise<Turn[]> {
   const { socket, handshake } = await connectToDaemon(clientName);
   socket.destroy();
   return handshake.persisted_history ?? [];
+}
+
+// THIS PROJECT'S INSTRUCTIONS: MOCHIII.md (protocol/instructions.go). The daemon
+// reads, bounds, scrubs and fences the file and keeps the answer about it; this
+// client only asks and shows (instructionsCommands.ts, instructionsGate.ts).
+export const FEATURE_PROJECT_INSTRUCTIONS = 'project_instructions';
+export const CAP_INSTRUCTIONS = 'instructions';
+export const INSTRUCTIONS_FILE = 'MOCHIII.md';
+export const PROJECT_COMMANDS_DIR = '.mochiii/commands';
+export const PROJECT_SKILLS_DIR = '.mochiii/skills';
+/** protocol.InstructionsDraftMode: the turn that drafts MOCHIII.md from the code. */
+export const INSTRUCTIONS_DRAFT_MODE = 'instructions';
+
+/** protocol.InstructionsState. */
+export interface InstructionsState {
+  file?: string;
+  exists?: boolean;
+  bytes?: number;
+  lines?: number;
+  truncated?: boolean;
+  decided?: boolean;
+  trusted?: boolean;
+  changed?: boolean;
+  lines_seen?: number;
+  unreadable?: string;
+  skills?: number;
+  skills_changed?: string[];
+}
+
+/** protocol.InstructionsRequest's action and text. */
+export interface InstructionsRequest {
+  action: 'state' | 'trust' | 'distrust' | 'seen' | 'write' | 'append' | 'view' | 'import';
+  text?: string;
+}
+
+/** protocol.InstructionsResponse. */
+export interface InstructionsResponse extends InstructionsState {
+  preview?: string;
+  text?: string;
+  source?: string;
+  importable?: string;
+  backup_dir?: string;
+  error?: string;
+}
+
+// The terminal's errDaemonPredatesInstructions, with this client's way to restart.
+export const DAEMON_PREDATES_INSTRUCTIONS =
+  'the running daemon is older than this client and cannot use ' + INSTRUCTIONS_FILE +
+  ' -- restart it: run "Mochiii: Restart Daemon"';
+
+// sendInstructions asks the daemon about this project's MOCHIII.md, or to change
+// the answer about it, and returns its answer. It calls no model.
+export async function sendInstructions(clientName: string, req: InstructionsRequest): Promise<InstructionsResponse> {
+  const { socket, handshake } = await connectToDaemon(clientName);
+  if (!(handshake.features ?? []).includes(FEATURE_PROJECT_INSTRUCTIONS)) {
+    socket.destroy();
+    throw new Error(DAEMON_PREDATES_INSTRUCTIONS);
+  }
+  return new Promise((resolve, reject) => {
+    let settled = false;
+    const decoder = new LineDecoder((obj) => {
+      if (settled) {
+        return;
+      }
+      settled = true;
+      socket.destroy();
+      resolve(obj as InstructionsResponse);
+    });
+    socket.on('data', (chunk: Buffer) => decoder.feed(chunk));
+    socket.once('error', (err) => {
+      if (!settled) {
+        settled = true;
+        reject(err);
+      }
+    });
+    socket.once('close', () => {
+      if (!settled) {
+        settled = true;
+        reject(new Error('daemon closed before answering the instructions request'));
+      }
+    });
+    writeLine(socket, { protocol_version: PROTOCOL_VERSION, instructions: true, ...req });
+  });
 }

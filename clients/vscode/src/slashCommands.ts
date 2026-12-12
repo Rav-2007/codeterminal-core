@@ -156,6 +156,13 @@ export const SLASH_CATALOG: SlashDef[] = [
   },
   { name: 'rules', kind: 'local', summary: 'the rules saved for this project, numbered' },
   { name: 'forget', kind: 'local', summary: 'remove a saved rule (/forget <number>)', needsArgs: true },
+  // The MOCHIII.md of this project: the daemon keeps the answer about it for both
+  // clients (instructionsCommands.ts, mirrored from clients/tui/instructions.go).
+  {
+    name: 'instructions',
+    kind: 'local',
+    summary: 'this project\'s MOCHIII.md, for everyone who clones it: show, write, draft or import it (/instructions add <text>, draft, view, on, off)',
+  },
 
   // /team is in the catalog to be FOUND, and parsed elsewhere -- see
   // parseTeamCommand below and the mirror in clients/tui/slash.go. Steered

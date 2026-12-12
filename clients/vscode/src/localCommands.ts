@@ -31,7 +31,19 @@
 // working directory.
 
 import { parseConnectArgs } from './connectFlow';
-import { GitHubRequest, GitHubResponse, GroundingInfo, RulesRequest, RulesResponse, SpendStatus, Turn, TurnUsage } from './daemonClient';
+import {
+  GitHubRequest,
+  GitHubResponse,
+  GroundingInfo,
+  InstructionsRequest,
+  InstructionsResponse,
+  RulesRequest,
+  RulesResponse,
+  SpendStatus,
+  Turn,
+  TurnUsage,
+} from './daemonClient';
+import { INSTRUCTIONS_TEMPLATE, formatInstructionsResult, instructionsCommandFor } from './instructionsCommands';
 import { ATTACH_NOTE, attachedCommand, formatGitHubResult, githubPlan } from './githubCommands';
 import { formatRulesResult, rulesRequestFor } from './rulesCommands';
 import { BUDGET_USAGE, UsageTotals, budgetAction, budgetReport, usageReport } from './spendCommands';
@@ -191,6 +203,19 @@ export interface LocalCommandHost {
   rules(req: RulesRequest): Promise<RulesResponse>;
 
   /**
+   * This project's MOCHIII.md (/instructions; instructionsCommands.ts): the
+   * daemon reads and writes it, and keeps the answer about it. The words go to
+   * the daemon; no path is taken from them.
+   */
+  instructions(req: InstructionsRequest): Promise<InstructionsResponse>;
+  /** Starts the turn that drafts MOCHIII.md from the code, as an edit to review. */
+  startInstructionsDraft(): void;
+  /** Opens the project's MOCHIII.md in the editor, after /instructions write made it. */
+  openInstructionsFile(): Promise<void>;
+  /** Opens text in a new, unsaved editor: what /instructions import read, to review. */
+  openUntitled(text: string): Promise<void>;
+
+  /**
    * Open one of the chat's pages (Stage 8): Customize (/mcp-server, which
    * goes to its MCP tab, and to the marketplace with `search` when given),
    * Account (/account) or Settings (/config).
@@ -347,6 +372,12 @@ export async function runLocalCommand(
         return formatRulesResult(req, undefined, err as Error);
       }
     }
+
+    // This project's MOCHIII.md (instructionsCommands.ts, mirrored from
+    // clients/tui/instructions.go). The daemon reads, writes and answers;
+    // nothing here takes a path from the words.
+    case 'instructions':
+      return instructionsCommand(host, args);
 
     case 'search': {
       const q = args.toLowerCase();
@@ -571,4 +602,59 @@ function transcriptToMarkdown(transcript: Turn[]): string {
     out.push('');
   }
   return out.join('\n');
+}
+
+// instructionsCommand is /instructions and its words. write and import are only
+// for a project with no file, so the state is asked first; write then starts
+// the file with a heading and opens it, and import opens what another tool's
+// file says in an unsaved editor, to be read before it is saved -- a file that
+// came with the repository is not used on this client's say-so.
+async function instructionsCommand(host: LocalCommandHost, args: string): Promise<string> {
+  const cmd = instructionsCommandFor(args);
+  if (cmd.kind === 'say') {
+    return cmd.text;
+  }
+  if (cmd.kind === 'draft') {
+    host.startInstructionsDraft();
+    return '';
+  }
+  let resp: InstructionsResponse;
+  try {
+    resp = await host.instructions(cmd.req);
+  } catch (err) {
+    return formatInstructionsResult(cmd.req, undefined, err as Error);
+  }
+  if (!cmd.asked || resp.error || resp.exists) {
+    return formatInstructionsResult(cmd.req, resp, undefined, cmd.asked);
+  }
+  if (cmd.asked === 'write') {
+    const req: InstructionsRequest = { action: 'write', text: INSTRUCTIONS_TEMPLATE };
+    try {
+      const written = await host.instructions(req);
+      if (!written.error) {
+        await host.openInstructionsFile();
+      }
+      return formatInstructionsResult(req, written);
+    } catch (err) {
+      return formatInstructionsResult(req, undefined, err as Error);
+    }
+  }
+  const req: InstructionsRequest = { action: 'import' };
+  try {
+    const imported = await host.instructions(req);
+    if (imported.error) {
+      return formatInstructionsResult(req, imported);
+    }
+    if (!imported.text) {
+      return "There is no other tool's instructions file in this project to start from. /instructions write starts an empty one.";
+    }
+    await host.openUntitled(imported.text);
+    return (
+      `What ${imported.source || "another tool's file"} says is open in a new editor, as Mochiii would use it. ` +
+      'Read it, change what does not fit, then save it at the project root as MOCHIII.md; ' +
+      'the next question asks whether to use it.'
+    );
+  } catch (err) {
+    return formatInstructionsResult(req, undefined, err as Error);
+  }
 }

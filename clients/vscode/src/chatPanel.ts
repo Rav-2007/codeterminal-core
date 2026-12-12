@@ -50,6 +50,10 @@ import {
   sendGitHub,
   sendRules,
   sendBudget,
+  sendInstructions,
+  InstructionsState,
+  INSTRUCTIONS_DRAFT_MODE,
+  INSTRUCTIONS_FILE,
   spendStatus,
 } from './daemonClient';
 import { ChatHost, panelHost, viewHost } from './chatHost';
@@ -59,6 +63,16 @@ import { ChatLocation, chatElsewhereHtml, chatElsewhereOptions } from './chatEls
 import { activeWorkingFolder } from './workingFolder';
 import { autoAskLine, autoAsks, editAsks } from './autoAccess';
 import { askAutoConsent, autoAccepted, autoNeedsConsent } from './autoConsent';
+import { askInstructions, listProjectCommands } from './instructionsGate';
+import {
+  INSTRUCTIONS_DRAFT_PROMPT,
+  answeredLine,
+  changedInstructionsLine,
+  changedSkillsLine,
+  fileUsable,
+  needsAnswer,
+  viewedInstructions,
+} from './instructionsCommands';
 import { PlanItem, TaskProgress, TaskRun, isContinuation, progressText, stopKind } from './taskRun';
 import { ConnectOutcome, connectKey, hasConnectKey } from './connectBridge';
 import { ANY_KEY_CHOICE, modelChoices, providerChoices } from './connectFlow';
@@ -398,6 +412,11 @@ export class ChatPanel {
   private liveAuto = false;
   private planTurn = false;
   private consentOpen = false;
+  // THIS PROJECT'S INSTRUCTIONS (instructionsCommands.ts): the daemon's last word
+  // on MOCHIII.md for the project at root, and skip when the answer could not be
+  // had or kept, so a question is not held for it again in this session.
+  private instr: { root: string; state?: InstructionsState; skip?: boolean } | undefined;
+  private instrAsking = false;
 
   // THE LONG TASK (taskRun.ts): one per prompt, over as many turns as it takes.
   private task: TaskRun | undefined;
@@ -1566,6 +1585,23 @@ export class ChatPanel {
       hasApiKey: async () => !this.needsApiKey,
       daemonReachable: () => probeDaemon(),
       rules: (req) => sendRules(CLIENT_NAME, req),
+      instructions: async (req) => {
+        const resp = await sendInstructions(CLIENT_NAME, req);
+        if (!resp.error) {
+          this.instr = { root: workspacePath(), state: resp };
+        }
+        return resp;
+      },
+      startInstructionsDraft: () =>
+        this.startModelTurn('/instructions draft', INSTRUCTIONS_DRAFT_PROMPT, undefined, false, INSTRUCTIONS_DRAFT_MODE),
+      openInstructionsFile: async () => {
+        const doc = await vscode.workspace.openTextDocument(vscode.Uri.file(path.join(workspacePath(), INSTRUCTIONS_FILE)));
+        await vscode.window.showTextDocument(doc, { preview: false });
+      },
+      openUntitled: async (text: string) => {
+        const doc = await vscode.workspace.openTextDocument({ content: text, language: 'markdown' });
+        await vscode.window.showTextDocument(doc, { preview: false });
+      },
       chatUsage: this.chatUsage,
       sessionUsage,
       budget: (action) => sendBudget(CLIENT_NAME, CLIENT_SESSION, action),
@@ -1684,7 +1720,8 @@ export class ChatPanel {
     const reply = await runLocalCommand(this.localHost(), name, args);
     if (reply !== '') {
       this.replyLocal(reply);
-    } else {
+    } else if (!this.inFlight) {
+      // A command that started a turn (/instructions draft) leaves the composer to it.
       // The webview locked the composer when the command was sent; a command
       // that answers with no reply (a successful /compact) must still unlock it.
       this.postSafe({ type: 'done' });
@@ -1961,6 +1998,14 @@ export class ChatPanel {
       void this.connectThenStart(() => this.startModelTurn(displayText, wirePrompt, promptKind, autoApply, mode, pipeline, continuing));
       return;
     }
+    if (!continuing && mode !== INSTRUCTIONS_DRAFT_MODE && this.instructionsPending()) {
+      if (!this.instrAsking) {
+        void this.instructionsThenStart(() =>
+          this.startModelTurn(displayText, wirePrompt, promptKind, autoApply, mode, pipeline, continuing)
+        );
+      }
+      return;
+    }
     if (autoApply && mode !== 'plan' && autoNeedsConsent()) {
       if (!this.consentOpen) {
         void this.consentThenStart(displayText, wirePrompt, promptKind, mode, pipeline);
@@ -2083,6 +2128,7 @@ export class ChatPanel {
         onProvider: (provider: string) => {
           this.host.webview.postMessage({ type: 'provider', provider });
         },
+        onInstructions: (state: InstructionsState) => this.noteInstructionsTurn(state),
         onToken: (token: string) => {
           answer += token;
           this.streamingAnswer = answer;
@@ -2604,6 +2650,132 @@ export class ChatPanel {
     this.retryingPrompt = retrying;
     this.startModelTurn(displayText, wirePrompt, promptKind, agreed, !agreed && mode === 'auto' ? 'manual' : mode, pipeline);
     this.retryingPrompt = false;
+  }
+
+  // THE QUESTION ABOUT THIS PROJECT'S INSTRUCTIONS (instructionsGate.ts).
+
+  // instructionsPending reports whether a question must first go through
+  // instructionsThenStart: the project is not known yet, or it has a file,
+  // commands or skills nobody has answered for.
+  private instructionsPending(): boolean {
+    const root = workspacePath();
+    if (!root) {
+      return false;
+    }
+    const known = this.instr;
+    if (!known || known.root !== root) {
+      return true;
+    }
+    if (known.skip || known.state?.decided) {
+      return false;
+    }
+    return needsAnswer(known.state, listProjectCommands(root).length);
+  }
+
+  // instructionsThenStart learns the project's state if it is not known, asks
+  // when it must, keeps the answer, and then sends the question -- or, when the
+  // question was closed unanswered, does not, and says so.
+  private async instructionsThenStart(run: () => void): Promise<void> {
+    const root = workspacePath();
+    const retrying = this.retryingPrompt;
+    this.instrAsking = true;
+    try {
+      if (!this.instr || this.instr.root !== root) {
+        try {
+          const resp = await sendInstructions(CLIENT_NAME, { action: 'state' });
+          this.instr = resp.error ? { root, skip: true } : { root, state: resp };
+        } catch {
+          // An older daemon, or none: the question goes ahead as it always did.
+          this.instr = { root, skip: true };
+        }
+      }
+      const commands = listProjectCommands(root);
+      const st = this.instr.state;
+      if (this.instr.skip || !needsAnswer(st, commands.length)) {
+        this.retryingPrompt = retrying;
+        run();
+        return;
+      }
+      const answer = await askInstructions(st, commands.length, () => this.showProjectInstructions(st, commands));
+      if (this.disposed) {
+        return;
+      }
+      if (answer === 'cancel') {
+        this.postSafe({
+          type: 'info',
+          text: `Your question was not sent: it waits for an answer about this project's ${INSTRUCTIONS_FILE}. Send it again to be asked again.`,
+        });
+        this.postSafe({ type: 'done' });
+        return;
+      }
+      try {
+        const resp = await sendInstructions(CLIENT_NAME, { action: answer });
+        if (resp.error) {
+          throw new Error(resp.error);
+        }
+        this.instr = { root, state: resp };
+        this.postSafe({ type: 'info', text: answeredLine(st, commands.length, answer === 'trust') });
+      } catch (err) {
+        // The answer could not be kept. The question goes ahead without the
+        // file, which is what an undecided project gets, and is not held for
+        // it again in this session.
+        this.instr = { root, state: st, skip: true };
+        this.postSafe({
+          type: 'info',
+          text: `⚠ ${(err as Error).message} Your question goes ahead without ${INSTRUCTIONS_FILE}.`,
+        });
+      }
+      if (this.inFlight || this.autoApplyRunInFlight) {
+        this.postSafe({ type: 'info', text: 'Your earlier question was not sent; send it again' });
+        return;
+      }
+      this.retryingPrompt = retrying;
+      run();
+    } finally {
+      this.retryingPrompt = false;
+      this.instrAsking = false;
+    }
+  }
+
+  // showProjectInstructions opens what the project has, for "Show first": the
+  // file as the model would get it, and the names of its commands and skills.
+  private async showProjectInstructions(st: InstructionsState | undefined, commands: string[]): Promise<void> {
+    const parts: string[] = [];
+    if (fileUsable(st)) {
+      try {
+        const resp = await sendInstructions(CLIENT_NAME, { action: 'view' });
+        parts.push(resp.error ? `⚠ ${resp.error}` : viewedInstructions(resp));
+      } catch (err) {
+        parts.push(`⚠ ${(err as Error).message}`);
+      }
+    }
+    if (commands.length > 0) {
+      parts.push('Commands in .mochiii/commands:\n' + commands.map((c) => '  ' + c).join('\n'));
+    }
+    if ((st?.skills ?? 0) > 0) {
+      parts.push(`${st?.skills} skill(s) in .mochiii/skills: each folder's SKILL.md says what it is for.`);
+    }
+    const doc = await vscode.workspace.openTextDocument({ content: parts.join('\n\n') + '\n', language: 'markdown' });
+    await vscode.window.showTextDocument(doc, { preview: true });
+  }
+
+  // noteInstructionsTurn takes the file's state from a question's handshake and
+  // says a change once (the terminal's handleInstructionsTurn).
+  private noteInstructionsTurn(state: InstructionsState): void {
+    const root = workspacePath();
+    this.instr = { root, state, skip: this.instr?.root === root ? this.instr.skip : undefined };
+    const changed = state.changed === true;
+    const skills = state.skills_changed ?? [];
+    if (!changed && skills.length === 0) {
+      return;
+    }
+    if (changed) {
+      this.postSafe({ type: 'info', text: changedInstructionsLine(state) });
+    }
+    if (skills.length > 0) {
+      this.postSafe({ type: 'info', text: changedSkillsLine(skills) });
+    }
+    void sendInstructions(CLIENT_NAME, { action: 'seen' }).catch(() => undefined);
   }
 
   // clearPendingApproval denies anything still waiting when a turn ends.
