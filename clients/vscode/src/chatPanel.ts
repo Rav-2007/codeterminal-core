@@ -47,6 +47,7 @@ import {
   undoEdits,
   WorkingCopyInfo,
   sendGitHub,
+  sendRules,
   spendStatus,
 } from './daemonClient';
 import { ChatHost, panelHost, viewHost } from './chatHost';
@@ -1530,6 +1531,7 @@ export class ChatPanel {
       // protocol.HandshakeResponse.NeedsAPIKey).
       hasApiKey: async () => !this.needsApiKey,
       daemonReachable: () => probeDaemon(),
+      rules: (req) => sendRules(CLIENT_NAME, req),
       openPage: async (page, search) => {
         this.postSafe({
           type: 'page:open',

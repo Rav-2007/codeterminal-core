@@ -354,10 +354,6 @@ var notYetPorted = map[string]string{
 	// only, and told to raise it in the configuration. What VS Code lacks is
 	// the command that raises a limit from the client (2026-10-08).
 	"budget": "the daemon limits every client; VS Code has no way to raise a limit until it sends a session and gets this command",
-	// Saved rules reach every client's turns already -- the daemon adds them
-	// (daemon/userrules.go). What VS Code lacks is the three commands that
-	// change them (2026-10-13), held back while its 0.2.0 overhaul settles.
-	"remember": "the daemon applies saved rules to every client; the commands that change them come to VS Code after its 0.2.0 overhaul",
 	// MOCHIII.md (2026-12-01): the daemon uses a file the user trusted for every
 	// client's turns; asking, showing a change and /instructions are terminal-first.
 	"instructions": "a trusted MOCHIII.md reaches every client's turns; asking whether to use it, the change notice and /instructions come to VS Code next",
@@ -365,8 +361,6 @@ var notYetPorted = map[string]string{
 	// terminal client; the extension reads them after its 0.2.0 overhaul.
 	"commands": "user commands from .md files are read by the terminal client; the extension gets them next",
 	"skills":   "the daemon gives every client's turns the skills and read_skill; /skills, which lists, runs, writes and imports them, is the terminal's until the extension's Skills page manages them",
-	"rules":    "ported together with /remember",
-	"forget":   "ported together with /remember",
 	// Long tasks (daemon/longtask.go) are terminal-first by the owner's
 	// decision (2026-09-30): the daemon side is client-neutral, and VS Code has
 	// no task meter or /task review yet.

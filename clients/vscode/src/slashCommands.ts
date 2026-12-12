@@ -141,6 +141,16 @@ export const SLASH_CATALOG: SlashDef[] = [
   { name: 'doctor', kind: 'local', summary: 'check the things that commonly stop this working' },
   { name: 'config', kind: 'local', summary: 'open the Mochiii settings page' },
   { name: 'account', kind: 'local', summary: 'provider, key and model in use, and the spend' },
+  // The rules saved for this project (rulesCommands.ts); the daemon keeps them
+  // for both clients. Words as in clients/tui/slash.go.
+  {
+    name: 'remember',
+    kind: 'local',
+    summary: 'keep a fact or an instruction for every later chat in this project (/remember <text>)',
+    needsArgs: true,
+  },
+  { name: 'rules', kind: 'local', summary: 'the rules saved for this project, numbered' },
+  { name: 'forget', kind: 'local', summary: 'remove a saved rule (/forget <number>)', needsArgs: true },
 
   // /team is in the catalog to be FOUND, and parsed elsewhere -- see
   // parseTeamCommand below and the mirror in clients/tui/slash.go. Steered

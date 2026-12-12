@@ -4,7 +4,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 
-import { GitHubRequest, GroundingInfo, Turn } from '../../daemonClient';
+import { GitHubRequest, GroundingInfo, RulesRequest, Turn } from '../../daemonClient';
 import { DAEMON_BIN_ENV } from '../../daemonBinary';
 import { LocalCommandHost, UNKNOWN_LOCAL_COMMAND, runLocalCommand } from '../../localCommands';
 import { SLASH_CATALOG, formatInitChecklist } from '../../slashCommands';
@@ -212,6 +212,7 @@ interface FakeState {
   exported: { text: string; suggestedName: string } | undefined;
   pagesOpened: string[];
   githubAsked: GitHubRequest[];
+  rulesAsked: RulesRequest[];
 }
 
 function fakeHost(root: string, extensionPath: string): LocalCommandHost & FakeState {
@@ -306,6 +307,13 @@ function fakeHost(root: string, extensionPath: string): LocalCommandHost & FakeS
     },
     hasApiKey: async () => false,
     daemonReachable: async () => false,
+    // The daemon's answer, recorded rather than asked: /remember, /rules and
+    // /forget send words to the daemon and take no path.
+    rulesAsked: [] as RulesRequest[],
+    rules: async (req: RulesRequest) => {
+      host.rulesAsked.push(req);
+      return { rules: ['a rule'] };
+    },
     // Records the page instead of opening it. The real one posts a message to
     // the webview; nothing it reaches takes a path or starts a program.
     pagesOpened: [] as string[],
