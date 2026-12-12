@@ -62,7 +62,7 @@ import { ANY_KEY_CHOICE, modelChoices, providerChoices } from './connectFlow';
 import { ICONS, chatPagesMarkup, chatPagesStyles, headerPageButtons } from './chatPages/markup';
 import { ChatPagesHost, currentPagesContext } from './chatPages/pagesHost';
 import { McpPopupHost, mcpPopupHost, setMcpPopupHost } from './mcpPopup';
-import { chatLookStyles } from './chatLook';
+import { answerFontFaces, chatLookStyles } from './chatLook';
 import { mcpMarketplaceStyles } from './mcpMarketplace';
 import { editorContextForPrompt, withoutEditorState } from './editorContext';
 import { isProtectedPath, isSecretName, projectTree } from './projectTree';
@@ -3030,15 +3030,17 @@ export class ChatPanel {
     const credentialGuardUri = webview.asWebviewUri(vscode.Uri.joinPath(extensionUri, 'media', 'credentialGuard.js'));
     const controlsUri = webview.asWebviewUri(vscode.Uri.joinPath(extensionUri, 'media', 'controls.js'));
     const logoUri = webview.asWebviewUri(vscode.Uri.joinPath(extensionUri, 'media', 'logo.png'));
+    const fontsUri = webview.asWebviewUri(vscode.Uri.joinPath(extensionUri, 'media', 'fonts'));
     const nonce = getNonce();
 
     return `<!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src ${webview.cspSource} https: data:; style-src ${webview.cspSource} 'unsafe-inline'; script-src 'nonce-${nonce}';">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src ${webview.cspSource} https: data:; style-src ${webview.cspSource} 'unsafe-inline'; font-src ${webview.cspSource}; script-src 'nonce-${nonce}';">
 <title>Mochiii Chat</title>
 <style>
+${answerFontFaces(fontsUri.toString())}
 ${chatPanelStyles()}
 ${chatPagesStyles()}
 ${chatLookStyles()}
