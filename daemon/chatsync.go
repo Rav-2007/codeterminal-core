@@ -154,7 +154,10 @@ func (s *Server) chatReplacedLocked(ctx context.Context, sc chatScope) string {
 // client's copy is known to be missing something, which is precisely the case
 // where sending it would ask the model to continue a conversation it was shown
 // half of.
-func (s *Server) historyForTurn(ctx context.Context, req protocol.PromptRequest) ([]protocol.Turn, bool) {
+//
+// slug is the model the turn was routed to: the stored chat is read with that
+// model's budget (storedHistoryFor), the same one foldOrPrepare then applies.
+func (s *Server) historyForTurn(ctx context.Context, req protocol.PromptRequest, slug string) ([]protocol.Turn, bool) {
 	if req.ChatRevision == "" || s.memory == nil {
 		return req.History, false
 	}
@@ -166,8 +169,40 @@ func (s *Server) historyForTurn(ctx context.Context, req protocol.PromptRequest)
 	if now == req.ChatRevision {
 		return req.History, false
 	}
-	stored, _ := s.loadPersistedHistoryAt(ctx)
+	stored, err := s.storedHistoryFor(ctx, slug)
+	if err != nil {
+		s.logger.Printf("loading the stored chat: %v; answering from the history the client sent", err)
+		return req.History, false
+	}
 	return stored, true
+}
+
+// storedHistoryFor is the stored chat as a turn on model slug is sent it: as
+// much of it as that model's window keeps (historyTurnsBudget,
+// historyBytesBudget), oldest first, re-validated and scrubbed on the way out.
+//
+// NOT loadPersistedHistoryAt, which is what this used to be. That is the
+// handshake's read, sent on every connection, and it keeps the fixed twelve
+// messages and 256 KB. Used here, it gave a large-window model only the newest
+// twelve messages of a chat it would otherwise have been sent whole, and said
+// nothing: the history arrived already short, so nothing looked cut, and
+// foldOrPrepare does not fold a stored chat. A small or unknown window is
+// unchanged, since its budget is that same floor.
+//
+// Read whole and cut here: a chat keeps at most maxTurnsPerWorkspace messages,
+// and this runs only for a client that is behind.
+func (s *Server) storedHistoryFor(ctx context.Context, slug string) ([]protocol.Turn, error) {
+	all, err := s.memory.LoadAllTurns(ctx, s.scope(ctx))
+	if err != nil {
+		return nil, err
+	}
+	window := s.foldWindow(slug)
+	o := prepareHistoryWithin(protocolTurns(all), s.noScrub(), historyTurnsBudget(window), historyBytesBudget(window))
+	turns := make([]protocol.Turn, len(o.Messages))
+	for i, m := range o.Messages {
+		turns[i] = protocol.Turn{Role: m.Role, Content: m.Content}
+	}
+	return turns, nil
 }
 
 // markChatRevision puts a finished turn's chat revision on its Done: after is

@@ -171,3 +171,24 @@ up to its last whole line (a script over 32 KB is never run); a skill lists at
 most 32 files. A script gets at most 32 arguments of 1,024 characters each. The list in a
 question shows at most 32 skills and 6 KB, each description cut at 200
 characters; `read_skill` with no name lists them all.
+
+## Python and Node in a skill's own steps
+
+Many skills say to write a few lines of Python of their own: read a PDF's form
+fields, convert a table. `run_skill_script` runs only the scripts a skill ships,
+so those lines go to `sandbox_exec`, which runs build and test programs only.
+
+So when a skill in use has a `.py` script, `python3` joins `sandbox_exec`'s
+programs; a `.js` or `.mjs` script adds `node`. In use means one of yours, or one
+of the project's after your yes to the project. The same rules as any other
+extra program apply (`mcp.builtin.extra_programs` in
+[REFERENCE.md](REFERENCE.md)):
+
+- **Only where commands are sandboxed** (Linux with bubblewrap): no network, the
+  turn's private copy of the project, and Mochiii's keys never passed. Elsewhere
+  `python3` is refused with the reason.
+- **Asked every time**, as for any command.
+- **Not `bash`**, though a skill's `.sh` runs with it: `sandbox_exec` is not a
+  shell, and `bash -c` would make it one.
+- **What it can import** is what the machine's `python3` has: the standard library
+  and packages installed for the whole system, not `pip install --user` ones.

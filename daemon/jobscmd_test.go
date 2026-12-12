@@ -43,10 +43,13 @@ func TestJobsAreRefusedUnderTheDaemonsName(t *testing.T) {
 	}
 }
 
-// NOTHING THE AGENT RUNS CAN SCHEDULE: no program that makes a timer can be
-// added to sandbox_exec's programs, in any case of its name.
+// NOTHING THE AGENT RUNS CAN SCHEDULE: no program that makes a timer, and no
+// Windows shell or console host that could run one (powershell's
+// Register-ScheduledTask, conhost starting schtasks), can be added to
+// sandbox_exec's programs, in any case of its name.
 func TestNoSchedulerCanBeAnExtraProgram(t *testing.T) {
-	for _, name := range []string{"launchctl", "schtasks", "SchTasks", "crontab", "at", "systemctl", "systemd-run"} {
+	for _, name := range []string{"launchctl", "schtasks", "SchTasks", "crontab", "at", "systemctl", "systemd-run",
+		"cmd", "powershell", "PowerShell", "pwsh", "conhost", "wscript", "cscript"} {
 		if err := validateExtraPrograms([]string{name}); err == nil || !strings.Contains(err.Error(), "is refused") {
 			t.Errorf("%s: %v", name, err)
 		}

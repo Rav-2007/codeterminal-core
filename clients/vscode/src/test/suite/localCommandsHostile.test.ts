@@ -4,10 +4,11 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 
-import { GitHubRequest, GroundingInfo, Turn } from '../../daemonClient';
+import { GitHubRequest, GroundingInfo, RulesRequest, Turn } from '../../daemonClient';
 import { DAEMON_BIN_ENV } from '../../daemonBinary';
 import { LocalCommandHost, UNKNOWN_LOCAL_COMMAND, runLocalCommand } from '../../localCommands';
 import { SLASH_CATALOG, formatInitChecklist } from '../../slashCommands';
+import { UsageTotals } from '../../spendCommands';
 
 // THE RULE, ENFORCED IN THIS CLIENT TOO -- not five fixes, one invariant.
 //
@@ -212,6 +213,8 @@ interface FakeState {
   exported: { text: string; suggestedName: string } | undefined;
   pagesOpened: string[];
   githubAsked: GitHubRequest[];
+  rulesAsked: RulesRequest[];
+  budgetAsked: string[];
 }
 
 function fakeHost(root: string, extensionPath: string): LocalCommandHost & FakeState {
@@ -294,6 +297,15 @@ function fakeHost(root: string, extensionPath: string): LocalCommandHost & FakeS
       host.modeSet = mode;
     },
     lastUsage: undefined,
+    // /usage sums these; /budget asks the daemon -- recorded, not asked: it
+    // sends a word to the daemon and takes no path.
+    chatUsage: new UsageTotals(),
+    sessionUsage: new UsageTotals(),
+    budgetAsked: [] as string[],
+    budget: async (action: 'status' | 'more') => {
+      host.budgetAsked.push(action);
+      return { session: { tokens: 0 }, day: { tokens: 0 } };
+    },
     writeClipboard: async (text: string) => {
       host.clipboard = text;
     },
@@ -306,6 +318,13 @@ function fakeHost(root: string, extensionPath: string): LocalCommandHost & FakeS
     },
     hasApiKey: async () => false,
     daemonReachable: async () => false,
+    // The daemon's answer, recorded rather than asked: /remember, /rules and
+    // /forget send words to the daemon and take no path.
+    rulesAsked: [] as RulesRequest[],
+    rules: async (req: RulesRequest) => {
+      host.rulesAsked.push(req);
+      return { rules: ['a rule'] };
+    },
     // Records the page instead of opening it. The real one posts a message to
     // the webview; nothing it reaches takes a path or starts a program.
     pagesOpened: [] as string[],

@@ -332,7 +332,7 @@ never do and ends it at its limits, and the exit code is 0 done, 1 error, 2 usag
 missing, 5 not finished (a limit, or an unfinished `--task`), 130 interrupted. `--output
 stream-json` writes one JSON object per event; text piped in is attached to the question; a run
 stops the background service it started. [`HEADLESS.md`](HEADLESS.md) has the flags, the JSON and
-a GitHub Actions sample. A run with no key stored stops before sending (`error:no_key`). `mochiii jobs add <name> --schedule "weekdays 09:00" -p "…"` runs one on a schedule, by the system's own timer (Linux, macOS); `mochiii jobs` lists them, `run`, `show [--diff]` and `remove` the rest ([`SCHEDULER.md`](SCHEDULER.md)).
+a GitHub Actions sample. A run with no key stored stops before sending (`error:no_key`). `mochiii jobs add <name> --schedule "weekdays 09:00" -p "…"` runs one on a schedule, by the system's own timer (Linux, macOS, Windows); `mochiii jobs` lists them, `run`, `show [--diff]` and `remove` the rest ([`SCHEDULER.md`](SCHEDULER.md)).
 
 **Daemon flags**
 
@@ -601,7 +601,7 @@ commands send a mode the daemon enforces ([Long tasks](#long-tasks)).
 /agent check           # TUI: check again what the model in use can do
 /web on                # TUI: let those tools reach the internet (off until turned on)
 /connect show          # which key is in force (masked — never the key itself)
-/connect forget        # remove the stored key
+/connect forget        # remove the stored key · /connect backup <provider>: a second key, asked only when the first can't answer (show, forget; PROVIDER_FALLBACK.md)
 
 /mcp                   # (TUI) a panel of your MCP servers: paste JSON to add, fix, pause, remove
 /mcp-server            # the tools the running daemon offers, and its MCP servers
@@ -1451,8 +1451,8 @@ first three.
   be cut to its first bytes. It is now digested in every mode: its start, every
   line that reports a failure, and its end.
 - **More test runners, only where confined.** List them in
-  `mcp.builtin.extra_programs`, for example `["pytest", "node"]`. They run only
-  on a host whose commands are sandboxed. Shells and the like are refused.
+  `mcp.builtin.extra_programs`, for example `["pytest", "node"]`; a skill with `.py` or `.js`
+  scripts adds `python3` or `node`. They run only where commands are sandboxed. Shells and the like are refused.
 
 ```jsonc
 "budget": {
@@ -1487,8 +1487,8 @@ History sent to the model is re-validated and capped server-side: `user` and
 final prompt. Retrieved context always lands in the final user message.
 
 **Older messages are summarised, not dropped.** The model is given at most 12
-messages and 256 KB of the conversation — and, for a model whose context window
-is known and small (a local model, mostly), about half of that window. Past that
+messages and 256 KB of the conversation (up to 240 and 70% of the window for one
+known to be large), and for a small known window (a local model) about half. Past that
 point the terminal's older messages are *folded*: the chat's own model writes
 them into one summary, which keeps what the user asked for and decided in their
 own words, the newest four messages stay word for word, and from then on the

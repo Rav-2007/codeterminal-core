@@ -31,8 +31,10 @@
 // working directory.
 
 import { parseConnectArgs } from './connectFlow';
-import { GitHubRequest, GitHubResponse, GroundingInfo, Turn, TurnUsage } from './daemonClient';
+import { GitHubRequest, GitHubResponse, GroundingInfo, RulesRequest, RulesResponse, SpendStatus, Turn, TurnUsage } from './daemonClient';
 import { ATTACH_NOTE, attachedCommand, formatGitHubResult, githubPlan } from './githubCommands';
+import { formatRulesResult, rulesRequestFor } from './rulesCommands';
+import { BUDGET_USAGE, UsageTotals, budgetAction, budgetReport, usageReport } from './spendCommands';
 import { runGitDiff, runGitStatus } from './safeGit';
 import { formatInitChecklist, formatSlashHelp } from './slashCommands';
 
@@ -141,6 +143,20 @@ export interface LocalCommandHost {
   readonly lastUsage: TurnUsage | undefined;
 
   /**
+   * What this chat and this run of the client were billed, summed from each
+   * turn's TurnUsage (/usage; spendCommands.ts).
+   */
+  readonly chatUsage: UsageTotals;
+  readonly sessionUsage: UsageTotals;
+
+  /**
+   * Ask the daemon where this session's and today's limits stand, or for
+   * another allotment of one that is near (/budget, /budget more). A host
+   * method because it reaches the daemon; it calls no model.
+   */
+  budget(action: 'status' | 'more'): Promise<SpendStatus>;
+
+  /**
    * Put text on the system clipboard (/copy).
    *
    * A host method because it LEAVES the panel: the clipboard is shared with
@@ -166,6 +182,13 @@ export interface LocalCommandHost {
 
   /** Whether the daemon answered its last handshake, for /status and /doctor. */
   daemonReachable(): Promise<boolean>;
+
+  /**
+   * Ask the daemon to list, add or remove a rule saved for this project
+   * (/remember, /rules, /forget). The daemon keeps them and answers with the
+   * rules as they now stand; a host method because it reaches the daemon.
+   */
+  rules(req: RulesRequest): Promise<RulesResponse>;
 
   /**
    * Open one of the chat's pages (Stage 8): Customize (/mcp-server, which
@@ -309,6 +332,22 @@ export async function runLocalCommand(
       await host.openPage('account');
       return '';
 
+    // The rules saved for this project, kept by the daemon for both clients
+    // (rulesCommands.ts, mirrored from clients/tui/rules.go).
+    case 'remember':
+    case 'rules':
+    case 'forget': {
+      const req = rulesRequestFor(name, args);
+      if (typeof req === 'string') {
+        return req;
+      }
+      try {
+        return formatRulesResult(req, await host.rules(req));
+      } catch (err) {
+        return formatRulesResult(req, undefined, err as Error);
+      }
+    }
+
     case 'search': {
       const q = args.toLowerCase();
       const hits: string[] = [];
@@ -411,22 +450,24 @@ ${MODE_HELP}`;
       return 'last turn, as the provider billed it:\n' + lines.join('\n');
     }
 
-    case 'usage': {
-      const u = host.lastUsage;
-      if (!u) {
-        return 'no turn has reached a model yet, so there is no measured context size to report';
+    // THE TERMINAL'S /usage (clients/tui/usage.go): this chat and this run of
+    // the client, as billed, and how full the context is. It used to report
+    // the last turn only, which /cost still does.
+    case 'usage':
+      return usageReport(host.chatUsage, host.sessionUsage, host.lastUsage);
+
+    // THE TERMINAL'S /budget (clients/tui/budget.go): the daemon's count for
+    // this session and today, and the one way to raise a limit from a chat.
+    case 'budget': {
+      const action = budgetAction(args);
+      if (action === '') {
+        return BUDGET_USAGE;
       }
-      const ctx = u.context_tokens ?? 0;
-      const win = u.context_window ?? 0;
-      if (ctx === 0) {
-        return 'the last turn reported no context size';
+      try {
+        return budgetReport(await host.budget(action));
+      } catch (err) {
+        return 'budget: ' + (err as Error).message;
       }
-      const pct = win > 0 ? ` (${Math.round((ctx / win) * 100)}% of ${win})` : ' (this model declares no context window in models.json)';
-      return (
-        `context last sent: ${ctx} tokens${pct}\n` +
-        `completion: ${u.completion_tokens} tokens over ${u.calls} call(s)\n` +
-        'Measured by the provider, not estimated.'
-      );
     }
 
     case 'status': {
