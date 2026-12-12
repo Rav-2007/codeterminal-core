@@ -287,6 +287,11 @@ export async function runLocalCommand(
   name: string,
   args: string,
 ): Promise<string> {
+  // "/mcp-server keep <name> [off]" is answered in the chat (mcpKeepCommand.ts);
+  // every other /mcp-server opens the page, below.
+  if (name === 'mcp-server' && /^keep(?:\s|$)/.test(args.trim())) {
+    return mcpKeepCommand(args, host);
+  }
   switch (name) {
     case 'help': {
       const { set, trusted } = host.userCommands();
@@ -390,9 +395,6 @@ export async function runLocalCommand(
     // sending; this is the same thing for any route that does reach here.)
     case 'mcp':
     case 'mcp-server':
-      if (name === 'mcp-server' && /^keep(?:\s|$)/.test(args.trim())) {
-        return mcpKeepCommand(args, host); // mcpKeepCommand.ts
-      }
       await host.openPage('customize', args.trim());
       return '';
 
