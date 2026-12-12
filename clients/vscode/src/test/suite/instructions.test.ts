@@ -385,9 +385,9 @@ suite('E2E MOCHIII.md and /instructions (real daemon, fake model)', function () 
     useInstructionsAsker(dialog);
     const listed = await say('/commands');
     assert.match(listed, /\/fix-lint +Fix the lint errors in a package {2}<package> {2}\[mode: plan\] \(not offered yet\)/);
-    const wrote = await say('/commands new review');
-    assert.ok(wrote.startsWith('Wrote .mochiii/commands/review.md.'), wrote);
-    assert.ok(fs.existsSync(path.join(workspace, '.mochiii', 'commands', 'review.md')));
+    const wrote = await say('/commands new ship-it');
+    assert.ok(wrote.startsWith('Wrote .mochiii/commands/ship-it.md.'), wrote);
+    assert.ok(fs.existsSync(path.join(workspace, '.mochiii', 'commands', 'ship-it.md')));
     assert.match(fs.readFileSync(path.join(workspace, '.gitignore'), 'utf8'), /(^|\n)\.mochiii\/\*\n!\.mochiii\/commands\/\n/);
     assert.strictEqual(model.bodies.length, 0, 'a local command reached the model');
     assert.strictEqual(dialog.asked.length, 0, 'a local command asked about the project');

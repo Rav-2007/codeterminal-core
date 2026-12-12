@@ -115,7 +115,13 @@ suite('E2E chat — /mcp-server add opens the add popup', () => {
     await sleep(600);
   }
 
-  const types = () => seen.map((m) => (m.type === 'page:command' ? `page:command/${m.name}` : String(m.type)));
+  // 'slashMenu' (a / was typed: the host reads the command folders again,
+  // userCommands.ts) carries nothing but its type, so it is not what this
+  // test guards; one carrying anything more would still be counted.
+  const types = () =>
+    seen
+      .filter((m) => !(m.type === 'slashMenu' && Object.keys(m).length === 1))
+      .map((m) => (m.type === 'page:command' ? `page:command/${m.name}` : String(m.type)));
 
   test('the popup is reached through a command the host already runs for the button', () => {
     assert.strictEqual(PAGE_COMMANDS.mcpAdd, 'mochiii.mcp.add', 'the page command for "Your own server" changed');
