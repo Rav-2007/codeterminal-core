@@ -1591,3 +1591,18 @@ not found by it. The first picture in a run says so under the prompt. What the d
 | A clipboard picture | written by the client to `<user cache>/mochiii/clipboard/` (0700 folder, 0600 file), never a shared `/tmp` name; removed after a day |
 | Storage | never: the chat keeps the `[image 1: name]` label, not the picture |
 | A model that cannot see | learned from its refusal and then refused before sending; the picture is never silently dropped |
+
+## Text drawn in the terminal
+
+Everything the terminal shows that it did not write itself (answers, reasoning,
+tool arguments on the approval panel, proposed edits, errors, history) passes
+through one filter, `clients/tui/sanitize.go`, before it reaches the screen. It is
+an allowlist: colour and weight (SGR) survive; every other escape sequence, C0 and
+C1 control, and the SGR forms that blink or hide text are removed.
+
+Since 2026-12-11 the nine Unicode bidi embeddings, overrides and isolates
+(U+202A–U+202E, U+2066–U+2069) are removed too. A bidi-aware terminal such as
+GNOME Terminal applies them, so a tool argument could otherwise show one command on
+the approval panel and run another ("Trojan Source"). Right-to-left text and the
+direction marks it uses (U+200E, U+200F, U+061C) are kept: a mark cannot turn a run
+of left-to-right text around.
