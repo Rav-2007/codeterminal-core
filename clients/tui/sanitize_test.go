@@ -50,16 +50,16 @@ var sanCorpus = []struct {
 	// (VTE: GNOME Terminal and its kin) draws, so the line shown is not the
 	// bytes: "Trojan Source". On the approval panel the command read is not the
 	// command run. Dropped, all nine.
-	{"RLO shows a command reversed", "rm -rf ./build‮/~ fr- mr‬", "rm -rf ./build/~ fr- mr"},
-	{"LRE U+202A", "a‪b", "ab"},
-	{"RLE U+202B", "a‫b", "ab"},
-	{"PDF U+202C", "a‬b", "ab"},
-	{"LRO U+202D", "a‭b", "ab"},
-	{"RLO U+202E", "a‮b", "ab"},
-	{"LRI U+2066", "a⁦b", "ab"},
-	{"RLI U+2067", "a⁧b", "ab"},
-	{"FSI U+2068", "a⁨b", "ab"},
-	{"PDI U+2069", "a⁩b", "ab"},
+	{"RLO shows a command reversed", "rm -rf ./build\u202e/~ fr- mr\u202c", "rm -rf ./build/~ fr- mr"},
+	{"LRE U+202A", "a\u202ab", "ab"},
+	{"RLE U+202B", "a\u202bb", "ab"},
+	{"PDF U+202C", "a\u202cb", "ab"},
+	{"LRO U+202D", "a\u202db", "ab"},
+	{"RLO U+202E", "a\u202eb", "ab"},
+	{"LRI U+2066", "a\u2066b", "ab"},
+	{"RLI U+2067", "a\u2067b", "ab"},
+	{"FSI U+2068", "a\u2068b", "ab"},
+	{"PDI U+2069", "a\u2069b", "ab"},
 
 	// MUST SURVIVE. If any of these change, the allowlist is wrong.
 	{"SGR reset", "\x1b[0mplain", "\x1b[0mplain"},
@@ -79,8 +79,8 @@ var sanCorpus = []struct {
 	// turn a run of left-to-right text around. Neighbours of the dropped nine
 	// (U+2029, U+206A) stay too.
 	{"Hebrew and Arabic survive", "שלום عالم", "שלום عالم"},
-	{"LRM RLM ALM survive", "a‎b‏c؜d", "a‎b‏c؜d"},
-	{"neighbours of the bidi controls survive", "a b⁪c⁥d‧e", "a b⁪c⁥d‧e"},
+	{"LRM RLM ALM survive", "a\u200eb\u200fc\u061cd", "a\u200eb\u200fc\u061cd"},
+	{"neighbours of the bidi controls survive", "a\u2029b\u206ac⁥d‧e", "a\u2029b\u206ac⁥d‧e"},
 
 	// Mixed allowed and denied parameters: the whole sequence goes.
 	{"allowed plus blink is rejected whole", "\x1b[1;5mx", "x"},
