@@ -1,0 +1,4 @@
+ID: 1941
+NAME: Jade Ring
+PRICE: 25.50 USD
+TAGS: new, red

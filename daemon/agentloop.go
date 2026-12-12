@@ -203,10 +203,10 @@ func avoidProvider(routing providerRouting, provider string) providerRouting {
 
 // specGrantFor returns the spec grant that would name this call, or "" when
 // none may be offered or honoured for it: no active spec, a tool that does not
-// run commands, a sandbox this host cannot provide, or a turn whose commands
-// would run in the real project rather than the working copy.
+// run commands, a skill's script (a grant outlives it, and it can change), a
+// sandbox this host cannot provide, or commands that would run in the project.
 func (s *Server) specGrantFor(ctx context.Context, turn *agentTurn, spec mcp.Tool, qualified, arguments string) string {
-	if specGrantsFrom(ctx) == nil || !spec.ExecutesCode || !spec.Confined || s.workingCopySource(turn.mode) == "" {
+	if specGrantsFrom(ctx) == nil || !spec.ExecutesCode || !spec.Confined || isRunSkillScript(spec) || s.workingCopySource(turn.mode) == "" {
 		return ""
 	}
 	digest, ok := specGrantDigest(qualified, arguments)
@@ -466,7 +466,7 @@ func (s *Server) runAgentLoop(
 	role *agentRole,
 	ledger *turnLedger,
 ) (agentResult, error) {
-	bud := budgetForMode(resolveBudget(s.cfg.MCP.Budget, turnStart), mode)
+	bud := s.budgetForConn(ctx, budgetForMode(resolveBudget(s.cfg.MCP.Budget, turnStart), mode)) // headless.go
 	// A role may tighten its own iteration ceiling but never loosen the turn's:
 	// a Planner that cannot call tools has no reason to loop, and a role config
 	// that could RAISE the ceiling would be a way to spend past a budget the
@@ -533,7 +533,7 @@ func (s *Server) runAgentLoop(
 	// The request picks which tools make the menu when not all of them fit
 	// (mcp/relevance.go): the question and, for a short follow-up such as "yes,
 	// do that", the one before it.
-	tools, excludedThirdParty, listErrs := s.advertisedToolSpecsFor(ctx, registry, offer, menuQuery(messages))
+	tools, excludedThirdParty, listErrs := s.advertisedToolSpecsFor(ctx, registry, offer, menuQuery(messages), mode)
 	for _, err := range listErrs {
 		s.logger.Printf("agent: %v", err)
 	}
@@ -573,7 +573,7 @@ func (s *Server) runAgentLoop(
 	var search *toolSearch
 	if dropped := registry.DroppedTools(); len(dropped) > 0 {
 		search = newToolSearch(dropped, func(t mcp.Tool) bool {
-			return offer.allowsTool(t) && !modeWithholds(mode, t) &&
+			return offer.allowsTool(t) && !modeWithholds(mode, t) && !dropsForTurn(ctx, t) &&
 				!(modeWithholdsLaneB(mode) && t.Lane != protocol.LaneFirstParty)
 		})
 		reach := "none of them usable in this step"
@@ -600,7 +600,7 @@ func (s *Server) runAgentLoop(
 	// The date always; the lookup directive only when the question calls for
 	// one. turnStart rather than time.Now() so a turn that waited on an MCP
 	// connect is still dated by when the user asked.
-	augmented, steered := s.turnContext(turn.messages, webAvailable, turnStart)
+	augmented, steered := s.turnContext(turn.messages, tools, turnStart)
 	turn.messages = augmented
 	turn.prompt = len(turn.messages) - 1
 	if steered {
@@ -1573,7 +1573,7 @@ func (s *Server) resolveExecutable(
 	// and was read in exactly one place, to stamp the audit record: the daemon
 	// recorded which mode a tool ran under without ever letting the mode decide
 	// whether it could.
-	if modeWithholds(turn.mode, spec) || (modeWithholdsLaneB(turn.mode) && spec.Lane != protocol.LaneFirstParty) {
+	if withheldInMode(turn.mode, spec) { // spec.go: the menu asks the same question (advertisedToolSpecsFor)
 		return toolDecision{
 			tool:   spec,
 			policy: mcp.PolicyDeny,
@@ -1634,7 +1634,7 @@ func (s *Server) resolveExecutable(
 	// asked, because a yes there is exactly what an injected instruction wants.
 	spelt, outside := s.outsideReadTarget(spec, arguments)
 	if outside != "" {
-		if why := outsideReadRefusal(spelt); why != "" {
+		if why := outsideReadRefusalIn(ctx, spelt); why != "" { // headless.go: every one, unattended
 			return toolDecision{
 				tool:   spec,
 				policy: mcp.PolicyDeny,
@@ -1652,7 +1652,7 @@ func (s *Server) resolveExecutable(
 	// was written about a private copy, and in the project what a command writes
 	// (.git/hooks included) is not reviewed. The copy is made here if it can be,
 	// and a call its tool refuses is refused before anyone is asked (mcp.Builtin.Place).
-	inPlace, refused := registry.Placement(qualified, json.RawMessage(arguments))
+	inPlace, refused := placementIn(ctx, spec)(registry.Placement(qualified, json.RawMessage(arguments))) // headless.go
 	if inPlace = inPlace && spec.ExecutesCode; refused != "" {
 		return toolDecision{tool: spec, policy: policy, source: auditRefusedByTool, cause: denyByTool, reason: refused}
 	}
@@ -1706,7 +1706,7 @@ func (s *Server) resolveExecutable(
 	// hide a launch, and silence could.
 	startsProgram := launch.Needed || (spec.LaunchesSubprocess && launch.Program == "")
 
-	answer := askApproval(ctx, appr, protocol.ToolApprovalRequest{
+	answer := askApproval(ctx, appr, s.withAutoVerdict(protocol.ToolApprovalRequest{ // autorule.go
 		CallID:    call.ID,
 		Server:    spec.Server,
 		Tool:      spec.Name,
@@ -1719,6 +1719,7 @@ func (s *Server) resolveExecutable(
 		// the prompt must not say it is.
 		Confined:       spec.Confined && outside == "",
 		ReachesNetwork: spec.ReachesNetwork,
+		ExecutesCode:   spec.ExecutesCode,
 		Remote:         spec.Remote,
 		// The third capability question. It drove the Confined stamp and
 		// plan-mode denial from the day it was added and reached no client, so
@@ -1756,7 +1757,7 @@ func (s *Server) resolveExecutable(
 		InPlace:     inPlace,
 		Detail:      spec.Description,
 		SpecGrant:   specGrant,
-	})
+	}))
 
 	source, _ := auditSourceFor(answer)
 	decision := toolDecision{
@@ -1854,16 +1855,16 @@ func askApproval(ctx context.Context, appr approver, req protocol.ToolApprovalRe
 // configuration quietly not applying. It is nil for the unorchestrated agent,
 // which excludes nothing.
 func (s *Server) advertisedToolSpecs(ctx context.Context, registry *mcp.Registry, role *agentRole) (specs []toolSpec, excludedThirdParty []string, errs []error) {
-	return s.advertisedToolSpecsFor(ctx, registry, role, "")
+	return s.advertisedToolSpecsFor(ctx, registry, role, "", "")
 }
 
 // advertisedToolSpecsFor is advertisedToolSpecs for one request: when the cap
-// bites, the tools kept are the ones that best match query (mcp/relevance.go).
-func (s *Server) advertisedToolSpecsFor(ctx context.Context, registry *mcp.Registry, role *agentRole, query string) (specs []toolSpec, excludedThirdParty []string, errs []error) {
+// bites, the tools kept are the ones that best match query (mcp/relevance.go). Nothing mode withholds is offered.
+func (s *Server) advertisedToolSpecsFor(ctx context.Context, registry *mcp.Registry, role *agentRole, query, mode string) (specs []toolSpec, excludedThirdParty []string, errs []error) {
 	tools, errs := registry.AdvertisedFor(ctx, query)
 	specs = make([]toolSpec, 0, len(tools))
 	for _, tool := range tools {
-		if !role.allowsTool(tool) || dropsForTurn(ctx, tool) {
+		if !role.allowsTool(tool) || dropsForTurn(ctx, tool) || withheldInMode(mode, tool) {
 			if role != nil && tool.Lane != protocol.LaneFirstParty {
 				excludedThirdParty = append(excludedThirdParty, tool.QualifiedName())
 			}

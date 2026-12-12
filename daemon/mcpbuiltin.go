@@ -92,11 +92,11 @@ type proposalSink struct {
 	// Every command this turn ran, for record_criterion's evidence check.
 	checks []ranCheck
 
-	// The active spec (spec.go), when the turn has one. specOnly limits
-	// propose_edit to files under specs/ (/spec); checking marks a /spec check
-	// turn, whose working copy is thrown away and whose verdicts are reported.
+	// The active spec (spec.go), when the turn has one. docMode limits
+	// propose_edit to one document (docModeRefuses); checking marks a /spec
+	// check turn, whose working copy is thrown away and verdicts reported.
 	spec     *activeSpec
-	specOnly bool
+	docMode  string
 	checking bool
 	building bool
 	verdicts map[string]specVerdict
@@ -518,6 +518,74 @@ func (s *Server) builtinTools(proposals *proposalSink, mode string) []mcp.Builti
 		},
 	})
 
+	// read_skill opens a skill the user or the project wrote (skills.go). Always
+	// registered, and on a turn's menu only when the turn has skills
+	// (skillWithholds), so a turn without one is unchanged.
+	tools = append(tools, mcp.Builtin{
+		Tool: mcp.Tool{
+			Name:        builtinReadSkillName,
+			Description: readSkillDescription,
+			Schema: schema(`{
+				"type":"object",
+				"properties":{
+					"name":{"type":"string","description":"The skill's name, as the SKILLS list names it. Omit it to list every skill."},
+					"file":{"type":"string","description":"One of the skill's other files, as read_skill named them, to open as text."}
+				},
+				"additionalProperties":false
+			}`),
+			ReadOnlyHint: true,
+		},
+		Handler: func(ctx context.Context, raw json.RawMessage) (mcp.Result, error) {
+			res, err := s.builtinReadSkill(ctx, raw)
+			return s.noteSkillCall(ctx, proposals, raw, "name", skillHowRead, res, err)
+		},
+	})
+
+	tools = append(tools, s.recallTools(proposals, mode)...) // past tasks: a long task's, when there are some (recall.go)
+
+	// run_skill_script runs a skill's own script (skillscript.go): always
+	// registered, and on a turn's menu only when a skill there has a script and
+	// this host can sandbox it (skillWithholds). Plan and doc modes withhold it
+	// with every tool that executes code.
+	tools = append(tools, mcp.Builtin{
+		Tool: mcp.Tool{
+			Name:        builtinRunSkillScriptName,
+			Description: s.skillScriptDescription(execTimeoutFor(proposals)),
+			Schema: schema(`{
+				"type":"object",
+				"properties":{
+					"skill":{"type":"string","description":"The skill's name, as SKILLS lists it."},
+					"script":{"type":"string","description":"The script's path inside the skill, as read_skill lists its scripts, e.g. scripts/check.py."},
+					"args":{"type":"array","items":{"type":"string"},"maxItems":32,"description":"Its arguments, each one word as the script receives it: no shell, so no quoting or globs. A path is the project's, relative to its root."},
+					"timeout_seconds":{"type":"integer","minimum":1,"description":"How long it may run. Leave out for the default."}
+				},
+				"required":["skill","script"],
+				"additionalProperties":false
+			}`),
+			// It runs code, so RegisterBuiltin asserts nothing about confinement
+			// and an approve-for-turn grant binds the arguments (grantKey).
+			ExecutesCode: true,
+			// From the same sandbox the handler runs in: without network, and so
+			// only where bubblewrap can give one.
+			Confined: s.skillScriptConfined(),
+		},
+		Handler: func(ctx context.Context, raw json.RawMessage) (mcp.Result, error) {
+			res, err := s.builtinRunSkillScript(ctx, raw, proposals)
+			return s.noteSkillCall(ctx, proposals, raw, "skill", skillHowScript, res, err)
+		},
+		// Never in the project itself: a call that could not run in the turn's
+		// copy, or not in a sandbox, is refused before anyone is asked.
+		Place: func(raw json.RawMessage) (bool, string) {
+			if _, why := s.checkSkillScriptCall(raw); why != "" {
+				return false, why
+			}
+			if st, _ := proposals.workingCopy(); st == nil {
+				return false, "a skill's script runs only in this turn's private copy of the project, and this turn has none"
+			}
+			return false, ""
+		},
+	})
+
 	if isCheckMode(mode) || isBuildMode(mode) {
 		tools = append(tools, s.recordCriterionTool(proposals))
 	}
@@ -581,7 +649,7 @@ func (s *Server) builtinTools(proposals *proposalSink, mode string) []mcp.Builti
 	}
 
 	// propose_edit in every mode that edits: not plan, not check. In spec mode
-	// it is limited to specs/ by the handler (proposalSink.specOnly).
+	// it is limited to specs/ by the handler (proposalSink.docMode).
 	if !isPlanMode(mode) && !isCheckMode(mode) {
 		tools = append(tools, mcp.Builtin{
 			Tool: mcp.Tool{
@@ -605,7 +673,7 @@ func (s *Server) builtinTools(proposals *proposalSink, mode string) []mcp.Builti
 				ReadOnlyHint: true,
 			},
 			Handler: func(ctx context.Context, raw json.RawMessage) (mcp.Result, error) {
-				return s.builtinProposeEdit(ctx, raw, proposals)
+				return proposedIn(ctx)(s.builtinProposeEdit(ctx, raw, proposals)) // headless.go
 			},
 		},
 			mcp.Builtin{
@@ -631,7 +699,7 @@ func (s *Server) builtinTools(proposals *proposalSink, mode string) []mcp.Builti
 					LaunchesSubprocess: true,
 				},
 				Handler: func(ctx context.Context, raw json.RawMessage) (mcp.Result, error) {
-					return s.builtinProposeASTEdit(ctx, raw, proposals)
+					return proposedIn(ctx)(s.builtinProposeASTEdit(ctx, raw, proposals)) // headless.go
 				},
 				// The same probe as query_compiler_*: it reaches the same server.
 				Launch: s.lspLaunchPlan,
@@ -667,7 +735,7 @@ func (s *Server) builtinTools(proposals *proposalSink, mode string) []mcp.Builti
 	// then refused, every time the model reaches for it. MEASURED on the real
 	// binary: a menu of 12 hid this by cutting the web tools off its
 	// alphabetical end; raised to 16, they were advertised and refused.
-	if isPlanMode(mode) || isSpecMode(mode) || isCheckMode(mode) || isLongTaskMode(mode) {
+	if isPlanMode(mode) || isDocMode(mode) || isCheckMode(mode) || isLongTaskMode(mode) {
 		kept := tools[:0]
 		for _, b := range tools {
 			if modeWithholds(mode, b.Tool) {
@@ -675,7 +743,7 @@ func (s *Server) builtinTools(proposals *proposalSink, mode string) []mcp.Builti
 			}
 			// A spec is written with propose_edit alone; a symbol-level edit
 			// has no business in a Markdown file.
-			if isSpecMode(mode) && b.Tool.Name == "propose_ast_edit" {
+			if isDocMode(mode) && b.Tool.Name == "propose_ast_edit" {
 				continue
 			}
 			// A long task's menu is chosen, not just capped (longTaskOmits).
@@ -1082,12 +1150,12 @@ func (s *Server) builtinProposeEdit(_ context.Context, raw json.RawMessage, prop
 		return toolError("no path was supplied")
 	}
 
-	// /spec writes a spec and nothing else. The only control that matters is
-	// this one: the handler is the only way propose_edit writes.
-	if proposals != nil && proposals.specOnly {
-		if _, ok := specRelPath(args.Path); !ok {
-			return toolError("in /spec mode the only file you can write is the spec itself, a .md file "+
-				"under %s/; %s is not one", specsDir, args.Path)
+	// /spec writes a spec and nothing else, /instructions draft MOCHIII.md and
+	// nothing else. The only control that matters is this one: the handler is
+	// the only way propose_edit writes.
+	if proposals != nil && proposals.docMode != "" {
+		if why := docModeRefuses(proposals.docMode, args.Path); why != "" {
+			return toolError("%s", why)
 		}
 	}
 

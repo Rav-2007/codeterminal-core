@@ -101,7 +101,7 @@ func TestEachSpecModeOffersItsOwnTools(t *testing.T) {
 	s, _ := stageProject(t, map[string]string{"a.go": "package a\n"})
 	s.cfg = &Config{MCP: MCPConfig{Enabled: true}}
 
-	spec := modeTools(t, s, modeSpec, &proposalSink{specOnly: true})
+	spec := modeTools(t, s, modeSpec, &proposalSink{docMode: modeSpec})
 	for _, want := range []string{"read_file", "list_directory", "repo_map", "propose_edit"} {
 		if !spec[want] {
 			t.Errorf("spec mode lacks %s", want)

@@ -164,7 +164,7 @@ func (p *landlockPolicy) add(access, path string) {
 // whole of it:
 //
 //	read + execute   the system binaries and libraries, and the command's toolchain
-//	read             TLS and DNS configuration (/etc/ssl, ...), and /proc
+//	read             TLS and DNS configuration (/etc/ssl, ...), /proc, and ReadOnlyPaths
 //	read + write     the workspace, and HomeDir (the command's HOME and TMPDIR)
 //	devices          /dev/null, /dev/zero, /dev/full; /dev/urandom and /dev/random read-only
 //
@@ -209,6 +209,9 @@ func landlockPolicyFor(command string, cfg SandboxConfig) landlockPolicy {
 	}
 	if cfg.HomeDir != "" {
 		p.add(accessReadWrite, cfg.HomeDir)
+	}
+	for _, ro := range cfg.ReadOnlyPaths {
+		p.add(accessRead, ro)
 	}
 	return p
 }

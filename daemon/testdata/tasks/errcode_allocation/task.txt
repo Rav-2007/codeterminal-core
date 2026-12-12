@@ -1,0 +1,1 @@
+Add three billing error codes to codes/codes.go: CardExpired, InsufficientFunds and CurrencyMismatch, in that order, each with its message, following our conventions for allocating error codes.

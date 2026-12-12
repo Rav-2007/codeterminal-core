@@ -53,7 +53,7 @@ func needsSpec(mode string) bool { return isCheckMode(mode) || isBuildMode(mode)
 // -- but not reach the network or start other programs.
 func modeWithholds(mode string, t mcp.Tool) bool {
 	switch {
-	case isPlanMode(mode), isSpecMode(mode):
+	case isPlanMode(mode), isDocMode(mode): // and /instructions draft (projectinstructions.go)
 		return planModeDenies(t)
 	case isCheckMode(mode):
 		return t.ReachesNetwork || t.LaunchesSubprocess
@@ -72,7 +72,17 @@ func modeWithholds(mode string, t mcp.Tool) bool {
 // All three restricted modes: a third-party tool can do anything, which is the
 // opposite of what each of them promises.
 func modeWithholdsLaneB(mode string) bool {
-	return isPlanMode(mode) || isSpecMode(mode) || isCheckMode(mode)
+	return isPlanMode(mode) || isDocMode(mode) || isCheckMode(mode)
+}
+
+// withheldInMode is everything a mode keeps from a turn, built-in or
+// third-party, written once so that the menu and dispatch ask the same
+// question. They used to ask it separately: dispatch checked both rules above,
+// the menu checked neither, and builtinTools filtered only the built-ins. So in
+// the long-task modes a remote MCP server's tools, which reach the network,
+// were offered and then refused at every call (found 2026-12-01).
+func withheldInMode(mode string, t mcp.Tool) bool {
+	return modeWithholds(mode, t) || (modeWithholdsLaneB(mode) && t.Lane != protocol.LaneFirstParty)
 }
 
 // specsDir is the one folder specs live in, and the only place spec mode can
@@ -309,7 +319,9 @@ func tickSpecInCopy(st *stagedWorkspace, sp *activeSpec, verdicts map[string]spe
 		return
 	}
 	rel := filepath.FromSlash(sp.Path)
-	data, exists, err := st.readCopyFile(rel, 0)
+	// maxFileSize, not maxSpecBytes: the build may have grown the spec, and its
+	// ticks still reach it; no larger file is read (readCopyFile).
+	data, exists, err := st.readCopyFile(rel, maxFileSize)
 	if err != nil || !exists {
 		return
 	}
@@ -546,11 +558,11 @@ func (s *Server) recordCriterionTool(proposals *proposalSink) mcp.Builtin {
 func specModeWithholdEdits(mode string, filed, text []editapply.EditBlock, rejections []protocol.EditRejectionWire) ([]editapply.EditBlock, []protocol.EditRejectionWire) {
 	kept := append([]editapply.EditBlock(nil), filed...)
 	for _, b := range text {
-		if _, ok := specRelPath(b.FilePath); ok && isSpecMode(mode) {
+		if isDocMode(mode) && docModeRefuses(mode, b.FilePath) == "" { // projectinstructions.go
 			kept = append(kept, b)
 			continue
 		}
-		why := "/spec writes only its spec under specs/"
+		why := docModeRule(mode)
 		if isCheckMode(mode) {
 			why = "/spec check changes nothing"
 		}

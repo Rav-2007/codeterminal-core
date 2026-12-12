@@ -1,0 +1,7 @@
+# The shop's error codes: NAME NUMBER message.
+# Orders are 1000-1999, payments 2000-2999. A number is never reused or changed.
+ORDER_NOT_FOUND   1001  order not found
+ORDER_CANCELLED   1002  order was cancelled
+CART_EMPTY        1003  cart is empty
+PAYMENT_FAILED    2001  payment failed
+CARD_INVALID      2002  card details are invalid

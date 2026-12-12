@@ -192,7 +192,7 @@ type HandshakeResponse struct {
 	Error            string `json:"error,omitempty"`
 	DaemonVersion    string `json:"daemon_version,omitempty"`
 	PersistedHistory []Turn `json:"persisted_history,omitempty"`
-
+	HandshakeExtras         // extras.go
 	// NeedsAPIKey reports that a prompt sent now would go out with no credential
 	// and be refused by the provider. A client should ask for a key at the moment
 	// a question is submitted rather than when it starts up: opening a client is
@@ -355,8 +355,8 @@ type PromptRequest struct {
 	Mode       string `json:"mode,omitempty"`
 
 	// Attached is command output sent with this one question (attached.go).
-	Attached []AttachedOutput `json:"attached,omitempty"`
-
+	Attached     []AttachedOutput `json:"attached,omitempty"`
+	PromptExtras                  // fields added after 2026-12-05 (extras.go): this struct keeps its lines
 	// ReasoningEffort asks the model to think before it answers, for THIS TURN
 	// ONLY: "low", "medium" or "high". Absent means the tier's own setting, which
 	// is what every existing client sends. Any other value is ignored (and
@@ -748,10 +748,10 @@ type TokenResponse struct {
 	// no Since) before it can say what the conversation is. Additive.
 	ChatRevision string `json:"chat_revision,omitempty"`
 	ChatBehind   bool   `json:"chat_behind,omitempty"`
-	// Spend is what this session and this day have spent against their limits,
-	// on the final Done message of a turn that reached the model and on the
-	// answer to a BudgetAction. Additive.
-	Spend *SpendStatus `json:"spend,omitempty"`
+	// Spend is what this session and this day have spent against their limits, on
+	// the final Done of a turn that reached the model and on a BudgetAction's answer.
+	Spend       *SpendStatus `json:"spend,omitempty"`
+	TokenExtras              // fields added after 2026-11-27 (extras.go): this struct keeps its lines
 }
 
 // SpendStatus is where spending stands against the two limits the daemon
@@ -934,6 +934,15 @@ type ToolApprovalRequest struct {
 	// go". Clients must render it as plainly as they render Confined: a user
 	// deciding about a search has to be told a search is leaving.
 	ReachesNetwork bool `json:"reaches_network,omitempty"`
+	// ExecutesCode states that this call runs arbitrary code -- sandbox_exec
+	// (go/npm/make/cargo, whose build files it executes) and run_command (a real
+	// shell). It is independent of Confined: sandbox_exec is filesystem-confined
+	// by Landlock on a host that has it, yet its network reaches any address the
+	// egress filter does not deny, so a build target that curls a file out runs
+	// unreviewed. Auto-approve uses this to always ask for a code-execution call,
+	// however well its FILES are confined (2026-11-30 red-team). Empty from a
+	// daemon that predates the field; clients then fall back to Confined alone.
+	ExecutesCode bool `json:"executes_code,omitempty"`
 	// LaunchesSubprocess states that running this call starts another program
 	// on this machine.
 	//
@@ -989,9 +998,9 @@ type ToolApprovalRequest struct {
 	// the grant a client that takes it stores and sends back (PromptRequest.
 	// SpecGrants). It is offered only for a command-running tool that is really
 	// sandboxed, in a turn with an active spec whose commands run in the
-	// private working copy. It covers exactly this command, however its
-	// arguments are spaced or ordered, and nothing else. Empty: not offered.
-	SpecGrant string `json:"spec_grant,omitempty"`
+	// private working copy; it covers exactly this command, however spaced or ordered. Empty: not offered.
+	SpecGrant      string `json:"spec_grant,omitempty"`
+	ApprovalExtras        // fields added after 2026-12-07 (extras.go): this struct keeps its lines
 }
 
 // Phases reported on ToolActivity.Phase.
@@ -1625,9 +1634,9 @@ type HistoryRequest struct {
 	// so HistoryCompact's summary is written by the model the chat is using.
 	// Empty, or one the daemon does not offer, means the default.
 	Tier string `json:"tier,omitempty"`
-	// Since is HistoryCurrent's starting point: the ChatRevision the client
-	// already shows.
-	Since string `json:"since,omitempty"`
+	// Since is HistoryCurrent's starting point: the ChatRevision the client already shows.
+	Since                string `json:"since,omitempty"`
+	HistoryRequestExtras        // fields added after 2026-11-28 (extras.go): this struct keeps its lines
 }
 
 // HistoryEntry is one chat in a list. Current marks the live conversation,
@@ -1674,11 +1683,11 @@ type HistoryResponse struct {
 	// Compacted is how many turns HistoryCompact folded into its summary.
 	Compacted int    `json:"compacted,omitempty"`
 	Error     string `json:"error,omitempty"`
-	// ChatRevision is the current chat's revision after this action, on
-	// current, resume and compact -- the three answers whose Turns are the
-	// current chat (or, with Append, its new part).
-	ChatRevision string `json:"chat_revision,omitempty"`
-	Append       bool   `json:"append,omitempty"`
+	// ChatRevision is the chat's revision after this action, on current, resume and
+	// compact -- the answers whose Turns are the chat (or, with Append, its new part).
+	ChatRevision  string `json:"chat_revision,omitempty"`
+	Append        bool   `json:"append,omitempty"`
+	HistoryExtras        // fields added after 2026-11-27 (extras.go): this struct keeps its lines
 }
 
 // StatusRequest asks the daemon to describe its own current state. It is the

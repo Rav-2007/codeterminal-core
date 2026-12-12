@@ -76,6 +76,26 @@ type chatExtras struct {
 	// autoApprove answers the questions a tool call or an edit would ask, as y
 	// would; off at every start (autoapprove.go, 2026-11-21).
 	autoApprove bool
+	// fold is where the history sent starts with the daemon's summary instead
+	// of the turns it stands for, and foldPending how many messages a summary
+	// the question is waiting for takes in (fold.go, 2026-11-27).
+	fold        *foldPoint
+	foldPending int
+	// typedKeys is when the last keys arrived: an Enter right behind another
+	// key is a pasted newline, not a send (typedpaste.go, 2026-12-10).
+	typedKeys typedPasteState
+	// instr is this project's MOCHIII.md: whether to use it, the question that
+	// asks, and /instructions' panel and box (instructions.go, 2026-12-01).
+	instr instructionsUI
+	// exp is the long task this turn is about, so the review it ends in can
+	// be reported to the daemon (experience.go, 2026-12-08).
+	exp experienceUI
+	// mention is the @ list of the project's files (mention.go, 2026-12-11).
+	mention mentionState
+	// rewind is /rewind's list and esc esc's count (rewind.go, 2026-12-11).
+	rewind rewindUI
+	// images are the pictures waiting for the next question (images.go).
+	images imageState
 }
 
 // connInfo is what the daemon last said it is sending to.
@@ -223,6 +243,30 @@ func (m chatModel) handleSideAnswer(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m.handleApprovalLost(msg)
 	case copyViewMsg: // /copy on its way back to the chat (copyview.go)
 		return m.handleCopyView(msg)
+	case foldMsg: // the daemon folded the conversation's older part (fold.go)
+		return m.handleFold(msg)
+	case rewindListMsg: // the questions /rewind can go back to (rewind.go)
+		return m.handleRewindList(msg)
+	case rewindDoneMsg:
+		return m.handleRewindDone(msg)
+	case instructionsResultMsg: // an answer about this project's MOCHIII.md (instructions.go)
+		return m.handleInstructionsResult(msg)
+	case instructionsTurnMsg: // the file's state, as a question's handshake found it
+		return m.handleInstructionsTurn(msg)
+	case taskReviewedMsg: // a task's review reached its ledger; a skill may be offered (experience.go)
+		return m.handleTaskReviewed(msg)
+	case skillDraftMsg: // a skill drafted from a finished task, for review (experience.go)
+		return m.handleSkillDraft(msg)
+	case mentionLookupMsg: // typing paused in an @word (mention.go)
+		return m.handleMentionLookup(msg)
+	case mentionFilesMsg: // the daemon's names for it
+		return m.handleMentionFiles(msg)
+	case attachedReportMsg: // what the daemon did with the question's @files
+		return m.handleAttachedReport(msg)
+	case clipImageMsg: // a picture the clipboard held (clipimage.go)
+		return m.handleClipImage(msg)
+	case mentionsNotSentMsg: // a daemon that predates @files
+		return m.handleMentionsNotSent(msg)
 	}
 	return m, nil
 }

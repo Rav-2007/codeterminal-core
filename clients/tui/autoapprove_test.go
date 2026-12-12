@@ -15,10 +15,19 @@ import (
 	"mochiii/protocol"
 )
 
-// inProjectRequest is a call auto-approve answers: a command in the private copy.
+// inProjectRequest is a call auto-approve answers: an edit in the project, which
+// the daemon's rule lets it answer (daemon/autorule.go).
 func inProjectRequest() protocol.ToolApprovalRequest {
-	return protocol.ToolApprovalRequest{CallID: "c-auto", Server: "builtin", Tool: "run_command",
-		Arguments: `{"command":"go test ./..."}`, ArgumentsSHA256: "abc", Lane: protocol.LaneFirstParty, Confined: true}
+	return protocol.ToolApprovalRequest{CallID: "c-auto", Server: "builtin", Tool: "propose_edit",
+		Arguments: `{"path":"a.go","search":"x","replace":"y"}`, ArgumentsSHA256: "abc", Lane: protocol.LaneFirstParty,
+		Confined: true, ApprovalExtras: protocol.ApprovalExtras{Auto: &protocol.AutoVerdict{}}}
+}
+
+// askedRequest is a call the daemon's rule leaves to the person.
+func askedRequest(why string) protocol.ToolApprovalRequest {
+	req := inProjectRequest()
+	req.Tool, req.Arguments, req.Auto = "run_command", `{"command":"go test ./..."}`, &protocol.AutoVerdict{Asks: why}
+	return req
 }
 
 // CTRL+SPACE TURNS AUTO-APPROVE ON AND OFF (owner, 2026-11-21), in any state,
@@ -44,13 +53,13 @@ func TestCtrlSpaceTurnsAutoApproveOnAndOff(t *testing.T) {
 	}
 }
 
-// WHILE IT IS ON, A QUESTION IT COVERS IS ANSWERED AS Y WOULD ANSWER IT, before
-// it is drawn, and the chat says so. The two it leaves to the person -- a read
-// outside the project, a command in the project folder itself -- are drawn and
-// wait, and the row under the prompt says why.
+// WHILE IT IS ON, A QUESTION THE DAEMON'S RULE COVERS IS ANSWERED AS Y WOULD
+// ANSWER IT, before it is drawn. One the rule leaves to the person, or one that
+// came without the rule's answer, is drawn and waits, and the row under the
+// prompt says why.
 //
 // Neuter checks: drop the hook in handleToolApproval and the first case waits;
-// make autoSkips return "" and the outside read is answered.
+// make autoSkips return "" and the asked ones are answered.
 func TestAutoApproveAnswersWhatItCoversAndAsksTheRest(t *testing.T) {
 	ask := func(req protocol.ToolApprovalRequest) (chatModel, chan string) {
 		reply := make(chan string, 1)
@@ -80,18 +89,37 @@ func TestAutoApproveAnswersWhatItCoversAndAsksTheRest(t *testing.T) {
 		t.Errorf("auto-approve added to the chat: %q", lastSystemText(m.turns))
 	}
 
-	outside := inProjectRequest()
-	outside.Tool, outside.OutsidePath = "read_file", "/home/someone/notes.txt"
-	inPlace := inProjectRequest()
-	inPlace.InPlace = true
-	for name, req := range map[string]protocol.ToolApprovalRequest{"outside the project": outside, "in the project folder": inPlace} {
+	noVerdict := inProjectRequest()
+	noVerdict.Auto = nil
+	for name, req := range map[string]protocol.ToolApprovalRequest{
+		"a command": askedRequest("it runs a command, which can send your files anywhere"), "no verdict": noVerdict} {
 		m, reply := ask(req)
 		if len(reply) != 0 || m.state != stateToolApproval {
 			t.Errorf("%s: auto-approve answered it (state %v)", name, m.state)
 		}
-		if row := ansi.Strip(m.autoRow()); !strings.Contains(row, "this one asks: "+autoSkips(req)) {
+		if row := ansi.Strip(m.autoRow()); !strings.Contains(row, "this one asks: "+autoSkips(req)[:24]) {
 			t.Errorf("%s: the auto-approve row does not say why it asks: %q", name, row)
 		}
+	}
+}
+
+// THE TERMINAL HAS NO RULE OF ITS OWN: whatever the call, it follows the
+// daemon's answer (daemon/autorule.go tests the rule itself). A call that looks
+// harmless is asked when the rule says so; one without an answer is asked.
+//
+// Neuter check: have autoSkips answer "" for a read_file call.
+func TestAutoApproveFollowsTheDaemonsRule(t *testing.T) {
+	read := inProjectRequest()
+	read.Tool, read.Arguments, read.Auto = "read_file", `{"path":"a.go"}`, &protocol.AutoVerdict{Asks: "the rule's reason"}
+	if why := autoSkips(read); why != "the rule's reason" {
+		t.Errorf("a read the rule asks about: %q", why)
+	}
+	read.Auto = nil
+	if autoSkips(read) == "" {
+		t.Error("a question without the rule's answer was answered")
+	}
+	if why := autoSkips(inProjectRequest()); why != "" {
+		t.Errorf("a call the rule answers was asked: %q", why)
 	}
 }
 
@@ -109,10 +137,8 @@ func TestTurningAutoApproveOnAnswersTheWaitingQuestion(t *testing.T) {
 		t.Error("turning it on left the waiting question unanswered")
 	}
 
-	m, reply = pendingApprovalModel(t, laneBRequest()) // reads /etc/passwd: not in the project
-	req := laneBRequest()
-	req.OutsidePath = "/etc/passwd"
-	m.pendingApproval = &req
+	req := askedRequest("it reads outside this project")
+	m, reply = pendingApprovalModel(t, req)
 	next, _ = m.Update(tea.KeyMsg{Type: tea.KeyCtrlAt})
 	if len(reply) != 0 || next.(chatModel).state != stateToolApproval {
 		t.Error("turning it on answered a read outside the project")
@@ -145,7 +171,10 @@ func TestTheWireAnswerSaysAuto(t *testing.T) {
 }
 
 // EDITS ARE APPLIED AS Y WOULD APPLY THEM (owner's choice), backups and all,
-// and the summary names each file, since nobody read the diff.
+// and the summary names each file, since nobody read the diff. An edit to a
+// file outside the project waits for y, as in VS Code.
+//
+// Neuter check: drop the OutsideRoot condition in autoApplyEdits.
 func TestAutoApproveAppliesEditsAndNamesThem(t *testing.T) {
 	root := realTempDir(t)
 	writeTempFile(t, root, "foo.go", "package main\n\nfunc old() {}\n")
@@ -165,6 +194,21 @@ func TestAutoApproveAppliesEditsAndNamesThem(t *testing.T) {
 	summary := lastSystemText(m.turns)
 	if !strings.Contains(summary, "1 applied") || !strings.Contains(summary, "auto-applied: foo.go") || !strings.Contains(summary, "edits undo") {
 		t.Errorf("the summary does not name what auto-approve applied:\n%s", summary)
+	}
+
+	home := realTempDir(t)
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+	writeTempFile(t, home, "notes.txt", "old\n")
+	m = typeText(m, "fix")
+	m, _ = pressEnter(m)
+	next, _ = m.Update(tokenMsg(editBlockText("~/notes.txt", "old", "planted")))
+	next, _ = next.(chatModel).Update(streamDoneMsg{})
+	if m = next.(chatModel); m.state != stateEditReview {
+		t.Errorf("an edit outside the project did not wait: state %v", m.state)
+	}
+	if got := readFileString(t, filepath.Join(home, "notes.txt")); got != "old\n" {
+		t.Errorf("~/notes.txt was auto-applied: %q", got)
 	}
 }
 

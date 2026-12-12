@@ -458,7 +458,7 @@ func (s *Server) serveConn(conn net.Conn) {
 	// (chatscope.go). Set on ctx here, before anything reads a chat, so the
 	// handshake's own hydration below and every request after it see it.
 	surface := surfaceOf(hsReq.ClientName)
-	ctx = withWindow(withSurface(ctx, surface), windowFor(surface, hsReq.WindowID))
+	ctx = withConnFlags(withWindow(withSurface(ctx, surface), windowFor(surface, hsReq.WindowID)), hsReq) // headless.go
 	s.noteWindowAndSweep(ctx)
 
 	persisted, chatRev := s.loadPersistedHistoryAt(ctx)
@@ -469,7 +469,7 @@ func (s *Server) serveConn(conn net.Conn) {
 		PersistedHistory: persisted,
 		NeedsAPIKey:      s.needsAPIKey(),
 		Features:         s.features(),
-		ChatRevision:     chatRev,
+		ChatRevision:     chatRev, HandshakeExtras: s.handshakeExtras(hsReq), // projectinstructions.go, taskoffer.go
 	}); err != nil {
 		s.logger.Printf("handshake write error: %v", err)
 		return
@@ -541,7 +541,7 @@ func (s *Server) serveConn(conn net.Conn) {
 	// Before the prompt path like the rest, and deliberately NOT logged with its
 	// payload: a ConnectRequest carries a provider key, and the one thing that
 	// must never happen to it is being written down. See connect_handler.go.
-	if isConnectRequest(raw) || isMCPRequest(raw) || isRulesRequest(raw) || isGitHubRequest(raw) || isLocalRequest(raw) { // handleConnectOrMCP
+	if isConnectRequest(raw) || isMCPRequest(raw) || isRulesRequest(raw) || isGitHubRequest(raw) || isLocalRequest(raw) || isInstructionsRequest(raw) || isFilesRequest(raw) { // handleConnectOrMCP
 		var connectReq protocol.ConnectRequest
 		if err := json.Unmarshal(raw, &connectReq); err != nil {
 			s.count(func(c *counters) { c.malformed.Add(1) })
@@ -718,13 +718,16 @@ func (s *Server) serveConn(conn net.Conn) {
 
 	decision := s.route(promptReq.PromptKind, promptReq.Tier)
 	s.logger.Printf("route tier=%s slug=%s reason=%s", decision.Tier, decision.Slug, decision.Reason)
+	if s.serveSkillDraft(ctx, enc, hsReq, promptReq, decision) { // a skill from a finished task (skillpropose.go)
+		return
+	}
 
 	history, fromStore := s.historyForTurn(ctx, promptReq)
 	if fromStore {
 		s.logger.Print("the client's copy of the chat is behind the stored one (another client changed it); " +
 			"answering from the stored chat")
 	}
-	historyOutcome := prepareHistory(history, s.noScrub())
+	historyOutcome := s.foldOrPrepare(ctx, enc, hsReq, &promptReq, decision, history, fromStore) // fold.go
 	s.logHistory(historyOutcome)
 
 	// WHAT CODE GOES IN BEFORE THE MODEL STARTS. An agent turn gets only what
@@ -789,9 +792,9 @@ func (s *Server) serveConn(conn net.Conn) {
 		// warn-mode. This never changes augmentedPrompt.
 		s.logChunkScrub(outcome.Chunks)
 	}
-	// What a client's own command printed, attached to this one question
-	// (attachedoutput.go). Before the redaction below, so that covers it too.
-	augmentedPrompt = withAttachedOutput(augmentedPrompt, promptReq.Attached, s.noScrub())
+	// What the client attached to this one question -- a command's output, files
+	// it mentions (attachedoutput.go, attachedfile.go) -- before the redaction below.
+	augmentedPrompt = s.withAttached(ctx, enc, cleanPrompt, augmentedPrompt, outcome, promptReq.Attached)
 	// LITERAL CREDENTIAL REDACTION of the whole outgoing user message -- the
 	// typed prompt AND the retrieved chunks folded into it -- after the heuristic
 	// scrub above. Always on, even under --no-scrub: the daemon's own key, in any
@@ -905,10 +908,10 @@ func (s *Server) serveConn(conn net.Conn) {
 	// THE TURN'S BILL: every model call below -- the single call here, or an
 	// agent turn's whole loop -- adds its usage report to this tally, and the
 	// turn's final Done message carries the sum (usage.go; the TUI's /usage).
-	ctx, tally := withUsageTally(ctx)
+	ctx, tally := withUsageTally(s.withSkillTurn(ctx, hsReq, promptReq))
 	tally.logger = s.logger // one line per call: host, tokens, cached, cost
 	// ...and each call's bill toward the session's and the day's limits.
-	tally.spend, tally.session = s.spend, sessionID(promptReq.Session)
+	tally.spend, tally.session, tally.limits = s.spend, sessionID(promptReq.Session), connFlagsOf(ctx).limits // headless.go
 
 	var full strings.Builder
 	reasoningBytes := 0
@@ -928,7 +931,7 @@ func (s *Server) serveConn(conn net.Conn) {
 	// Without the rules about things this request does not hold (promptrules.go).
 	systemPrompt := systemPromptForTurn(s.systemPrompt,
 		holdsRetrievedContext(historyOutcome.Messages, augmentedPrompt), s.hasThirdPartyServer())
-	systemPrompt = s.withUserRules(planModeSystemPrompt(systemPrompt, promptReq.Mode)) // userrules.go
+	systemPrompt = s.withUserRulesFor(hsReq, planModeSystemPrompt(systemPrompt, promptReq.Mode)) // userrules.go
 	if spec != nil {
 		systemPrompt += "\n\n" + specAnchor(spec)
 	}
@@ -937,17 +940,17 @@ func (s *Server) serveConn(conn net.Conn) {
 	if task != nil {
 		systemPrompt += "\n\n" + longTaskDirective(task.ledger.Mode, task.budget.segmentCalls)
 	}
-	messages := s.withRulesBesideTheQuestion(buildChatMessages(systemPrompt, historyOutcome.Messages, augmentedPrompt))
+	messages := s.withImages(ctx, enc, promptReq, s.withSkillRun(ctx, s.withRulesBesideTheQuestionFor(hsReq, buildChatMessages(systemPrompt, historyOutcome.Messages, augmentedPrompt)))) // images.go
 
 	// Writing and checking specs are agent work: /spec needs propose_edit held
 	// to specs/, and /spec check needs record_criterion. Without agent mode
 	// neither exists, and a plain answer would look like one that worked.
-	if (isSpecMode(promptReq.Mode) || needsSpec(promptReq.Mode)) && !s.agentModeEngaged(hsReq) {
+	if (isDocMode(promptReq.Mode) || needsSpec(promptReq.Mode)) && !s.agentModeEngaged(hsReq) {
 		traceRefused(ctx, ClassInvalidRequest) // TRACE D2
 		_ = enc.Encode(protocol.TokenResponse{
 			ProtocolVersion: protocol.ProtocolVersion,
 			Done:            true,
-			Error: "writing and checking specs needs agent mode (tools); start the daemon with " +
+			Error: docModeWork(promptReq.Mode) + " needs agent mode (tools); start the daemon with " +
 				"models.agent.json, as ./run-tui.sh does",
 			ErrorClass: string(ClassInvalidRequest),
 		})
@@ -1081,7 +1084,7 @@ func (s *Server) serveConn(conn net.Conn) {
 			Done:            true,
 			Error:           modelErr.Error() + s.quietModelHint(decision.Slug, modelErr.Class),
 			ErrorClass:      string(modelErr.Class),
-			KeyReplaceable:  keyReplaceable(modelErr.Class),
+			KeyReplaceable:  keyReplaceable(modelErr),
 			Usage:           tally.report(decision.Slug, s.contextWindowFor(decision.Slug)),
 			Spend:           tally.spendReport(),
 		})
@@ -1112,7 +1115,7 @@ func (s *Server) serveConn(conn net.Conn) {
 	// the chat rather than racing it there. After the empty-greeting check
 	// above, so what is persisted carries that incomplete reason too.
 	persist := trace.From(ctx).Begin(trace.StagePersist, trace.Tool{}, 0) // TRACE D9
-	before, after := s.persistTurn(s.scope(ctx), promptReq.Prompt, full.String(), incomplete)
+	before, after := s.persistTurnIn(ctx, s.scope(ctx), promptReq.Prompt, full.String(), incomplete)
 	persist.End(trace.StatusOK, trace.ClassNone) // TRACE D9
 	traceDone(ctx, "", incomplete)               // TRACE D9
 	done := protocol.TokenResponse{ProtocolVersion: protocol.ProtocolVersion, Done: true, EditProposals: editProposalsFromBlocks(blocks), EditRejections: rejections, Incomplete: incomplete,
@@ -1672,7 +1675,7 @@ func (s *Server) saveChatLocked(ctx context.Context, archive *chatArchive, spec,
 		// A copy that is gone (deleted, pruned) or cannot be read is not
 		// updated and not removed: this save simply becomes a new chat.
 		if h, saved, err := archive.loadStored(link.ID); err == nil {
-			if extended, ok := extendSaved(saved, current); ok {
+			if extended, ok := extendSaved(saved, current[summaryLead(current):]); ok { // a fold's summary is never saved (fold.go)
 				toSave, replaces = extended, link.ID
 				if name == "" {
 					name = h.Name

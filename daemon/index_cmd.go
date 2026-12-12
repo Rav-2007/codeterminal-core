@@ -704,7 +704,7 @@ func ensureGitignoreEntry(root, entry string) error {
 		return err
 	}
 	for _, line := range strings.Split(string(data), "\n") {
-		if strings.TrimSpace(line) == entry {
+		if t := strings.TrimSpace(line); t == entry || t == entry+"*" { // ".mochiii/*": editapply.AllowCommandsInGitignore's form
 			return nil
 		}
 	}

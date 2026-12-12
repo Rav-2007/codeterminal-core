@@ -84,8 +84,20 @@ func scrubbedQuery(q string, scrubDisabled bool) (cleaned string, kinds []string
 	if len(q) > maxWebQueryChars {
 		q = clipUTF8(q, maxWebQueryChars)
 	}
-	cleaned, redactions := scrub(q, scrubDisabled)
-	return cleaned, redactionKinds(redactions)
+	var redactions []Redaction
+	cleaned, redactions = scrub(q, scrubDisabled)
+	kinds = redactionKinds(redactions)
+	// The name rule (mcpargscrub.go): a `password=...`/`api_key: ...` value has
+	// no structural shape, so scrub() misses it. A search leaves the machine for
+	// a third-party engine, so it gets the same redaction the outbound URL and
+	// Lane B arguments get (F1, 2026-11-30 red-team). Redacted in place, not
+	// refused -- a search is scrubbed, as it always has been, not blocked.
+	if !scrubDisabled {
+		var named []string
+		cleaned, named = redactNamedAssignments(cleaned)
+		kinds = append(kinds, named...)
+	}
+	return cleaned, kinds
 }
 
 // PARSING SOMEBODY ELSE'S MARKUP, WITHOUT PRETENDING IT IS STABLE.
@@ -274,8 +286,8 @@ func searchOnce(ctx context.Context, client *http.Client, be searchBackend, quer
 		// A REAL PAGE WE COULD NOT READ. Reported as its own failure so the
 		// caller can try the next backend and say so, instead of passing this
 		// off as "nothing was found".
-		return nil, false, fmt.Errorf("%w (%s returned %d bytes with no readable results)",
-			errSearchParse, be.name, len(body))
+		// A bot check is said as one (errSearchChallenged, websearchkeyless.go).
+		return nil, false, unreadablePage(be.name, resp.StatusCode, body)
 	}
 
 	// Snippets are best-effort: they improve the listing, and the pages get
@@ -337,7 +349,7 @@ func searchWeb(ctx context.Context, client *http.Client, cfg MCPWebConfig, query
 
 	var lastErr error
 	for _, be := range backends {
-		got, usedFallback, e := searchOnce(ctx, client, be, query, n)
+		got, usedFallback, e := searchOnceUnlessBlocked(ctx, client, be, query, n) // a bot check is not asked again at once
 		if e != nil {
 			lastErr = e
 			notes = append(notes, fmt.Sprintf("%s: %v", be.name, e))
@@ -352,10 +364,10 @@ func searchWeb(ctx context.Context, client *http.Client, cfg MCPWebConfig, query
 		}
 		return got, be.name, notes, nil
 	}
-	if lastErr == nil {
-		lastErr = fmt.Errorf("no results")
+	if cfg.Endpoint == "" { // the keyless APIs, after the pages (websearchkeyless.go)
+		return searchKeyless(ctx, client, query, n, notes, lastErr)
 	}
-	return nil, "", notes, lastErr
+	return nil, "", notes, orNoResults(lastErr)
 }
 
 // webContentEnvelope wraps fetched text so the model cannot mistake it for

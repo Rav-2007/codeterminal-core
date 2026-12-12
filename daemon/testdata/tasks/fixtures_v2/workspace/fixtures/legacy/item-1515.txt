@@ -1,0 +1,4 @@
+ID: 1515
+NAME: Steel Bolt
+PRICE: 123.45 USD
+TAGS: wood, METAL, blue

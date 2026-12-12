@@ -101,7 +101,7 @@ vet:
 # daemon module's list (daemon/tracetui_e2e_test.go).
 trace-test:
 	@cd clients/tui && go test -tags trace -count=1 ./tuitrace/ && \
-		go test -tags trace -count=1 -run 'TestASuccessfulTurnWrites|TestAnErrorDoneIs|TestAnApprovalShownIs|TestAnApprovalWithATool|TestARequestThatIsNever|TestAnAnsweredTurnThat|TestADialFailure|TestTheDialErrors|TestTheRequestIsTheSame|TestACommandIsRecorded|TestEachEnter|TestASteered|TestNoKeystroke|TestAConnectWithAKey|TestWithTheSwitchOffACommand' .
+		go test -tags trace -count=1 -run 'TestASuccessfulTurnWrites|TestAnErrorDoneIs|TestAnApprovalShownIs|TestAnApprovalWithATool|TestARequestThatIsNever|TestAnAnsweredTurnThat|TestADialFailure|TestAQuestionThatStartsTheDaemonAgain|TestTheDialErrors|TestTheRequestIsTheSame|TestACommandIsRecorded|TestEachEnter|TestASteered|TestNoKeystroke|TestAConnectWithAKey|TestWithTheSwitchOffACommand' .
 	@cd daemon && go test -tags trace -count=1 ./trace/... && \
 		go test -tags trace -count=1 -timeout 15m -run 'TestTheTraceLeaks|TestWithTheSwitchOff|TestASymlinkedTraceFile|TestTheGoldenTrace|TestNoTurnIsSafe|TestTheJoinID|TestAnInvalidJoinID|TestTheTerminalClientLeaks|TestASuccessfulTaskIsOneTurn|TestADeniedApprovalIsSeen|TestAStoppedDaemonIsADial|TestAHungModelLeaves|TestWithTheClientsSwitchOff' .
 
@@ -188,9 +188,10 @@ test:
 	@for m in $(MODULES); do (cd $$m && go test -count=1 ./...) || exit 1; done
 
 # -race, not a bare `go test`: the Gate 6 apply/undo locking is only defended by
-# the race detector.
+# the race detector. -timeout 30m, as the pre-push hook has: the raced daemon
+# suite now runs past go test's default 10 minutes on a laptop (2026-12-01).
 race:
-	@for m in $(MODULES); do (cd $$m && go test -race -count=1 ./...) || exit 1; done
+	@for m in $(MODULES); do (cd $$m && go test -race -timeout 30m -count=1 ./...) || exit 1; done
 
 lint:
 	@./scripts/lint.sh

@@ -5,6 +5,8 @@ package main
 import (
 	"errors"
 	"syscall"
+
+	"mochiii/protocol"
 )
 
 // isAddrInUse reports whether a listen failed because something else already
@@ -51,6 +53,12 @@ import (
 // default buffer is ~200 KiB on Linux and 8 KiB on macOS, and now this. A
 // per-kernel constant is not a Unix constant, however many years it has been
 // correct on the only kernel anyone ran it on.
+//
+// AND A SOCKET TAKEN BACK AS IT WAS BOUND (protocol.ErrSocketLost, 2026-12-09):
+// another daemon starting for this address removed the path between this
+// one's bind and its chmod. The same race, lost at a third point; on CI (#165)
+// it exited 1.
 func isAddrInUse(err error) bool {
-	return errors.Is(err, syscall.EADDRINUSE) || errors.Is(err, syscall.EEXIST)
+	return errors.Is(err, syscall.EADDRINUSE) || errors.Is(err, syscall.EEXIST) ||
+		errors.Is(err, protocol.ErrSocketLost)
 }

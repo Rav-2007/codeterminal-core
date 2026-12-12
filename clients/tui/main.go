@@ -41,7 +41,26 @@ func Main(args []string) {
 	noIndexFlag := fs.Bool("no-index", false, "do not offer to index this folder (also MOCHIII_NO_INDEX=1)")
 	stopFlag := fs.Bool("stop", false, "stop Mochiii's background service for this folder, then exit")
 	fullscreenFlag := fs.Bool("fullscreen", false, "draw the chat on the terminal's full screen, with no scrollback (also MOCHIII_FULLSCREEN=1)")
+	// A HEADLESS RUN (headless.go): any of these makes --prompt unattended.
+	pFlag := fs.String("p", "", "short for --prompt")
+	var hf headlessFlags
+	fs.StringVar(&hf.allow, "allow", "", "unattended: what the run may do, comma-separated: edit, run, web, mcp:<server> (see docs/HEADLESS.md)")
+	fs.StringVar(&hf.output, "output", "", "unattended: text (the answer on stdout), json (one object at the end) or stream-json (one object per event)")
+	fs.IntVar(&hf.maxCalls, "max-calls", 0, "unattended: stop after this many tool calls (exit 5)")
+	fs.IntVar(&hf.maxTokens, "max-tokens", 0, "unattended: stop after this many tokens, prompt and completion, all calls (exit 5)")
+	fs.Float64Var(&hf.maxUSD, "max-usd", 0, "unattended: stop after this many dollars, where the provider reports cost (exit 5)")
+	fs.BoolVar(&hf.keepDaemon, "keep-daemon", false, "unattended: leave running the background service this run started (stopped otherwise)")
+	fs.DurationVar(&hf.timeout, "timeout", 0, "unattended: stop after this long, e.g. 10m (exit 5)")
+	fs.StringVar(&hf.model, "model", "", "unattended: the model tier from models.json to ask")
+	fs.BoolVar(&hf.trustProject, "trust-project", false, "unattended: use this project's MOCHIII.md and skills (never used otherwise)")
+	fs.StringVar(&hf.skill, "skill", "", "unattended: run this skill for the question; the turn has only the tools its allowed-tools names")
+	fs.StringVar(&hf.save, "save", "", "unattended: keep the run as a saved chat with this name (not stored otherwise)")
+	fs.StringVar(&hf.task, "task", "", "unattended: run it as a long task: fix, debug, refactor or hunt")
+	fs.BoolVar(&hf.plan, "plan", false, "unattended: plan only, read-only")
 	_ = fs.Parse(args) // ExitOnError: a bad flag has already exited
+	if *promptFlag == "" {
+		*promptFlag = *pFlag
+	}
 
 	if *versionFlag {
 		fmt.Println("mochiii", Version)
@@ -53,9 +72,12 @@ func Main(args []string) {
 		os.Exit(runStop(*workspaceFlag))
 	}
 
-	if *promptFlag == "" && isatty.IsTerminal(os.Stdin.Fd()) {
+	if *promptFlag == "" && isatty.IsTerminal(os.Stdin.Fd()) && !hf.any() {
 		runChat(*workspaceFlag, launch)
 		return
+	}
+	if hf.any() {
+		os.Exit(runHeadlessFromFlags(*promptFlag, hf, *workspaceFlag, launch))
 	}
 
 	prompt := readPrompt(*promptFlag)
@@ -116,7 +138,7 @@ func runChat(workspace string, launch launchOptions) {
 	sayIfNotAProject(os.Stderr, workspaceRoot)
 	prepareDaemon(workspaceRoot, launch, true)
 
-	preflight, err := connectToDaemon("mochiii-tui")
+	preflight, err := connectToDaemon("mochiii-tui", protocol.CapInstructions, protocol.CapTaskOffer) // its handshake: a MOCHIII.md to ask about, a task cut off
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "error: %v\n", err)
 		os.Exit(1)
@@ -133,6 +155,8 @@ func runChat(workspace string, launch launchOptions) {
 	// The revision of the shared chat persistedHistory is; empty from a daemon
 	// with no memory, or one older than revisions (see chatsync.go).
 	chatRev := preflight.handshake.ChatRevision
+	instructions, taskOffer := instructionsUIFrom(preflight.handshake), preflight.handshake.TaskOffer
+	loadUserCommands(workspaceRoot) // usercommands.go: before the first question, which may ask about them
 	// Ignored deliberately, and it is the same reasoning at all five close
 	// sites in this client -- see the note on daemonSession.Close.
 	_ = preflight.Close()
@@ -154,6 +178,8 @@ func runChat(workspace string, launch launchOptions) {
 	// back until a key is in force (beginConnectForPrompt in connect.go), and
 	// decides which screen the client opens on, just below.
 	model.needsAPIKey = needsAPIKey
+	model.instr = instructions                // asked at the first question when the file has had no answer (instructions.go)
+	model.noteAtLaunch(taskOffer, time.Now()) // a long task cut off, and this project's new job runs (taskoffer.go, jobsview.go)
 	model.chatSync, model.chatRev = chatRev != "", chatRev
 	// Who is running this, and on which machine: asked of the system once, here,
 	// and from then on only drawn, on the row under the prompt (whoami.go).

@@ -486,7 +486,7 @@ func TestADeniedApprovalIsSeenFromBothSides(t *testing.T) {
 
 // A daemon that has stopped: the client's dial fails, and says how. Stopped
 // gracefully the lockfile is gone (no_lockfile); killed it is left behind with
-// nothing listening (unreachable).
+// nothing listening (unreachable). Then the chat starts it again.
 func TestAStoppedDaemonIsADialFailureWithTheRightClass(t *testing.T) {
 	for _, c := range []struct {
 		name, class string
@@ -515,16 +515,16 @@ func TestAStoppedDaemonIsADialFailureWithTheRightClass(t *testing.T) {
 		t.Run(c.name, func(t *testing.T) {
 			onLAN(t)
 			model := newE2EModel(t, saysHi)
-			d, p := startPair(t, model)
+			d, p := startPairForARestart(t, model)
 			c.stop(t, d)
 			p.typeLine("are you there")
 			_, tui := waitForTrace(t, "the dial to fail", 30*time.Second, func(_, tui []string) bool { return has(tui, `"stage":"dial","status":"fail"`) })
 			got := stagesOf(tui)
 			want := []string{"dial:start:prompt", "dial:fail:prompt:" + c.class}
-			if strings.Join(got, " ") != strings.Join(want, " ") {
-				t.Errorf("the client's lines were %q, want %q\nscreen:\n%s", got, want, p.sc.tail(3000))
+			if strings.Join(got[:min(len(got), 2)], " ") != strings.Join(want, " ") {
+				t.Errorf("the client's lines began %q, want %q\nscreen:\n%s", got, want, p.sc.tail(3000))
 			}
-			checkAll(t)
+			checkTheChatStartedIt(t, d, p, c.class)
 			writeEvidence(t, "dial-"+c.name)
 		})
 	}

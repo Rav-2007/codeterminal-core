@@ -48,6 +48,10 @@ const (
 	// the session's or the day's spending limit is met (spend.go). The model
 	// never saw the question, so nothing upstream is at fault.
 	ClassSpendLimit ModelErrorClass = "spend_limit"
+	// ClassNoVision is a question with a picture for a model that takes none:
+	// learned from the provider's refusal once, then refused here before
+	// anything is sent (images.go). Never answered without the picture.
+	ClassNoVision ModelErrorClass = "no_vision"
 	// ClassUnknown is the honest fallback for anything unrecognised. It keeps
 	// the old generic message rather than inventing a confident wrong one.
 	ClassUnknown ModelErrorClass = "unknown"
@@ -69,6 +73,7 @@ var clientMessages = map[ModelErrorClass]string{
 	ClassPrivacyRefused:      "inference refused: no zero-data-retention endpoint available",
 	ClassInvalidRequest:      "the request was rejected before it was sent: the prompt is empty",
 	ClassUnavailableTier:     "Model %s is not available on your current plan.",
+	ClassNoVision:            "this model can't see images — choose one that can with /model, or ask without the image",
 	ClassUnknown:             "calling model API failed",
 }
 
@@ -112,6 +117,10 @@ type ModelError struct {
 	// (sizeLimitFrom): its limit and the request's size, in tokens. Zero when it
 	// gave no numbers.
 	size sizeLimit
+	// perDay marks a quota that is a daily request limit, and resetIn when the
+	// provider said it resets (quotawindow.go).
+	perDay  bool
+	resetIn time.Duration
 }
 
 func (e *ModelError) Error() string {
@@ -125,6 +134,12 @@ func (e *ModelError) Error() string {
 	}
 	if e.Class == ClassContextTooLarge && e.size.known() {
 		return e.size.message()
+	}
+	if refusedNotKey(e) {
+		return refusedMessage // failurewords.go: not the key, said so
+	}
+	if e.perDay {
+		return dailyLimitMessage(e.resetIn) // quotawindow.go
 	}
 	if msg, ok := clientMessages[e.Class]; ok {
 		return msg
@@ -239,6 +254,9 @@ var badKeyPhrases = []string{
 	"api key not valid",
 	"api key is invalid",
 	"wrong api key",
+	// Gemini, 2026-12-10: an expired key is a key problem, and must not be
+	// told the key is fine (refusedMessage).
+	"api key expired",
 }
 
 // quotaPhrases identify an exhausted allowance rather than a temporary
@@ -300,6 +318,8 @@ func classifyHTTPStatus(status int, statusLine, body string) *ModelError {
 		return &ModelError{Class: ClassPrivacyRefused, detail: detail}
 	case strings.Contains(lower, "unavailable_tier") || strings.Contains(lower, "model_not_allowed") || strings.Contains(lower, "cost_surface_not_allowed"):
 		return &ModelError{Class: ClassUnavailableTier, detail: detail}
+	case quotaWindow(status, lower, detail) != nil:
+		return quotaWindow(status, lower, detail) // quotawindow.go: per minute or per day
 	case isWindowRateLimit(lower):
 		if status == http.StatusRequestEntityTooLarge || strings.Contains(lower, "request too large") {
 			return &ModelError{Class: ClassContextTooLarge, detail: detail, size: sizeLimitFrom(body)}

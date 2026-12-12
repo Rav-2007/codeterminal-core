@@ -181,7 +181,9 @@ func (m chatModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 // afterUpdate is what Update does once update has run, and reports whether it
 // changed m.
 func (m *chatModel) afterUpdate(wasWelcoming bool, rowsBefore int, cmd *tea.Cmd) bool {
-	changed := m.autoApplyEdits(cmd) // while auto-approve is on (autoapprove.go)
+	changed := m.autoApplyEdits(cmd)                    // while auto-approve is on (autoapprove.go)
+	changed = m.watchInstructionsReview(cmd) || changed // an applied edit to MOCHIII.md (instructions.go)
+	changed = m.fitBoxAndCommands() || changed          // its write box follows the window; the commands a / offers
 	if m.promptRows() != rowsBefore {
 		// A long prompt grew or shrank a row (promptinput.go): the chat above it
 		// gets the rows it gave up, or gives up the ones it took. ITS HEIGHT
@@ -548,7 +550,7 @@ func (m *chatModel) fitPanelRows() {
 }
 
 func (m chatModel) fitLive() int {
-	if m.mcpPanel != nil {
+	if m.mcpPanel != nil || m.instr.panelOpen() {
 		return m.inline.maxHeight // the panel is drawn where the transcript is, at full height
 	}
 	return min(m.inline.maxHeight, m.inline.liveLines)

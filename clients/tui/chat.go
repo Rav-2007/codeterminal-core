@@ -70,12 +70,12 @@ const (
 type turn struct {
 	role turnRole
 	text string
+	mark *rewindMark // a question's: what its reviews changed, for /rewind (rewind.go)
 	// reasoning holds a reasoning-tier model's thinking tokens for an assistant
 	// turn (see protocol.TokenResponse.Reasoning), accumulated SEPARATELY from
 	// text. It is rendered as a dimmed "thinking" block above the answer and is
 	// NEVER folded into text: text is what gets echoed as the answer and carried
-	// back as history, and thinking must not enter either (Fix 14). Empty for a
-	// non-reasoning turn, which renders exactly as before.
+	// back as history, and thinking must not enter either (Fix 14). Empty if none.
 	reasoning string
 	// incomplete is the protocol.IncompleteInfo.Reason slug when THIS assistant
 	// turn was cut off rather than finished. Carried back to the daemon by
@@ -466,7 +466,7 @@ func newChatModel(clientName, workspace, workspaceRoot string, initialHistory []
 	ti.Prompt = promptMark + " " // the prompt's look: promptbox.go
 	ti.PromptStyle = promptChevronStyle
 	ti.TextStyle = userStyle
-	ti.CharLimit = 4000
+	ti.CharLimit = promptCharLimit
 
 	sp := spinner.New()
 	sp.Spinner = spinner.MiniDot
@@ -557,7 +557,7 @@ func (m chatModel) update(msg tea.Msg) (tea.Model, tea.Cmd) { // Update (inline.
 		return m.handleWindowSize(msg)
 
 	case tea.KeyMsg:
-		return m.keyOrCopyView(msg) // copyview.go: /copy answers its own keys, then handleKey
+		return m.keyOrCopyView(runesAreText(msg)) // a typed word is text (typedpaste.go); copyview.go, then handleKey
 
 	case tea.MouseMsg:
 		return m.handleMouse(msg)
@@ -604,7 +604,7 @@ func (m chatModel) update(msg tea.Msg) (tea.Model, tea.Cmd) { // Update (inline.
 	case setupTiersMsg:
 		return m.handleSetupTiers(msg)
 
-	case modelChoiceMsg, connInfoMsg, accountMsg, rulesResultMsg, githubResultMsg, localServersMsg, localFitMsg, localCheckMsg, rateWaitTickMsg, approvalLostMsg, copyViewMsg:
+	case modelChoiceMsg, connInfoMsg, accountMsg, rulesResultMsg, githubResultMsg, localServersMsg, localFitMsg, localCheckMsg, rateWaitTickMsg, approvalLostMsg, copyViewMsg, foldMsg, instructionsResultMsg, instructionsTurnMsg, taskReviewedMsg, skillDraftMsg, mentionLookupMsg, mentionFilesMsg, attachedReportMsg, mentionsNotSentMsg, rewindListMsg, rewindDoneMsg, clipImageMsg:
 		return m.handleSideAnswer(msg)
 
 	case mcpResultMsg:
@@ -771,8 +771,8 @@ func (m chatModel) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	}
 	// The panel takes its keys, except while the box below it is answering
 	// one of its questions: a hidden value, or a server's name to agree to.
-	if m.mcpPanel != nil && m.pendingMCPAdd == nil {
-		if next, cmd, done := m.handleMCPPanelKey(msg); done {
+	if (m.mcpPanel != nil || m.instr.open()) && m.pendingMCPAdd == nil {
+		if next, cmd, done := m.handlePanelKey(msg); done { // instructions.go, then mcppanel.go
 			return next, cmd
 		}
 	}
@@ -788,10 +788,10 @@ func (m chatModel) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		}
 		return m.interruptTurn()
 	case "enter":
-		// Enter SUBMITS. It accepts a completion only when the user has
-		// actively chosen one with the arrow keys, which is the convention
-		// every editor popup follows.
-		//
+		if m.promptLive() && m.enterIsTypedPaste() {
+			return m.typedPasteNewline() // a pasted newline, not a send: typedpaste.go
+		}
+		// Enter SUBMITS; a completion only when chosen with the arrow keys.
 		// This used to be a byte-for-byte copy of the "tab" arm below, so
 		// Enter on "/help" only rewrote the input to "/help " and ran
 		// nothing. Every no-argument command -- /help, /clear, /git,
@@ -1205,7 +1205,7 @@ func (m chatModel) handleStreamErr(msg streamErrMsg) (tea.Model, tea.Cmd) {
 		// reader looking for their answer is already looking.
 		role := roleSevered
 		if msg.sent {
-			role = roleUnanswered
+			role = unansweredRole(msg.class) // notanswered.go: a provider's refusal is not a severed link
 		}
 		m.appendTurn(turn{role: role, text: sanitizeText(msg.err.Error() + localFailureHint(msg.class))}) // localmodels.go
 	}
@@ -1539,9 +1539,9 @@ func (m chatModel) startTurn() (tea.Model, tea.Cmd) {
 	// A QUESTION IS THE MOMENT A KEY IS ACTUALLY NEEDED -- and this is below the
 	// slash handling deliberately, so /connect, /help and everything else still
 	// work on a client that has no credential yet. Only a real prompt is held.
-	if m.needsAPIKey {
+	if m.needsAPIKey || m.instructionsToAsk() {
 		m.input.SetValue("")
-		return m.beginConnectForPrompt(raw)
+		return m.holdQuestion(raw) // connect.go's key, or instructions.go's question about MOCHIII.md
 	}
 	pipeline, prompt, isTeam := parseTeamCommand(raw)
 	promptKind := ""
@@ -1571,7 +1571,7 @@ func (m chatModel) startTurn() (tea.Model, tea.Cmd) {
 
 	// Built from the transcript BEFORE the current prompt is appended below,
 	// so the not-yet-answered prompt can never end up in its own History.
-	history := buildHistory(m.turns)
+	history := m.historyToSend() // the whole transcript, or a fold's summary and what follows it (fold.go)
 
 	m.appendTurn(turn{role: roleUser, text: prompt})
 	m.input.SetValue("")
@@ -1655,9 +1655,9 @@ func (m chatModel) beginTaskTurn(shown, prompt, mode string, task taskFields) (t
 	return m.beginTurnWith(shown, prompt, "", mode, nil, task)
 }
 
-func (m chatModel) beginTurnWith(shown, prompt, promptKind, mode string, pipeline []string, task taskFields) (tea.Model, tea.Cmd) {
+func (m chatModel) beginTurnNow(shown, prompt, promptKind, mode string, pipeline []string, task taskFields) (tea.Model, tea.Cmd) {
 	m.catchUpNow() // see startTurn
-	history := buildHistory(m.turns)
+	history := m.historyToSend()
 	m.appendTurn(turn{role: roleUser, text: sanitizeText(shown)})
 	m.input.Blur()
 	m.state = stateSending
@@ -1749,9 +1749,9 @@ func (m chatModel) handleLocalSlash(name, args string) (tea.Model, tea.Cmd) {
 		} else {
 			g = "(none this turn)"
 		}
-		reply = fmt.Sprintf("workspace: %s\nmodel tier: %s\ngrounding: %s", m.workspace, tier, g)
+		reply = fmt.Sprintf("workspace: %s\nmodel tier: %s\ngrounding: %s", m.workspace, tier, g) + m.instructionsContextLine()
 		if mem := m.historyLabel(); mem != "" {
-			reply += "\nmemory: " + strings.TrimPrefix(ansi.Strip(mem), "mem: ")
+			reply += "\nmemory: " + strings.TrimPrefix(ansi.Strip(mem), "mem: ") + m.foldSummaryText() // fold.go
 		}
 		// The last turn's notices -- provider, redactions, degradations --
 		// which the header no longer shows (see renderHeader).
@@ -1771,7 +1771,7 @@ func (m chatModel) handleLocalSlash(name, args string) (tea.Model, tea.Cmd) {
 		if ws == "" {
 			ws = m.workspaceRoot
 		}
-		reply = formatInitChecklist(ws)
+		reply = formatInitChecklist(ws, m.instructionsInitLine())
 	case "mcp-server":
 		// THE RUNNING DAEMON IS ASKED, over its socket; this client runs nothing.
 		// It used to execute `mochiii-daemon mcp list` and print what that second
@@ -2180,7 +2180,7 @@ func (m chatModel) clearConversation() (tea.Model, tea.Cmd) {
 	m.lastGrounding = nil
 	m.lastRedactions = nil
 	m.lastDegraded = nil
-	m.lastProvider = ""
+	m.lastProvider, m.fold = "", nil // so did the fold point (fold.go)
 	m.lastHistoryTruncated = false
 	m.statusErr = ""
 	m.state = stateIdle
@@ -2654,7 +2654,7 @@ func (m chatModel) finishReview() (tea.Model, tea.Cmd) {
 	if m.reviewApplied > 0 {
 		lines = append(lines, fmt.Sprintf("  backups: %s (restore with: edits undo)", m.reviewBackupDir))
 	}
-	m.appendTurn(turn{role: roleSystem, text: strings.Join(lines, "\n")})
+	m.appendTurn(m.withReviewMark(turn{role: roleSystem, text: strings.Join(lines, "\n")})) // rewind.go
 	// A spec the user just accepted becomes the one they are working to.
 	if msg := m.activateAppliedSpec(); msg != "" {
 		m.appendTurn(turn{role: roleSystem, text: msg})
@@ -2665,7 +2665,7 @@ func (m chatModel) finishReview() (tea.Model, tea.Cmd) {
 	m.reviewIndex = 0
 	m.state = stateIdle
 	m.refreshViewport()
-	return m, m.input.Focus()
+	return m, tea.Batch(m.input.Focus(), m.reportTaskReview()) // a task's review reaches its ledger (experience.go)
 }
 
 func (m *chatModel) refreshViewport() {
@@ -2704,7 +2704,7 @@ func (m *chatModel) refreshViewport() {
 		content += "\n\n" + renderTaskMeter(*m.taskStatus)
 	}
 	if m.state == stateEditReview && m.reviewPrepared != nil {
-		content += "\n\n" + renderReviewPanel(m.reviewIndex, len(m.reviewBlocks), m.reviewPrepared)
+		content += "\n\n" + renderReviewPanel(m.workspaceRoot, m.reviewIndex, len(m.reviewBlocks), m.reviewPrepared)
 	}
 	if m.state == stateToolApproval && m.pendingApproval != nil {
 		content += "\n\n" + renderApprovalPanel(*m.pendingApproval)
@@ -2745,8 +2745,7 @@ func wrapToWidth(s string, width int) string {
 	return ansi.Wrap(s, width, "")
 }
 
-// renderTranscript renders the terminal transcript by drawing each chat turn
-// in order and separating the shown turns.
+// renderTranscript draws the transcript: each shown chat turn, in order, apart.
 //
 // It takes a WIDTH, which it did not before, because one thing in here has to
 // be drawn to the edge of the terminal rather than wrapped to it: the severed
@@ -2791,8 +2790,8 @@ func renderTurnBlock(t turn, width int) string {
 		return renderSystemTurn(t, width) // a tool call's line is drawn from its parts
 	case roleSevered:
 		return renderSevered(t.text, width, severedNotSent)
-	case roleUnanswered:
-		return renderSevered(t.text, width, severedUnanswered)
+	case roleUnanswered, roleProviderRefused, roleDaemonRefused:
+		return renderUnanswered(t, width) // notanswered.go
 	}
 	return ""
 }
@@ -2898,12 +2897,12 @@ func severedRail(width int) (dense, sparse string) {
 // cleaning the block on the way in would silently corrupt the edit it is
 // about to apply. The block therefore stays byte-exact for the writer, and
 // only the copy going to the screen is filtered.
-func renderReviewPanel(index, total int, p *editapply.PreparedEdit) string {
+func renderReviewPanel(root string, index, total int, p *editapply.PreparedEdit) string {
 	var b strings.Builder
 	b.WriteString(brandStyle.Render(fmt.Sprintf("--- edit %d/%d: %s (lines %d-%d) ---", index+1, total, sanitizeText(p.Block.FilePath), p.StartLine, p.EndLine)))
-	// The one kind of edit that leaves the project says so before the diff.
-	if p.OutsideRoot != "" {
-		b.WriteString("\n" + diffRemovedStyle.Render("WRITES OUTSIDE THIS PROJECT: "+sanitizeText(p.Block.FilePath)))
+	// An edit that leaves the project, or changes its MOCHIII.md, says so before the diff.
+	if warn := reviewWarning(root, p); warn != "" { // instructions.go
+		b.WriteString("\n" + diffRemovedStyle.Render(warn))
 	}
 	for _, l := range strings.Split(sanitizeText(p.Block.Search), "\n") {
 		b.WriteString("\n" + diffRemovedStyle.Render("- "+l))
@@ -3004,7 +3003,14 @@ func approvalRisks(req protocol.ToolApprovalRequest) []string {
 
 // approvalQuestion is the one line the user is asked: what will happen, in
 // words, with the model's own argument text shown in full.
-func approvalQuestion(req protocol.ToolApprovalRequest) string {
+// oneLine collapses every run of whitespace to a single space, so a model
+// cannot pad an argument with thousands of spaces (or a newline) to push the
+// part that matters -- `; cat ~/.ssh/id_rsa`, an exfil URL -- off the visible
+// prompt (2026-11-30 red-team F6). The generic third-party branch below already
+// does this; the built-in free-form values get the same treatment.
+func oneLine(s string) string { return strings.Join(strings.Fields(s), " ") }
+
+func toolApprovalQuestion(req protocol.ToolApprovalRequest) string { // approvalQuestion: skillscriptquestion.go
 	var args map[string]any
 	_ = json.Unmarshal([]byte(req.Arguments), &args)
 	// The short form is used only when that field is the WHOLE of the
@@ -3037,7 +3043,7 @@ func approvalQuestion(req protocol.ToolApprovalRequest) string {
 				if cwd, _ := args["cwd"].(string); cwd != "" {
 					where = " (in " + sanitizeText(cwd) + ")"
 				}
-				return runCommandVerb(req) + where + ": " + sanitizeText(cmd) + " ?" // runcommandverb.go
+				return runCommandVerb(req) + where + ": " + oneLine(sanitizeText(cmd)) + " ?" // runcommandverb.go
 			}
 		case "delete_path":
 			if p := str("path"); p != "" {
@@ -3053,11 +3059,11 @@ func approvalQuestion(req protocol.ToolApprovalRequest) string {
 	case req.OutsidePath != "":
 		return "Read outside this project: " + sanitizeText(req.OutsidePath) + " ?"
 	case own && str("command") != "":
-		return "Run command: " + str("command") + " ?"
+		return "Run command: " + oneLine(str("command")) + " ?"
 	case own && req.ReachesNetwork && str("query") != "":
-		return "Search the web for: " + str("query") + " ?"
+		return "Search the web for: " + oneLine(str("query")) + " ?"
 	case own && req.ReachesNetwork && str("url") != "":
-		return "Open web page: " + str("url") + " ?"
+		return "Open web page: " + oneLine(str("url")) + " ?"
 	}
 	// A third-party tool is named WITH its server: which program is being
 	// trusted is the question.
@@ -3134,8 +3140,8 @@ func (m chatModel) view() string { // View (inline.go) draws nothing once quitti
 	}
 
 	transcript := m.viewport.View()
-	if m.mcpPanel != nil {
-		transcript = m.renderMCPPanel(m.viewport.Width, m.viewport.Height)
+	if m.mcpPanel != nil || m.instr.open() {
+		transcript, bottomLine, help = m.renderPanel(transcript, bottomLine, help) // instructions.go, mcppanel.go
 	}
 	return m.orCopyView(m.composeScreen(header, transcript, bottomLine, m.withStatusLine(help)))
 }
@@ -3147,7 +3153,7 @@ func (m chatModel) slashMatches() []slashDef {
 	}
 	prefix := strings.ToLower(val[1:])
 	var matches []slashDef
-	for _, d := range slashCatalog {
+	for _, d := range allSlashDefs() { // usercommands.go: the catalog, then your own commands
 		if strings.HasPrefix(d.Name, prefix) {
 			matches = append(matches, d)
 		}
@@ -3166,7 +3172,7 @@ var unselectedItemStyle = lipgloss.NewStyle().Foreground(lipgloss.Color("252"))
 func (m chatModel) renderSlashPopup() (string, int) {
 	matches := m.slashMatches()
 	if len(matches) == 0 {
-		return "", 0
+		return m.rewindOrMentionPopup() // the /rewind list, else the @ list of files (rewind.go, mention.go)
 	}
 	idx := min(max(m.autocompleteIdx, 0), len(matches)-1)
 	// ONLY THE ROWS ROUND THE HIGHLIGHT ARE DRAWN (slashpopup.go): all 37, in
@@ -3346,11 +3352,11 @@ func (m *chatModel) resizeViewport() {
 // right after startup or a ctrl+n clear, so nothing is shown until there's
 // actually something to carry.
 func (m chatModel) historyLabel() string {
-	n := len(buildHistory(m.turns))
+	n := len(m.historyPreview()) // what the next question carries, a fold's summary included (fold.go)
 	if n == 0 {
 		return ""
 	}
-	return helpStyle.Render(fmt.Sprintf("mem: %d turn(s)", n))
+	return helpStyle.Render(fmt.Sprintf("mem: %d turn(s)", n) + m.foldLabel())
 }
 
 // groundingLabel renders the most recently reported GroundingInfo, or ""
@@ -3488,10 +3494,10 @@ func (m chatModel) pasteNoticeShown() bool {
 // pasteLimit is the most the prompt box can keep of one paste: its own
 // CharLimit, or 4000 for an input with none (boundPaste's rule).
 func (m chatModel) pasteLimit() int {
-	if m.input.CharLimit > 0 {
+	if m.input.CharLimit > 0 && m.instr.editor == nil { // instructions.go: the write box takes a whole file
 		return m.input.CharLimit
 	}
-	return 4000
+	return max(4000, m.instr.editorRoom())
 }
 
 // COALESCED REPAINTS.

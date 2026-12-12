@@ -1,0 +1,4 @@
+ID: 9481
+NAME: Pine Chair
+PRICE: 1.50 GBP
+TAGS: blue, WIDGET, metal

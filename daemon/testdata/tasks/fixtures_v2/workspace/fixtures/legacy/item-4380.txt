@@ -1,0 +1,4 @@
+ID: 4380
+NAME:   Rope Coil  
+PRICE: 0.99 GBP
+TAGS: KITCHEN, blue, metal

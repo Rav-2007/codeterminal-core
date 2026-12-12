@@ -55,6 +55,11 @@ func (st *stagedWorkspace) forgetUnder(rel string) {
 			delete(st.byCommand, k)
 		}
 	}
+	for k := range st.byScript {
+		if under(k, rel) {
+			delete(st.byScript, k)
+		}
+	}
 	kept := st.order[:0]
 	for _, k := range st.order {
 		if !under(k, rel) {
@@ -85,6 +90,12 @@ func (st *stagedWorkspace) renameUnder(rel, to string) {
 		if under(k, rel) {
 			delete(st.byCommand, k)
 			st.byCommand[renamed(k, rel, to)] = v
+		}
+	}
+	for k, v := range st.byScript {
+		if under(k, rel) {
+			delete(st.byScript, k)
+			st.byScript[renamed(k, rel, to)] = v
 		}
 	}
 	for i, k := range st.order {

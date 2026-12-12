@@ -1,0 +1,4 @@
+ID: 6207
+NAME: Glass Jar XL
+PRICE: 25.50 EUR
+TAGS: home, office, METAL, garden, home

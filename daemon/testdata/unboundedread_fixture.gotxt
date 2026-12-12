@@ -6,6 +6,7 @@ func unboundedAll()     { b, _ := io.ReadAll(r); _ = b }
 func unboundedDelim()   { line, _ := out.ReadString('\n'); _ = line }
 func unboundedBytes()   { line, _ := out.ReadBytes('\n'); _ = line }
 func unboundedHandle()  { es, _ := dir.ReadDir(-1); _ = es }
+func unboundedRoot()    { data, _ := root.ReadFile(rel); _ = data }
 
 func boundedLimit()     { b, _ := io.ReadAll(io.LimitReader(resp.Body, maxBytes)); _ = b }
 func boundedLimitBare() { b, _ := io.ReadAll(LimitReader(r, n)); _ = b }

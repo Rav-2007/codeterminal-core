@@ -52,7 +52,7 @@ const (
 )
 
 func (s *Server) runCommandTools(mode string, proposals *proposalSink) []mcp.Builtin {
-	if isPlanMode(mode) || isCheckMode(mode) || isSpecMode(mode) || isLongTaskMode(mode) {
+	if isPlanMode(mode) || isCheckMode(mode) || isDocMode(mode) || isLongTaskMode(mode) {
 		return nil
 	}
 	return []mcp.Builtin{{
@@ -106,7 +106,15 @@ func (s *Server) runCommandDir(cwd string) (string, error) {
 	if strings.TrimSpace(cwd) == "" || cwd == "." {
 		return s.workspace, nil
 	}
-	path, err := editapply.ResolveSafeTargetPath(s.workspace, cwd)
+	// Against the project's REAL root, as every other path in it is resolved
+	// (realWorkspaceRoot, mcpbuiltin.go): resolved against a root reached through
+	// a symlink -- every macOS temp folder is one, /var -> /private/var -- the
+	// folder itself reads as outside the project (macOS CI, 2026-11-28).
+	root, err := s.realWorkspaceRoot()
+	if err != nil {
+		return "", err
+	}
+	path, err := editapply.ResolveSafeTargetPath(root, cwd)
 	if err != nil {
 		return "", err
 	}

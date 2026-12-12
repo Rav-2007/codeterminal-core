@@ -99,12 +99,26 @@ func (m chatModel) handleExtraSlash(name, args string) (tea.Model, tea.Cmd) {
 		return m.openCopyView() // copyview.go
 	case "auto":
 		return m.autoCommand(args) // autoapprove.go
+	case "instructions":
+		return m.instructionsCommand(args) // instructions.go
+	case "commands":
+		return m.commandsCommand(args) // usercommands.go
+	case "skills":
+		return m.skillsCommand(args) // skills.go
+	case "jobs":
+		return m.jobsCommand(args) // jobsview.go
+	case "rewind", "undo":
+		return m.rewindCommand(name == "undo") // rewind.go
 	case "forget":
 		n, err := strconv.Atoi(args)
 		if err != nil || n < 1 {
 			return m.sayLocally(forgetUsage)
 		}
 		return m, submitRules(m.clientName, protocol.RulesRequest{Action: protocol.RulesActionRemove, Number: n})
+	}
+	// A command of the user's or the project's, by a name no built-in has.
+	if c, ok := userCommandNamed(name); ok {
+		return m.runUserCommand(c, args) // usercommands.go
 	}
 	return m.handleGitHubSlash(name, args) // github.go: the GitHub commands, and the unknown one
 }

@@ -101,23 +101,26 @@ type chatMessage struct {
 	// schema, sent because it costs almost nothing and makes a captured request
 	// body readable by a human debugging a loop.
 	Name string `json:"name,omitempty"`
+	// Images go with a USER message: the pictures attached to the question
+	// (images.go). Never stored, never in history; when set, MarshalJSON sends
+	// Content as an array of a text part and image parts.
+	Images []imagePart `json:"-"`
 }
 
-// toolCall is one tool invocation the model requested, rebuilt from its
-// streamed fragments (see toolCallAccumulator).
+// toolCall is one tool invocation the model requested, rebuilt from its streamed fragments (toolCallAccumulator).
 type toolCall struct {
-	ID       string           `json:"id"`
-	Type     string           `json:"type"` // always "function"
-	Function toolCallFunction `json:"function"`
+	ID           string           `json:"id"`
+	Type         string           `json:"type"` // always "function"
+	Function     toolCallFunction `json:"function"`
+	ExtraContent json.RawMessage  `json:"extra_content,omitempty"` // sent back as it came: Gemini 3's thought signature (thoughtsignature_test.go)
 }
 
 type toolCallFunction struct {
 	Name string `json:"name"`
-	// Arguments is a JSON *string* containing a JSON object -- the provider's
-	// encoding, not ours. It is never parsed here: the daemon passes it to the
-	// tool layer, which decides whether it is usable, so a malformed argument
-	// blob becomes a tool error the model can correct rather than a stream
-	// failure that ends the turn.
+	// Arguments is a JSON *string* containing a JSON object -- the provider's encoding,
+	// not ours. It is never parsed here: the daemon passes it to the tool layer, which
+	// decides whether it is usable, so a malformed argument blob becomes a tool error
+	// the model can correct rather than a stream failure that ends the turn.
 	Arguments string `json:"arguments"`
 }
 
@@ -253,6 +256,7 @@ type chatCompletionChunk struct {
 					Name      string `json:"name"`
 					Arguments string `json:"arguments"`
 				} `json:"function"`
+				ExtraContent json.RawMessage `json:"extra_content"`
 			} `json:"tool_calls"`
 		} `json:"delta"`
 		// FinishReason is null on every chunk until the terminal one, where the
@@ -436,7 +440,15 @@ const finishReasonToolCalls = "tool_calls"
 type toolCallAccumulator struct {
 	calls map[int]*accumulatingCall
 	order []int
+	// moved sends a provider index to the slot its latest call was given,
+	// when a second call came under an index already in use (ingest).
+	moved    map[int]int
+	nextSlot int
 }
+
+// movedSlotBase is above any index a provider sends, so a moved call sorts
+// after the ones that kept their index, in the order it arrived.
+const movedSlotBase = 1 << 30
 
 type accumulatingCall struct {
 	id   string
@@ -447,6 +459,8 @@ type accumulatingCall struct {
 	// Providers send it once, on the first fragment for an index; a call that
 	// never got one is structurally incomplete and must not be executed.
 	sawName bool
+	// extra is the provider's extra_content on the call (toolCall.ExtraContent).
+	extra json.RawMessage
 }
 
 func newToolCallAccumulator() *toolCallAccumulator {
@@ -456,11 +470,31 @@ func newToolCallAccumulator() *toolCallAccumulator {
 func (a *toolCallAccumulator) ingest(chunk chatCompletionChunk) {
 	for _, choice := range chunk.Choices {
 		for _, frag := range choice.Delta.ToolCalls {
-			call, ok := a.calls[frag.Index]
+			slot := frag.Index
+			if to, ok := a.moved[slot]; ok {
+				slot = to
+			}
+			call, ok := a.calls[slot]
+			// A NEW ID UNDER AN INDEX ALREADY IN USE IS A NEW CALL. A provider
+			// that sends each call whole and leaves out "index" puts every
+			// parallel call at 0; merged, two calls would be one with two
+			// argument objects run together, refused as incomplete, and the
+			// turn would end. A guard, not an observed failure: it was written
+			// with the Gemini fix below (2026-12-10) without a Gemini stream to
+			// read, and no provider sends a second id for one call.
+			if ok && frag.ID != "" && call.id != "" && frag.ID != call.id && call.sawName {
+				if a.moved == nil {
+					a.moved = map[int]int{}
+				}
+				slot = movedSlotBase + a.nextSlot
+				a.nextSlot++
+				a.moved[frag.Index] = slot
+				ok = false
+			}
 			if !ok {
 				call = &accumulatingCall{}
-				a.calls[frag.Index] = call
-				a.order = append(a.order, frag.Index)
+				a.calls[slot] = call
+				a.order = append(a.order, slot)
 			}
 			if frag.ID != "" {
 				call.id = frag.ID
@@ -473,6 +507,9 @@ func (a *toolCallAccumulator) ingest(chunk chatCompletionChunk) {
 				call.sawName = true
 			}
 			call.args.WriteString(frag.Function.Arguments)
+			if e := frag.ExtraContent; len(e) > 0 && string(e) != "null" {
+				call.extra = append(json.RawMessage(nil), e...)
+			}
 		}
 	}
 }
@@ -530,10 +567,15 @@ func (a *toolCallAccumulator) finish() ([]toolCall, error) {
 		if typ == "" {
 			typ = "function"
 		}
+		var extra json.RawMessage
+		if json.Valid(call.extra) {
+			extra = call.extra // sent back as it came; never invalid JSON in a request body
+		}
 		calls = append(calls, toolCall{
-			ID:       call.id,
-			Type:     typ,
-			Function: toolCallFunction{Name: call.name, Arguments: args},
+			ID:           call.id,
+			Type:         typ,
+			Function:     toolCallFunction{Name: call.name, Arguments: args},
+			ExtraContent: extra,
 		})
 	}
 	return calls, nil

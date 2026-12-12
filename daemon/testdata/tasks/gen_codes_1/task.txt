@@ -1,0 +1,1 @@
+Orders must be paid within 30 minutes of being created. Make orders.Checkout refuse an order created more than 30 minutes before now with a new error code, ORDER_EXPIRED, whose message is "order payment window has expired", and leave that order open. Keep the existing tests passing.

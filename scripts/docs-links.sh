@@ -77,7 +77,7 @@ if [ "$broken" -gt 0 ]; then
 fi
 
 # SCOPE FIRST, RESULT LAST, and the order is load-bearing rather than stylistic:
-# .githooks/pre-push:158 summarises this gate as `tail -1` of its output. A
+# .githooks/pre-push's docs step summarises this gate as `tail -1` of its output. A
 # multi-line note printed after the count therefore replaced "334 links resolve"
 # with whatever fragment happened to land last -- observed once, as
 # `pre-push: ok docs (            claims it says.)`. Every line is also prefixed

@@ -507,18 +507,19 @@ func (d *syncDaemon) askAs(t *testing.T, name string, req protocol.PromptRequest
 	enc, dec, _, closeConn := d.connectAs(t, name)
 	defer closeConn()
 	req.ProtocolVersion = protocol.ProtocolVersion
-	if err := enc.Encode(req); err != nil {
-		t.Fatal(err)
-	}
+	sent := sendAside(enc, req) // response_robustness_test.go: why not enc.Encode here
 	for {
 		var tok protocol.TokenResponse
 		if err := dec.Decode(&tok); err != nil {
-			t.Fatalf("reading the answer: %v", err)
+			t.Fatalf("reading the answer: %v (sending it: %v)", err, <-sent)
 		}
 		if tok.Error != "" {
 			t.Fatalf("the turn failed: %s", tok.Error)
 		}
 		if tok.Done {
+			if err := <-sent; err != nil {
+				t.Fatal(err)
+			}
 			return tok
 		}
 	}

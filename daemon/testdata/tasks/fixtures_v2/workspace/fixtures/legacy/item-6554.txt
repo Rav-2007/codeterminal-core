@@ -1,0 +1,4 @@
+ID: 6554
+NAME: Cedar Box XL
+PRICE: USD 1000.00
+TAGS: sale, red, WOOD

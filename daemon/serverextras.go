@@ -74,6 +74,9 @@ type serverExtras struct {
 	// localFit is the last fit of the code budget into a local model's
 	// context window (localfit.go).
 	localFit localFitState
+	// folds is, per chat, the summary being written ahead of the question that
+	// will need it (fold.go).
+	folds foldCache
 }
 
 // handleConnectOrMCP answers whichever of the two requests serveConn's connect
@@ -92,6 +95,18 @@ type serverExtras struct {
 // and is not logged either. A GitHubRequest (githubrequest.go) followed on
 // 2026-10-15: one of them carries a GitHub token.
 func (s *Server) handleConnectOrMCP(ctx context.Context, enc *json.Encoder, raw json.RawMessage, connectReq protocol.ConnectRequest) {
+	// The names an @ offers (filesrequest.go). Nothing in it is secret; it is
+	// here because this is where requests other than a prompt are answered.
+	if isFilesRequest(raw) {
+		var filesReq protocol.FilesRequest
+		if err := json.Unmarshal(raw, &filesReq); err != nil {
+			s.count(func(c *counters) { c.malformed.Add(1) })
+			s.logger.Print("files request decode error")
+			return
+		}
+		s.handleFiles(ctx, enc, filesReq)
+		return
+	}
 	if isLocalRequest(raw) {
 		var localReq protocol.LocalRequest
 		if err := json.Unmarshal(raw, &localReq); err != nil {
@@ -120,6 +135,18 @@ func (s *Server) handleConnectOrMCP(ctx context.Context, enc *json.Encoder, raw 
 			return
 		}
 		s.handleRules(enc, rulesReq)
+		return
+	}
+	// A project's MOCHIII.md (projectinstructions.go), for the rules' reason:
+	// a write carries the user's own words, which are not logged.
+	if isInstructionsRequest(raw) {
+		var instructionsReq protocol.InstructionsRequest
+		if err := json.Unmarshal(raw, &instructionsReq); err != nil {
+			s.count(func(c *counters) { c.malformed.Add(1) })
+			s.logger.Print("instructions request decode error")
+			return
+		}
+		s.handleInstructions(enc, instructionsReq)
 		return
 	}
 	if !isMCPRequest(raw) {

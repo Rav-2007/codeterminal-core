@@ -18,18 +18,24 @@ eight existing references are written. Where a prefix is needed, use **`TB<n>`**
 
 Every anchor below was verified at HEAD `1013e1b` on 2026-09-14 by reading the named line. `(M)`
 
+> **Re-verified 2026-12-01 at `a93be0b`, by reading each named line again.** Eight of the
+> thirteen anchors had moved: TB1's three, TB2, TB3, TB6, TB7 and TB10. Each now names its
+> function as well as its line, so the next move is visible from the symbol. TB5's three and
+> TB8's two were still exact. No crossing was added or removed: the count of twelve is the
+> owner's ruling, and the crossings this list does not number are in the note under the table.
+
 | # | Crossing | Site | was §1.3 |
 |---|---|---|---|
-| TB1 | peer → daemon control socket | `daemon/server.go:241` accept → `daemon/server.go:276` handleConn; peer identity checked at `daemon/server.go:295` `protocol.AuthorizePeer` | B1 + B2 |
-| TB2 | peer → helper socket | `helper/main.go:197` `protocol.AuthorizePeer` | B3 |
-| TB3 | daemon → completion provider (egress) | `daemon/provider.go:579` POST | B4 |
-| TB4 | provider → daemon (SSE / model output) | `daemon/provider.go` stream path | B5 |
+| TB1 | peer → daemon control socket | `daemon/server.go:317` accept in `Serve` → `daemon/server.go:352` `handleConn`; peer identity checked at `daemon/server.go:371` `protocol.AuthorizePeer` | B1 + B2 |
+| TB2 | peer → helper socket | `helper/main.go:246` `protocol.AuthorizePeer`, in the helper's `handleConn` | B3 |
+| TB3 | daemon → completion provider (egress) | `daemon/providerdialect.go:263` the POST built in `openCompletion`, sent at `daemon/providerdialect.go:273` | B4 |
+| TB4 | provider → daemon (SSE / model output) | `daemon/provider.go` stream path (`streamCompletion`) | B5 |
 | TB5 | model output → filesystem writes | `editapply/editpayload.go:68`, `editapply/editblock.go:59`, `editapply/unifieddiff.go:36` | B6 |
-| **TB6** | **MCP server (stdio subprocess) → daemon** | `daemon/mcp/stdioclient.go:164` | B7 |
-| **TB7** | **LSP server → daemon** | `daemon/lsp_bridge.go:257` | B8 |
+| **TB6** | **MCP server (stdio subprocess) → daemon** | `daemon/mcp/stdioclient.go:296` the bounded transport over the server's stdout, in `startProc` | B7 |
+| **TB7** | **LSP server → daemon** | `daemon/lsp_bridge.go:759` `readLoop` | B8 |
 | TB8 | web content → daemon | `daemon/webfetch.go:207`; SSRF guard at `daemon/webfetch.go:129` `Dialer.Control` | B9 |
 | TB9 | workspace files → index → prompt | `daemon/index_cmd.go`, `daemon/context.go` renderChunk | B10 |
-| TB10 | chunk text → egress (scrub choke) | `daemon/scrub.go:87` | B11 |
+| TB10 | chunk text → egress (scrub choke) | `daemon/scrub.go:134` `scrub` | B11 |
 | TB11 | client → proxy (API-key authz) | `proxy/authcache.go`, `proxy/main.go` | B12 |
 | TB12 | proxy → upstream (ZDR/F1 gate) | `proxy/main.go`, `FuzzZDRRoutingEnforced` | B13 |
 
@@ -41,6 +47,14 @@ entry-point greps, not an exhaustive call graph. Completeness is (U)."* Copying 
 measure it. The twelve `file:line` anchors are `(M)`; that twelve is *all* of them is `(U)`.
 What would settle completeness: an exhaustive call-graph pass from every process entry point to
 every sink, which nobody has done.
+
+> **Noted 2026-12-01, for the owner's ruling, not as a renumbering.** Five crossings were added
+> to the product after 2026-09-14 and are not numbered above: model text → the user's own shell
+> (`run_command`, `daemon/runcommand.go`); remote MCP servers over HTTP
+> (`daemon/mcp/remoteclient.go`); the GitHub API (`daemon/github.go`); reads and writes outside
+> the project (`daemon/outsideread.go`, `editapply/outside.go`); and deleting or moving real
+> files (`daemon/fileops.go`). Whether each becomes a numbered boundary, and so whether the
+> count stays twelve, is the owner's call, as the count of twelve was.
 
 ---
 

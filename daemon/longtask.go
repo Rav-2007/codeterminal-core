@@ -354,6 +354,7 @@ func (s *Server) runLongTask(
 ) (agentResult, error) {
 	run := proposals.task
 	run.usage = usageTallyFrom(ctx)
+	run.ledger.noteSkill(skillTurnOf(ctx).run, skillHowRan) // the skill the user ran the task with (taskexperience.go)
 	if mode := s.cfg.MCP.Correction.resolvedMode(); mode != correctionOff && run.judge == nil {
 		run.judge = newCorrectionJudge(mode)
 		run.judge.attempts = s.cfg.MCP.Correction.resolvedAttempts()
@@ -433,7 +434,11 @@ func (s *Server) runLongTask(
 	// a Done to, and that is exactly when the saved state matters most: it is
 	// what /task resume carries on from.
 	stopped := func(err error) (agentResult, error) {
-		finish(protocol.TaskStateStopped, "you stopped the task; it is saved, and /task resume carries on")
+		detail := "you stopped the task; it is saved, and /task resume carries on"
+		if s.shutdownContext().Err() != nil { // Mochiii shutting down, not the user (taskoffer.go)
+			detail = taskInterruptedStop
+		}
+		finish(protocol.TaskStateStopped, detail)
 		run.save(proposals, s.logger.Printf)
 		return agentResult{FinalText: text.String(), Iterations: combined.Iterations}, err
 	}
@@ -471,7 +476,7 @@ func (s *Server) runLongTask(
 			run.judge.segment = segment
 		}
 		res, err := s.runAgentLoop(ctx, turnStart, registry, model, run.ledger.Mode,
-			s.withRulesBesideTheQuestion(run.segmentMessages(system, history, segment, closing)), routing, appr,
+			s.withRulesBesideTheQuestionIn(ctx, run.segmentMessages(system, history, segment, closing)), routing, appr,
 			onToken, onActivity, segmentProvider, onReasoning, onDegraded, nil, ledger)
 		run.shrunk = ledger.shrunk
 
@@ -649,7 +654,14 @@ func (s *Server) reapplyTaskDiff(run *taskRun, p *proposalSink) []string {
 	var notes []string
 	for _, b := range blocks {
 		rel := filepath.FromSlash(b.FilePath)
-		if current, exists, err := st.readCopyFile(rel, 0); err == nil && exists {
+		// Read to maxFileSize (readCopyFile). A file past it, or no longer a
+		// plain file, is reported and left alone: apply would read all of it.
+		current, exists, err := st.readCopyFile(rel, maxFileSize)
+		if err != nil {
+			notes = append(notes, fmt.Sprintf("%s (%v)", b.FilePath, err))
+			continue
+		}
+		if exists {
 			have := string(current)
 			if (b.Search == "" && have == b.Replace) ||
 				(b.Replace != "" && b.Search != "" && strings.Contains(have, b.Replace) && !strings.Contains(have, b.Search)) {
@@ -695,8 +707,11 @@ func (s *Server) openTaskRun(req protocol.PromptRequest, goal string, now time.T
 			l.addNote(note)
 		}
 		// HOW THE LAST RUN ENDED is kept before it is cleared: a run that
-		// resumes a stuck task should know it was stuck, and why.
-		if l.State != "" && l.State != protocol.TaskStateRunning {
+		// resumes a stuck task should know it was stuck, and why -- and one
+		// that resumes an interrupted task, that it was (taskoffer.go).
+		if s.taskInterrupted(l) {
+			l.PriorStop = taskInterruptedStop
+		} else if l.State != "" && l.State != protocol.TaskStateRunning {
 			l.PriorStop = l.State
 			if l.Detail != "" {
 				l.PriorStop += ": " + truncateRunes(l.Detail, 300)
@@ -722,7 +737,7 @@ func (s *Server) releaseTask(run *taskRun) {
 // like normalizeMode: an action it does not know is not treated as a default.
 func validTaskRequest(req protocol.PromptRequest) error {
 	switch req.TaskAction {
-	case "", protocol.TaskActionResume, protocol.TaskActionReview, protocol.TaskActionDiscard:
+	case "", protocol.TaskActionResume, protocol.TaskActionReview, protocol.TaskActionDiscard, protocol.TaskActionReviewed, protocol.TaskActionSkill:
 	default:
 		return fmt.Errorf("unknown task action %q (want resume, review or discard)", req.TaskAction)
 	}
@@ -736,7 +751,7 @@ func validTaskRequest(req protocol.PromptRequest) error {
 // a saved task's changes through the ordinary edit review, and discard deletes
 // the task. It reports whether the request was one of them.
 func (s *Server) serveTaskAction(enc *json.Encoder, req protocol.PromptRequest) bool {
-	if req.TaskAction != protocol.TaskActionReview && req.TaskAction != protocol.TaskActionDiscard {
+	if req.TaskAction != protocol.TaskActionReview && req.TaskAction != protocol.TaskActionDiscard && req.TaskAction != protocol.TaskActionReviewed {
 		return false
 	}
 	fail := func(err error) {
@@ -760,6 +775,9 @@ func (s *Server) serveTaskAction(enc *json.Encoder, req protocol.PromptRequest) 
 	if _, running := s.runningTasks.Load(l.ID); running {
 		fail(fmt.Errorf("task %s is running; stop it first", l.ID))
 		return true
+	} else if req.TaskAction == protocol.TaskActionReviewed {
+		s.answerTaskReviewed(enc, req, realRoot, l, fail)
+		return true
 	}
 	say := func(text string) {
 		_ = enc.Encode(protocol.TokenResponse{ProtocolVersion: protocol.ProtocolVersion, Token: text})
@@ -782,11 +800,11 @@ func (s *Server) serveTaskAction(enc *json.Encoder, req protocol.PromptRequest) 
 	for _, b := range blocks {
 		files[b.FilePath] = true
 	}
-	text := fmt.Sprintf("Task %s (%s) is %s after %d segment(s): %d change(s) to %d file(s).",
-		l.ID, l.Mode, l.State, l.Segments, len(blocks), len(files))
+	text := fmt.Sprintf("Task %s (%s) %s after %d segment(s): %d change(s) to %d file(s).",
+		l.ID, l.Mode, s.taskStandsAs(l), l.Segments, len(blocks), len(files))
 	if len(blocks) == 0 {
-		text = fmt.Sprintf("Task %s (%s) is %s after %d segment(s), and has no changes to review.",
-			l.ID, l.Mode, l.State, l.Segments)
+		text = fmt.Sprintf("Task %s (%s) %s after %d segment(s), and has no changes to review.",
+			l.ID, l.Mode, s.taskStandsAs(l), l.Segments)
 	}
 	if l.Summary != "" {
 		text += "\n\n" + l.Summary
@@ -805,6 +823,9 @@ func (s *Server) serveTaskAction(enc *json.Encoder, req protocol.PromptRequest) 
 		}
 	}
 	st := l.status(taskBudget{}, l.Spent, l.Segments)
+	if s.taskInterrupted(l) { // not "running": a client would draw a task in progress (taskoffer.go)
+		st.State, st.Detail = protocol.TaskStateStopped, taskInterruptedStop
+	}
 	_ = enc.Encode(protocol.TokenResponse{ProtocolVersion: protocol.ProtocolVersion, Done: true,
 		EditProposals: editProposalsFromBlocks(blocks), WorkingCopy: wc, TaskStatus: &st})
 	return true

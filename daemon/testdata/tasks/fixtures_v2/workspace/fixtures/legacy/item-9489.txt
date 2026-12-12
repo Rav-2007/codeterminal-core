@@ -1,0 +1,4 @@
+ID: 9489
+NAME: Clay Pot
+PRICE: 0.99 USD
+TAGS: SALE

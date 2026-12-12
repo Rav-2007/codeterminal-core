@@ -10,6 +10,7 @@ import (
 	"sort"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"mochiii/editapply"
 	"mochiii/protocol"
@@ -83,7 +84,60 @@ type stagedWorkspace struct {
 	// offeredByCommand is netChanges' account of it: the offered files a
 	// command changed, each with its command, for WorkingCopyInfo.ByCommand.
 	offeredByCommand []string
-	reshaped         int // deletes, moves and restores of the real project followed (stage_fileops.go)
+	// byScript is every NEW file a skill's script made that netChanges offers,
+	// and the script that made it (noteScriptOutputs). Only run_skill_script
+	// fills it: a skill's script exists to make its output, a build's new files
+	// are its leftovers, and those stay "created by a command, not offered".
+	// Never `touched`, which says an edit tool wrote the file.
+	byScript map[string]string
+	reshaped int // deletes, moves and restores of the real project followed (stage_fileops.go)
+}
+
+// A turn's skill scripts may offer at most this many new files, each text of
+// at most maxScriptOutputBytes.
+const (
+	maxScriptOutputs     = 16
+	maxScriptOutputBytes = 1 << 20
+)
+
+// noteScriptOutputs records what a skill's script (label) changed, as a
+// command's (noteCommandChanges), and which of the NEW files it made netChanges
+// will offer: text, not covered by .gitignore, at most maxScriptOutputs a turn.
+// It returns those offered and those not, each with why.
+func (st *stagedWorkspace) noteScriptOutputs(before map[string]stagedState, label string) (offered, notOffered []string) {
+	st.noteCommandChanges(before, label)
+	if st.byScript == nil {
+		st.byScript = map[string]string{}
+	}
+	ignore := newGitignoreMatcher(st.root)
+	now := st.fileStates()
+	var made []string
+	for rel := range now {
+		_, existed := before[rel]
+		_, known := st.manifest[rel]
+		if _, noted := st.byScript[rel]; existed || known || noted || st.touched[rel] {
+			continue
+		}
+		made = append(made, rel)
+	}
+	sort.Strings(made)
+	for _, rel := range made {
+		slash := filepath.ToSlash(rel)
+		switch data, _, err := st.readCopyFile(rel, maxScriptOutputBytes); {
+		case ignoredPath(ignore, rel):
+			notOffered = append(notOffered, slash+" (.gitignore covers it)")
+		case now[rel].size > maxScriptOutputBytes:
+			notOffered = append(notOffered, slash+" (larger than 1 MB)")
+		case err != nil || strings.ContainsRune(string(data), 0) || !utf8.Valid(data):
+			notOffered = append(notOffered, slash+" (not text)")
+		case len(st.byScript) >= maxScriptOutputs:
+			notOffered = append(notOffered, fmt.Sprintf("%s (a turn's scripts offer at most %d new files)", slash, maxScriptOutputs))
+		default:
+			st.byScript[rel] = label
+			offered = append(offered, slash)
+		}
+	}
+	return offered, notOffered
 }
 
 // stagedState is what fileStates records of one file: enough to tell that a
@@ -370,8 +424,19 @@ func (st *stagedWorkspace) apply(block editapply.EditBlock) (*editapply.Prepared
 // one. Every by-name read, write and removal in the copy goes through these.
 
 // readCopyFile reads one regular file of the copy, refusing one larger than max
-// (0: no bound). exists is false when there is no such file.
+// bytes. exists is false when there is no such file.
+//
+// ALWAYS BOUNDED, AND BY THE READ (2026-12-09). max was optional, "0: no bound",
+// and three callers took that: checkpoint's snapshots (which sandbox_exec and
+// run_command reach too, through the snapshot a passing check keeps), a resumed
+// task's re-applied edits, and the spec's ticks. A command can make a file of
+// any size in the copy, and a sparse one costs no disk, so the next of those
+// read all of it into memory. Lstat's size is the first refusal; a file that
+// grows after it is read only to max+1 bytes, and refused.
 func (st *stagedWorkspace) readCopyFile(rel string, max int64) (data []byte, exists bool, err error) {
+	if max <= 0 {
+		return nil, false, fmt.Errorf("reading %s from the working copy without a size bound", filepath.ToSlash(rel))
+	}
 	root, err := os.OpenRoot(st.root)
 	if err != nil {
 		return nil, false, err
@@ -387,11 +452,22 @@ func (st *stagedWorkspace) readCopyFile(rel string, max int64) (data []byte, exi
 	if !info.Mode().IsRegular() {
 		return nil, false, fmt.Errorf("%s is no longer a regular file in the working copy", filepath.ToSlash(rel))
 	}
-	if max > 0 && info.Size() > max {
+	if info.Size() > max {
 		return nil, false, fmt.Errorf("%s is larger than %d bytes", filepath.ToSlash(rel), max)
 	}
-	data, err = root.ReadFile(rel)
-	return data, err == nil, err
+	f, err := root.Open(rel)
+	if err != nil {
+		return nil, false, err
+	}
+	defer func() { _ = f.Close() }() // read-only
+	data, err = io.ReadAll(io.LimitReader(f, max+1))
+	if err != nil {
+		return nil, false, err
+	}
+	if int64(len(data)) > max {
+		return nil, false, fmt.Errorf("%s is larger than %d bytes", filepath.ToSlash(rel), max)
+	}
+	return data, true, nil
 }
 
 // writeCopyFile replaces one file of the copy.
@@ -475,7 +551,7 @@ func (st *stagedWorkspace) netChanges() (blocks []editapply.EditBlock, notOffere
 		}
 		was, known := st.manifest[rel]
 		if !known {
-			if !st.touched[rel] {
+			if !st.touched[rel] && st.byScript[rel] == "" {
 				note(slash + ": created by a command, not offered")
 				continue
 			}
@@ -485,6 +561,10 @@ func (st *stagedWorkspace) netChanges() (blocks []editapply.EditBlock, notOffere
 			}
 			if _, err := os.Lstat(filepath.Join(st.real, rel)); err == nil {
 				note(slash + ": created in the copy, but a file with that name appeared in the project meanwhile; not offered")
+				continue
+			}
+			if !st.touched[rel] && (strings.ContainsRune(string(content), 0) || !utf8.Valid(content)) {
+				note(slash + ": a script made it, and it is not text; not offered")
 				continue
 			}
 			blocks = append(blocks, editapply.EditBlock{FilePath: slash, Search: "", Replace: string(content)})
@@ -682,7 +762,7 @@ func lineHunks(a, b []string) []lineHunk {
 // writes one new Markdown file, reviewed as a proposal), and a config that
 // switched it off.
 func (s *Server) workingCopySource(mode string) string {
-	if isPlanMode(mode) || isSpecMode(mode) || s.cfg == nil || s.cfg.MCP.NoWorkingCopy {
+	if isPlanMode(mode) || isDocMode(mode) || s.cfg == nil || s.cfg.MCP.NoWorkingCopy {
 		return ""
 	}
 	root, err := s.realWorkspaceRoot()
@@ -704,7 +784,7 @@ func (s *Server) newTurnSink(mode string, spec *activeSpec, messages []chatMessa
 	sink := &proposalSink{
 		stageFrom: s.workingCopySource(mode),
 		spec:      spec,
-		specOnly:  isSpecMode(mode),
+		docMode:   docModeOf(mode),
 		checking:  isCheckMode(mode),
 		building:  isBuildMode(mode),
 	}

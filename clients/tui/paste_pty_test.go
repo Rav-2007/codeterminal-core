@@ -174,19 +174,38 @@ func TestAMultiLinePasteIsOneQuestionInARealTerminal(t *testing.T) {
 	}
 }
 
+// A TERMINAL WITHOUT BRACKETED PASTE writes a paste as typing: the text and
+// its newlines as one stream of keys (2026-12-10, a user's screenshot: the
+// article's first paragraph was sent alone). typedpaste.go.
+func TestAPasteSentAsTypingIsOneQuestionInARealTerminal(t *testing.T) {
+	sc, master, prompts := startTUIRecording(t)
+	_, _ = master.Write([]byte("first paragraph.\r\rsecond paragraph.\rthird line"))
+	noPromptFor(t, prompts, 1500*time.Millisecond, "a typed paste's newlines")
+	if !sc.waitFor("third line", 5*time.Second) {
+		t.Fatalf("the paste is not in the prompt. Screen:\n%s", sc.text())
+	}
+	_, _ = master.Write([]byte("\r"))
+	got := onePrompt(t, prompts)
+	for _, part := range []string{"first paragraph.", "second paragraph.", "third line"} {
+		if !strings.Contains(got, part) {
+			t.Errorf("the question lost %q: %q", part, got)
+		}
+	}
+}
+
 func TestA50KBPasteIsCutToTheBoxAndSaysSoInARealTerminal(t *testing.T) {
 	sc, master, prompts := startTUIRecording(t)
 	big := strings.Repeat(strings.Repeat("0123456789abcdef", 4)+"\n", 788) // 51,220 characters
 	_, _ = master.Write([]byte("\x1b[200~" + big + "\x1b[201~"))
 	noPromptFor(t, prompts, 2*time.Second, "a 50 KB paste")
-	noticed := sc.waitFor("pasted text was cut to 4,000 characters", 10*time.Second)
+	noticed := sc.waitFor("pasted text was cut to 32,000 characters", 10*time.Second)
 	_, _ = master.Write([]byte("\r"))
 	got := onePrompt(t, prompts)
 	if !noticed {
 		t.Errorf("a 50 KB paste was cut to %d characters without a word (cut seen: %v, kept seen: %v)", len([]rune(got)),
 			strings.Contains(sc.text(), "cut"), strings.Contains(sc.text(), "kept the first"))
 	}
-	if n := len([]rune(got)); n != 4000 {
-		t.Errorf("the question is %d characters; the box holds 4,000", n)
+	if n := len([]rune(got)); n != promptCharLimit {
+		t.Errorf("the question is %d characters; the box holds 32,000", n)
 	}
 }

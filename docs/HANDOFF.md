@@ -59,6 +59,13 @@ plan without one, it is the current plan.
   `gh run list -R Rav-i24/Mochiii --branch main --limit 3` rather than reading a
   run id here. The scheduled retrieval eval reports `skipped` on a push run,
   which is correct and not a failure.
+
+  > **Corrected 2026-12-01.** Two things in the bullets above have changed. Work
+  > reaches `main` by pull request, not by fast-forward: `main` requires a pull
+  > request, one approval and four green checks ([`TESTING.md`](TESTING.md)). And CI
+  > runs on this checkout's `origin`, `Rav-2007/codeterminal-core`, so run
+  > `gh run list --branch main --limit 3` from inside it; `Rav-i24/Mochiii` is the
+  > `fork` remote, not where CI runs.
 - **The last pass measured the project at ~77% engineering robustness and ~27%
   product readiness.** That split is still the whole story: the code is stronger
   than most shipped commercial software, and nobody outside this machine can
@@ -104,6 +111,9 @@ plan without one, it is the current plan.
   > code execution for three and a half weeks after the fix shipped. A register
   > that overstates what is open costs the same as one that understates it, and
   > it costs the most at the top of the reading order.
+
+  > **Corrected 2026-12-01.** The active plan is now [`ROADMAP.md`](ROADMAP.md). The
+  > packaging plan named above shipped, and carries a **⛔ SUPERSEDED** banner.
 
 ---
 
@@ -197,6 +207,14 @@ held to safety-critical engineering standards.
   in-process tools (confined, never writes); Lane B is a stdio subprocess with
   the user's full privileges (**unconfined**, requires `acknowledged_unconfined:
   true` typed by hand, every call human-approved and digest-bound).
+
+  > **Corrected 2026-12-01.** Agent mode ships on (the built-in configuration sets
+  > `mcp.enabled: true`). Lane A does write, after a question each time: delete,
+  > move and restore, and the two command tools. A Lane B call runs without a
+  > question when the user's config sets that tool to `allow`, or when the
+  > terminal's auto-approve is on. The current architecture is
+  > [`ARCHITECTURE.md`](ARCHITECTURE.md); each control's state is in
+  > [`IMPLEMENTATION_STATUS.md`](IMPLEMENTATION_STATUS.md).
 - **Inference routing** — two paths to OpenRouter: direct (`daemon/provider.go`)
   and a managed proxy (`proxy/main.go`, on Railway). Both send `zdr:true`,
   `data_collection:"deny"`, `allow_fallbacks:true`, `ignore:["DeepInfra"]`.

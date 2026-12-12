@@ -339,12 +339,28 @@ var notYetPorted = map[string]string{
 	// to save through until /history itself is ported, and goes with it.
 	"save":   "the short form of /history save; ported together with /history",
 	"resume": "the short form of /history resume (2026-10-05); ported together with /history",
+	// MOCHIII.md (2026-12-01): the daemon uses a file the user trusted for every
+	// client's turns; asking, showing a change and /instructions are terminal-first.
+	"instructions": "a trusted MOCHIII.md reaches every client's turns; asking whether to use it, the change notice and /instructions come to VS Code next",
+	// Your own commands from .md files (2026-12-01): read and run by the
+	// terminal client; the extension reads them after its 0.2.0 overhaul.
+	"commands": "user commands from .md files are read by the terminal client; the extension gets them next",
+	"skills":   "the daemon gives every client's turns the skills and read_skill; /skills, which lists, runs, writes and imports them, is the terminal's until the extension's Skills page manages them",
 	// Long tasks (daemon/longtask.go) are terminal-first by the owner's
 	// decision (2026-09-30): the daemon side is client-neutral, and VS Code has
 	// no task meter or /task review yet.
 	"task": "long tasks are terminal-first (owner, 2026-09-30); VS Code gets them when it is ported",
 	"provider": "the provider list is the terminal client's setup screen (2026-10-11), opened by its own " +
 		"name since 2026-10-12; the extension has no such screen yet, and its /connect takes a key only",
+	// Scheduled jobs (2026-12-10) are the terminal's by the owner's decision:
+	// `mochiii jobs` makes them, and /jobs reads their runs. Windows comes
+	// before the extension.
+	"jobs": "scheduled jobs are terminal-first (owner, 2026-12-10); the extension gets /jobs after Windows has jobs",
+	// Rewind (2026-12-11) is the terminal plan's PR 6, terminal only by its
+	// approved scope: the extension applies its edits through its own review,
+	// whose sessions it would have to record the same way first.
+	"rewind": "terminal-first by the approved plan (2026-11-27): the extension's review would record its backup sessions first",
+	"undo":   "terminal-first with /rewind, which it is a short form of",
 }
 
 // longTaskAheadOfVSCode are commands both clients have, which the TUI now runs
@@ -691,7 +707,7 @@ func TestUnknownCommandRuleAgreesAcrossClients(t *testing.T) {
 // because this exact line drifted between the clients: the TUI's was corrected
 // when the vector was fixed and the VS Code copy went on recommending it.
 func TestInitChecklistDoesNotRecommendARelativeConfig(t *testing.T) {
-	text := formatInitChecklist("/some/workspace")
+	text := formatInitChecklist("/some/workspace", "Project instructions: none")
 	if strings.Contains(text, "--config ./") || strings.Contains(text, "--config .\\") {
 		t.Fatalf("/init tells the user to pass a relative --config, which resolves against "+
 			"whatever directory they happen to be in, and `mcp list` STARTS the servers a "+

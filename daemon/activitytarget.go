@@ -94,7 +94,7 @@ func activityTarget(server, tool, arguments string) string {
 		if line, ok := num("line"); ok && t != "" {
 			t += fmt.Sprintf(":%d", line)
 		}
-	case "search_code", "web_search":
+	case "search_code", "web_search", builtinRecallName:
 		t = quoted(str("query"))
 	case "grep":
 		t = within(quoted(str("pattern")), str("path"))
@@ -104,6 +104,10 @@ func activityTarget(server, tool, arguments string) string {
 		t = str("command")
 	case "web_fetch":
 		t = str("url")
+	case builtinReadSkillName:
+		t = strings.TrimSpace(str("name") + " " + str("file"))
+	case builtinRunSkillScriptName:
+		t = strings.Trim(str("skill")+"/"+str("script"), "/")
 	case "rename_symbol":
 		if from, to := str("symbol"), str("new_name"); from != "" && to != "" {
 			t = from + " → " + to

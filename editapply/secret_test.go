@@ -94,6 +94,26 @@ func TestMatchesSecretName(t *testing.T) {
 		{"item3/pkcs12", "identity.pkcs12", true},
 		{"item3/private_key", "my_private_key.txt", true},
 		{"item3/id_token", "jwt_id_token.json", true},
+
+		// ---- 2026-11-30 red-team F5 — more env files + terraform vars ----
+		// Conservative: only unambiguous secret-dotfiles. Config files that
+		// merely CONTAIN a secret (docker-compose.yml, database.yml, settings.py)
+		// stay editable and rely on content scrubbing.
+		{"f5/prod_env", "prod.env", true},
+		{"f5/app_env", "app.env", true},
+		{"f5/dot_env_still", ".env", true}, // *.env must still match .env itself
+		{"f5/envrc", ".envrc", true},
+		{"f5/tfvars", "terraform.tfvars", true},
+		{"f5/tfvars_prefixed", "prod.tfvars", true},
+		{"f5/tfvars_json", "secrets.tfvars.json", true},
+		{"f5/case_ENVRC", ".ENVRC", true},
+		// false-positive guards: these stay allowed (editable)
+		{"f5/neg_compose", "docker-compose.yml", false},
+		{"f5/neg_database_yml", "database.yml", false},
+		{"f5/neg_settings_py", "settings.py", false},
+		{"f5/neg_environment_ts", "environment.ts", false}, // ends "ment", not ".env"
+		{"f5/neg_prevent_go", "prevent.go", false},
+		{"f5/neg_tfvars_tf", "variables.tf", false}, // not *.tfvars
 	}
 
 	for _, c := range cases {

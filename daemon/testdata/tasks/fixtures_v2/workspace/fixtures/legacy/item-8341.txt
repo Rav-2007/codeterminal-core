@@ -1,0 +1,4 @@
+ID: 8341
+NAME: Wool Scarf
+PRICE: USD 12.50
+TAGS: widget

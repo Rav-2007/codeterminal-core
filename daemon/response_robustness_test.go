@@ -87,9 +87,7 @@ func runPromptTurn(t *testing.T, srv *Server, req protocol.PromptRequest) (proto
 	}
 
 	req.ProtocolVersion = protocol.ProtocolVersion
-	if err := enc.Encode(req); err != nil {
-		t.Fatalf("encoding prompt: %v", err)
-	}
+	sent := sendAside(enc, req)
 
 	var responses []protocol.TokenResponse
 	for {
@@ -104,7 +102,27 @@ func runPromptTurn(t *testing.T, srv *Server, req protocol.PromptRequest) (proto
 	}
 	clientConn.Close()
 	<-done
+	if err := <-sent; err != nil && len(responses) == 0 {
+		t.Fatalf("encoding prompt: %v", err)
+	}
 	return hs, responses
+}
+
+// sendAside writes v on enc from a goroutine, and returns what the write
+// returned once it has.
+//
+// ON A net.Pipe A WRITE WAITS UNTIL THE OTHER SIDE HAS READ ALL OF IT, and the
+// daemon writes its handshake as one JSON line. A json.Decoder whose first
+// 512-byte read ends exactly where the object does returns the object and
+// leaves the newline unread, so the daemon's write is still waiting when the
+// client starts writing its request, and each waits on the other until a
+// deadline. A socket buffers the newline, so only the tests could hang: it was
+// found 2026-12-01, when one more feature name made a test's handshake 513
+// bytes. A helper that writes right after reading a handshake writes from here.
+func sendAside(enc *json.Encoder, v any) <-chan error {
+	sent := make(chan error, 1)
+	go func() { sent <- enc.Encode(v) }()
+	return sent
 }
 
 func robustnessServer(t *testing.T, apiBase, workspace string, mem *MemoryStore) *Server {

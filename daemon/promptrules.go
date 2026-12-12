@@ -157,12 +157,68 @@ func (s *Server) withoutUnofferedWebRules(messages []chatMessage, webAvailable b
 	return trimmed
 }
 
-// turnContext is applyTurnContext for an agent loop: the web rules left out
-// when no web tool is on this loop's menu, then the date note and the
-// pre-flight directive. Both the agent loop and the production-menu eval's
-// builder call it, so the request the eval measures is the one the loop sends.
-func (s *Server) turnContext(messages []chatMessage, webAvailable bool, now time.Time) ([]chatMessage, bool) {
-	return applyTurnContext(s.withoutUnofferedWebRules(messages, webAvailable), webAvailable, now)
+// turnContext is applyTurnContext for an agent loop given its menu: the web
+// rules left out when no web tool is on it, the edit-block format when the
+// edit tool is (editBlockRuleOpenings), then the date note and the pre-flight
+// directive. Both the agent loop and the production-menu eval's builder call
+// it, so the request the eval measures is the one the loop sends.
+func (s *Server) turnContext(messages []chatMessage, tools []toolSpec, now time.Time) ([]chatMessage, bool) {
+	webAvailable := webToolOffered(tools)
+	messages = s.withoutUnofferedWebRules(messages, webAvailable)
+	return applyTurnContext(s.withoutEditBlockRules(messages, editToolOffered(tools)), webAvailable, now)
+}
+
+// THE EDIT-BLOCK FORMAT, SENT ONLY WHEN THE EDIT TOOL IS NOT ON THE MENU.
+//
+// Four paragraphs of prompts/system.txt teach the SEARCH/REPLACE blocks a
+// plain chat answer proposes a change with: 1,203 characters, about 300
+// tokens, on every call of an agent turn. MEASURED 2026-12-10 with a recording
+// provider, against a 12,282-character system message. An agent that has
+// propose_edit makes its changes with it, and the first of the four ("output
+// it as one or more edit blocks") tells it to do the opposite. A turn whose
+// menu has no edit tool (a read-only mode) keeps them: there a block in the
+// answer is still the way to show a change. Decided once per loop, like the
+// web rules, so every call of a turn sends the same system message.
+var editBlockRuleOpenings = []string{
+	"When you propose a change to a file, output it as one or more edit blocks",
+	"Each edit block has this exact format",
+	"path: relative/path/to/file.go",
+	"Rules for edit blocks:",
+}
+
+// editToolOffered reports whether propose_edit is on the menu.
+func editToolOffered(tools []toolSpec) bool {
+	for _, t := range tools {
+		if t.Function.Name == mcpBuiltinQualified(builtinProposeEditName) {
+			return true
+		}
+	}
+	return false
+}
+
+// withoutEditBlockRules is messages with the edit-block paragraphs taken out
+// of the system message when the edit tool is offered and the system prompt is
+// the built-in one; messages otherwise, untouched. Never the caller's slice.
+func (s *Server) withoutEditBlockRules(messages []chatMessage, editToolAvailable bool) []chatMessage {
+	if !editToolAvailable || s.systemPrompt != defaultSystemPrompt || len(messages) == 0 || messages[0].Role != "system" {
+		return messages
+	}
+	trimmed := make([]chatMessage, len(messages))
+	copy(trimmed, messages)
+	trimmed[0].Content = withoutEditBlockFormat(trimmed[0].Content)
+	return trimmed
+}
+
+// withoutEditBlockFormat is text without the paragraphs editBlockRuleOpenings name.
+func withoutEditBlockFormat(text string) string {
+	return withoutParagraphs(text, func(p string) bool {
+		for _, opening := range editBlockRuleOpenings {
+			if strings.HasPrefix(p, opening) {
+				return true
+			}
+		}
+		return false
+	})
 }
 
 // holdsRetrievedContext reports whether any message of a request carries a

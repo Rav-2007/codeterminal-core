@@ -1,0 +1,1 @@
+Customers now have a tier, "standard" or "gold". Add a tier column to the customers table and a Tier field to store.Customer, saved by SaveCustomer and read back by LoadCustomer; a customer saved without a tier reads back as "standard". Keep the existing tests passing.

@@ -149,7 +149,9 @@ func TestBuiltinListDirectory_DoesNotMaterialiseEveryEntry(t *testing.T) {
 // this guard passed. A gate that only recognises the convenience spelling of
 // the thing it forbids is the shape this whole pass exists to find, so the
 // count-less spelling is named too.
-var unboundedReaders = []string{"os.ReadFile(", "os.ReadDir(", "ReadDir(-1)"}
+// ".ReadFile(" is os.ReadFile and the same read through a handle: os.Root's,
+// fs.ReadFile (2026-12-09, when readCopyFile's root.ReadFile was found unbounded).
+var unboundedReaders = []string{".ReadFile(", "os.ReadDir(", "ReadDir(-1)"}
 
 // builtinToolSurface is the set of files implementing tools a model can call
 // with a path of its choosing. Listed rather than globbed so that adding a new
@@ -159,6 +161,17 @@ var unboundedReaders = []string{"os.ReadFile(", "os.ReadDir(", "ReadDir(-1)"}
 var builtinToolSurface = []string{
 	"mcpbuiltin.go",
 	"mcp_ast_edit.go",
+	// read_skill (2026-12-05): every read is io.LimitReader at maxSkillBytes
+	// inside an os.Root, and the folder listings are ReadDir(n) bounded.
+	"skills.go",
+	// run_skill_script (2026-12-08): the skill's files are read with
+	// io.LimitReader at maxSkillBytes inside its os.Root; the sweep's listing is
+	// ReadDir(n) bounded; the output is runConfined's tailBuffer.
+	"skillscript.go",
+	// recall (2026-12-08): the task folder is listed with readDirBounded at
+	// maxTaskDirEntries, each ledger read at 1 MB (loadTaskLedger) and each
+	// review record at 4 KB (loadTaskReview).
+	"recall.go",
 	// Added 2026-09-15, after TestBuiltinToolSurfaceListIsComplete derived the
 	// set from the registry and found these three absent. Each was traced to the
 	// end of its allocation chain before being added, and each is clean -- but
@@ -199,6 +212,29 @@ var builtinToolSurface = []string{
 	// Added 2026-10-15 with find_files. It reads no file's contents: it walks
 	// names, as grep's walk does, bounded by findFilesMaxWalked.
 	"findfiles.go",
+	// Added 2026-12-09, when the completeness test below derived its files from
+	// every mode's tools (everyBuiltin) and named these six: each is a tool only
+	// a long task, or spec and build, is offered, so grep.go's 2026-10-08 note
+	// held for all of them. Traced before listing:
+	//   longtask.go    record_finding checks its evidence with readBoundedFile at
+	//                  maxBuiltinReadBytes (unverifiedEvidence, spec.go);
+	//                  finish_task reads the task's own state; a resume's
+	//                  re-applied edits read the copy to maxFileSize.
+	//   checkpoint.go  each changed file of the copy to maxCheckpointBytes. It
+	//                  was unbounded (readCopyFile's "0: no bound") until the
+	//                  walk here, given root.ReadFile, found it the same day.
+	//   githistory.go  git's output into a headBuffer at gitHistoryMaxBytes.
+	//   rename.go      readBoundedFile at maxFileSize; its language server is
+	//                  mcp_lsp.go's case (R1.24/TB7).
+	//   investigate.go no read of its own: a sub-run of the read tools.
+	//   spec.go        update_tasks and record_criterion: loadSpec at
+	//                  maxSpecBytes, the copy's spec to maxFileSize.
+	"longtask.go",
+	"checkpoint.go",
+	"githistory.go",
+	"rename.go",
+	"investigate.go",
+	"spec.go",
 }
 
 // TestBuiltinToolSurfaceBoundsItsReads is the CLASS guard, and it exists
@@ -326,7 +362,7 @@ func TestBuiltinToolSurfaceListIsComplete(t *testing.T) {
 	}
 
 	s := builtinTestServer(t)
-	tools := s.builtinTools(&proposalSink{}, "")
+	tools := everyBuiltin(t, s) // every mode's, so a long task's tools are derived too (builtinmodes_test.go)
 	if len(tools) == 0 {
 		t.Fatal("vacuity floor: no built-ins registered, so nothing was derived")
 	}
