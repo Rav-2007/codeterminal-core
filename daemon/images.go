@@ -355,14 +355,12 @@ func (s *Server) imageAt(root string, rootErr error, typed string) imageCandidat
 }
 
 // readImages reads and prepares the candidates, and reports each.
-func readImages(cands []imageCandidate, whyNot string) ([]imagePart, []protocol.AttachedFile) {
+func readImages(cands []imageCandidate) ([]imagePart, []protocol.AttachedFile) {
 	var parts []imagePart
 	var report []protocol.AttachedFile
 	for _, c := range cands {
 		r := protocol.AttachedFile{Path: c.shown, Kind: attachedKindImage}
 		switch {
-		case whyNot != "":
-			r.Refused = whyNot
 		case c.why != "":
 			r.Refused = c.why
 		case len(parts) == maxImagesPerQuestion:
@@ -397,20 +395,15 @@ func readImages(cands []imageCandidate, whyNot string) ([]imagePart, []protocol.
 
 // withImages puts the pictures a question names into its message -- the last
 // user message, the question -- and tells the client what it did with each.
-// A /team pipeline and a long task take none, and say so.
+// A /team pipeline and a long task build their own messages, and take the
+// pictures from this one (questionImages): every phase, and every segment of a
+// task's run, sees them (2026-12-11).
 func (s *Server) withImages(ctx context.Context, enc *json.Encoder, req protocol.PromptRequest, messages []chatMessage) []chatMessage {
 	cands := s.imageCandidates(req.Attached)
 	if len(cands) == 0 {
 		return messages
 	}
-	whyNot := ""
-	switch {
-	case len(req.Pipeline) > 0:
-		whyNot = "a /team run takes no images yet: ask without /team"
-	case isLongTaskMode(req.Mode) || req.Task != "":
-		whyNot = "a long task takes no images yet"
-	}
-	parts, report := readImages(cands, whyNot)
+	parts, report := readImages(cands)
 	if err := enc.Encode(protocol.TokenResponse{ProtocolVersion: protocol.ProtocolVersion,
 		TokenExtras: protocol.TokenExtras{Attached: report}}); err != nil {
 		s.logger.Printf("attached images notice write error: %v", err)
@@ -480,4 +473,51 @@ func imageUnreadable(format string, data []byte) string {
 // carries the flags, animation being 0x02.
 func webpAnimated(data []byte) bool {
 	return len(data) >= 21 && bytes.Equal(data[12:16], []byte("VP8X")) && data[20]&0x02 != 0
+}
+
+// questionImages is the pictures withImages put on the question: the last
+// message's, when it is the user's.
+func questionImages(messages []chatMessage) []imagePart {
+	if n := len(messages); n > 0 && messages[n-1].Role == "user" {
+		return messages[n-1].Images
+	}
+	return nil
+}
+
+// withQuestionImages puts parts on the last message, when it is the user's: a
+// /team phase's step, which carries the request.
+func withQuestionImages(messages []chatMessage, parts []imagePart) []chatMessage {
+	if n := len(messages); len(parts) > 0 && n > 0 && messages[n-1].Role == "user" {
+		messages[n-1].Images = parts
+	}
+	return messages
+}
+
+const (
+	taskPicturesNote = "The pictures with the request are not kept with the task: if it is resumed later, " +
+		"they are gone. Write what they show that matters to the task into your plan or findings."
+	taskPicturesGoneNote = "The pictures the task started with are no longer available: work from what " +
+		"your task state says they showed."
+)
+
+// takePictures gives a long task's run the pictures its request carried, for
+// every segment's message (segmentMessages), and returns what the opening
+// segment's closing note adds about them. The pictures are held in memory for
+// this run only and never written to the ledger, which keeps only how many
+// there were: a resumed run that started with some, and was given none again,
+// is told they are gone and reports it as a degradation.
+func (r *taskRun) takePictures(messages []chatMessage, onDegraded func(protocol.Degradation)) string {
+	r.images = questionImages(messages)
+	if len(r.images) > 0 {
+		r.ledger.Pictures = max(r.ledger.Pictures, len(r.images))
+		return " " + taskPicturesNote
+	}
+	if !r.resumed || r.ledger.Pictures == 0 {
+		return ""
+	}
+	if onDegraded != nil {
+		onDegraded(protocol.Degradation{Component: protocol.DegradedImages, Detail: "the pictures this task started " +
+			"with were not kept, so this run works from its notes about them; to show them again, attach them to /task resume"})
+	}
+	return " " + taskPicturesGoneNote
 }

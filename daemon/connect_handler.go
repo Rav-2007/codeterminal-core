@@ -128,6 +128,9 @@ func (s *Server) handleConnect(ctx context.Context, enc *json.Encoder, req proto
 // connectResult is the whole decision, separated from the encoding so every
 // branch of it is testable without a socket.
 func (s *Server) connectResult(ctx context.Context, req protocol.ConnectRequest) protocol.ConnectResponse {
+	if req.Backup {
+		return s.connectBackup(ctx, req) // backupcred.go: never the key in use
+	}
 	path, err := credentialsPath()
 	if err != nil {
 		return protocol.ConnectResponse{Error: err.Error()}

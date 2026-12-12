@@ -1,4 +1,3 @@
-import { randomBytes } from 'crypto';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
@@ -21,6 +20,8 @@ import {
   AttachedOutput,
   GitHubRequest,
   GitHubResponse,
+  TaskStatus,
+  SpendStatus,
   APPROVAL_APPROVE,
   APPROVAL_APPROVE_FOR_SPEC,
   APPROVAL_DENY,
@@ -47,6 +48,8 @@ import {
   undoEdits,
   WorkingCopyInfo,
   sendGitHub,
+  sendRules,
+  sendBudget,
   spendStatus,
 } from './daemonClient';
 import { ChatHost, panelHost, viewHost } from './chatHost';
@@ -65,8 +68,10 @@ import { McpPopupHost, mcpPopupHost, setMcpPopupHost } from './mcpPopup';
 import { chatLookStyles } from './chatLook';
 import { mcpMarketplaceStyles } from './mcpMarketplace';
 import { editorContextForPrompt, withoutEditorState } from './editorContext';
+import { DAEMON_TASK_MODES, taskEndLine, taskSegmentLine } from './huntTask';
 import { isProtectedPath, isSecretName, projectTree } from './projectTree';
 import { GITHUB_CONNECT_CANCELLED, GITHUB_NO_TOKEN, GITHUB_TOKEN_PROMPT, attachedNames, formatGitHubResult } from './githubCommands';
+import { CLIENT_SESSION, UsageTotals, sessionUsage } from './spendCommands';
 import { SLASH_CATALOG, parseModelCommand, parseSlash, parseTeamCommand, steeredPrompt, unknownCommandNote } from './slashCommands';
 import {
   SpecGrants,
@@ -191,6 +196,14 @@ const PROGRESS_MS = 1000;
 const SPEND_POLL_MS = 3000;
 // Reasoning kept from a part for the next one's handoff.
 const MAX_THOUGHTS = 4000;
+
+// revisionEpoch is the process a chat revision came from: "epoch.gen.last"
+// (daemon/chatsync.go), the epoch telling one daemon process's revisions from
+// another's. '' for a revision not of that shape.
+function revisionEpoch(revision: string): string {
+  const parts = revision.split('.');
+  return parts.length === 3 ? parts[0] : '';
+}
 
 function turnsFromWire(turns: Turn[] | undefined): Turn[] {
   if (!turns) {
@@ -389,7 +402,22 @@ export class ChatPanel {
   // THE LONG TASK (taskRun.ts): one per prompt, over as many turns as it takes.
   private task: TaskRun | undefined;
   private taskHistory: Turn[] = [];
-  private taskSession = '';
+  // The run's session tokens when this task began: the live line counts from
+  // there (spendCommands.ts CLIENT_SESSION spans every question of the run).
+  private meterBase: number | undefined;
+  // A paused task's Resume is on screen (afterSegment); see canCatchUp.
+  private pauseShown = false;
+  // /hunt: the daemon runs it as its own long task (daemon/longtask.go), one
+  // request of many segments. Its id, once it has one, for Resume.
+  private daemonTask: { id: string; state: string; mode: string; detail: string } | undefined;
+  private resumingDaemonTask = '';
+  private lastTaskSegment = 0;
+  // This chat's bills, and the stops in it whose bills are still to come
+  // (the terminal's chatUsage and stopsInChat).
+  private chatUsage = new UsageTotals();
+  private stopsInChat = 0;
+  // The daemon's spending warning from a turn, shown once it has finished.
+  private spendNotice = '';
   private taskPlanMode: { kind?: string; mode?: string; autoApply: boolean } = { autoApply: false };
   private segmentSaved: string[] = [];
   private segmentNotSaved: { file: string; why: string }[] = [];
@@ -1197,6 +1225,8 @@ export class ChatPanel {
     }
     this.transcript = [];
     this.attached = [];
+    this.chatUsage = new UsageTotals();
+    this.stopsInChat = 0;
     this.forgetTask();
     this.lastGrounding = undefined;
     this.postSafe({ type: 'clearTranscript' });
@@ -1428,6 +1458,11 @@ export class ChatPanel {
         this.transcript = turns;
         // What was waiting to be asked about belonged to the chat that is gone.
         if (turns.length === 0) this.attached = [];
+        // /clear starts the chat's count again; /compact keeps the same chat.
+        if (turns.length === 0) {
+          this.chatUsage = new UsageTotals();
+          this.stopsInChat = 0;
+        }
         // /clear and /compact: the paused task's chat is no longer this one.
         if (!this.inFlight) this.forgetTask();
       },
@@ -1530,6 +1565,10 @@ export class ChatPanel {
       // protocol.HandshakeResponse.NeedsAPIKey).
       hasApiKey: async () => !this.needsApiKey,
       daemonReachable: () => probeDaemon(),
+      rules: (req) => sendRules(CLIENT_NAME, req),
+      chatUsage: this.chatUsage,
+      sessionUsage,
+      budget: (action) => sendBudget(CLIENT_NAME, CLIENT_SESSION, action),
       openPage: async (page, search) => {
         this.postSafe({
           type: 'page:open',
@@ -1566,6 +1605,8 @@ export class ChatPanel {
     }
     this.inFlight.abort();
     this.inFlight = undefined;
+    // Its bill comes on the next done (stopped_usage), and belongs to this chat.
+    this.stopsInChat++;
     this.clearPendingApproval();
     // Between segments the last one's edits may still be being saved.
     if (this.autoApplyRunInFlight) {
@@ -1985,6 +2026,9 @@ export class ChatPanel {
     // daemon can answer from the stored chat if the terminal has added to it
     // since; '' when not known, which the daemon reads as "use what was sent".
     const sentRev = this.chatSync ? this.chatRev : '';
+    // Resume of a task the daemon runs (/hunt): its id goes on the request.
+    const resumeDaemonTask = this.resumingDaemonTask || undefined;
+    this.resumingDaemonTask = '';
 
     // WHAT THE USER IS LOOKING AT, prepended to the WIRE prompt only.
     //
@@ -2061,8 +2105,9 @@ export class ChatPanel {
         onIncomplete: (info: IncompleteInfo) => {
           incompleteReason = info.reason;
           stop = info;
-          // A limit is shown once it is known to be the end (afterSegment).
-          if (stopKind(info) === 'final') {
+          // A limit is shown once it is known to be the end (afterSegment), and
+          // so is any end of a task the daemon runs, which Resume can carry on.
+          if (stopKind(info) === 'final' && !DAEMON_TASK_MODES.has(mode ?? '')) {
             this.host.webview.postMessage({ type: 'incomplete', info });
           }
         },
@@ -2129,7 +2174,40 @@ export class ChatPanel {
           });
         },
         onChatRevision: (revision: string, behind: boolean) => {
+          // Behind because the service restarted under this panel (indexing
+          // stops it, as do Restart Daemon and a new key): its revisions name
+          // the process that gave them (daemon/chatsync.go). The chat is then
+          // fetched whole, as when the daemon was away, and that is not news:
+          // nobody changed it "in another window".
+          if (behind && sentRev && revisionEpoch(revision) !== '' && revisionEpoch(revision) !== revisionEpoch(sentRev)) {
+            this.chatQuiet = true;
+          }
           this.chatRev = behind || !sentRev ? '' : revision;
+        },
+        onSpend: (spend: SpendStatus) => {
+          if (spend.notice) this.spendNotice = spend.notice;
+        },
+        // A stopped turn's bill rides on the next done: the newest stopsInChat
+        // of them were stopped in this chat (the terminal's recordStoppedUsage).
+        onStoppedUsage: (stopped: TurnUsage[]) => {
+          const here = Math.min(this.stopsInChat, stopped.length);
+          stopped.forEach((u, i) => {
+            sessionUsage.addStopped(u);
+            if (i >= stopped.length - here) this.chatUsage.addStopped(u);
+          });
+          this.stopsInChat = 0;
+        },
+        // /hunt: the daemon's own long task, a line as each segment starts and
+        // one when it ends (the terminal's handleTaskStatus).
+        onTaskStatus: (st: TaskStatus) => {
+          const prev = this.daemonTask;
+          this.daemonTask = { id: st.id, state: st.state, mode: st.mode, detail: st.detail ?? '' };
+          if (st.state === 'running' && (!prev || prev.state !== 'running' || this.lastTaskSegment !== st.segment)) {
+            this.postSafe({ type: 'info', text: taskSegmentLine(st, !prev || prev.state !== 'running') });
+          } else if (st.state !== 'running' && prev) {
+            this.postSafe({ type: 'info', text: taskEndLine(st) });
+          }
+          this.lastTaskSegment = st.segment;
         },
         // THE MEASURED CONTEXT SIZE, straight through to the meter. The webview
         // estimates what it is about to send (it is the only side that knows
@@ -2138,6 +2216,8 @@ export class ChatPanel {
         onUsage: (usage: TurnUsage) => {
           usageSeen = usage;
           this.lastUsage = usage;
+          this.chatUsage.add(usage);
+          sessionUsage.add(usage);
           this.host.webview.postMessage({ type: 'usage', usage });
         },
         onDone: () => {
@@ -2198,8 +2278,10 @@ export class ChatPanel {
         specGrants: this.specGrants.digestsFor(activeSpec),
         reasoningEffort: this.reasoningEffort || undefined,
         chatRevision: sentRev || undefined,
-        session: this.taskSession || undefined,
         attached: sentAttached.length > 0 ? sentAttached : undefined,
+        session: CLIENT_SESSION,
+        task: resumeDaemonTask,
+        taskAction: resumeDaemonTask ? 'resume' : undefined,
       }
     );
   }
@@ -2238,11 +2320,24 @@ export class ChatPanel {
 
   private beginTask(goal: string, history: Turn[], kind: string | undefined, autoApply: boolean, mode?: string): void {
     this.endProgress();
-    // Where an edit waits for a person (Manual), nothing continues by itself.
-    this.task = new TaskRun(goal, autoApply || mode === 'plan');
+    // Where an edit waits for a person (Manual), nothing continues by itself;
+    // nor does a task the daemon runs itself (/hunt), which continues there.
+    const continues = (autoApply || mode === 'plan') && !DAEMON_TASK_MODES.has(mode ?? '');
+    this.task = new TaskRun(goal, continues);
+    this.pauseShown = false;
+    this.daemonTask = undefined;
     this.taskHistory = history;
     this.taskPlanMode = { kind, mode, autoApply };
-    this.taskSession = randomBytes(16).toString('hex');
+    // The live line counts this task's tokens: the run's session total, less
+    // what it held when the task began. Until that is known the line waits
+    // for the segment's own count.
+    this.meterBase = undefined;
+    const task = this.task;
+    spendStatus(CLIENT_NAME, CLIENT_SESSION)
+      .then((st) => {
+        if (this.task === task && this.meterBase === undefined) this.meterBase = st?.session?.tokens ?? 0;
+      })
+      .catch(() => undefined);
     this.meterTokens = 0;
     this.shownSteps = 0;
     this.startProgress();
@@ -2310,13 +2405,28 @@ export class ChatPanel {
     }
 
     this.inFlight = undefined;
-    if (next.kind === 'paused') {
+    const daemonTask = this.daemonTask;
+    if (daemonTask && daemonTask.state !== 'finished') {
+      // A task the daemon runs and saves (/hunt): any ending but finished can
+      // be carried on, as the terminal's /task resume does.
+      this.pauseShown = true;
+      this.postSafe({
+        type: 'incomplete',
+        info: { reason: end.stop?.reason ?? 'agent_budget', detail: end.stop?.detail || daemonTask.detail || `the task is ${daemonTask.state}`, resume: true },
+      });
+    } else if (next.kind === 'paused') {
+      this.pauseShown = true;
       this.postSafe({ type: 'incomplete', info: { reason: end.stop?.reason ?? 'task_limit', detail: next.why, resume: true } });
     }
-    this.endProgress(next.kind);
+    this.endProgress(daemonTask && daemonTask.state !== 'finished' ? 'paused' : next.kind);
     this.host.webview.postMessage({ type: 'done' });
+    if (this.spendNotice) {
+      this.postSafe({ type: 'info', text: 'budget: ' + this.spendNotice });
+      this.spendNotice = '';
+    }
     if (this.chatSync && this.chatRev === '') {
-      // Not under a review: catchUp waits for one to finish (canCatchUp).
+      // Not under a review: catchUp waits for one to finish (canCatchUp), and
+      // not under a paused task's Resume, which a whole redraw would take away.
       void this.catchUp();
     }
   }
@@ -2338,7 +2448,14 @@ export class ChatPanel {
       this.postSafe({ type: 'done' });
       return;
     }
-    const prompt = task.resume();
+    let prompt = task.resume();
+    this.pauseShown = false;
+    if (this.daemonTask) {
+      // The daemon carries its own task on from its saved ledger: the id and
+      // "continue", as the terminal's /task resume sends.
+      this.resumingDaemonTask = this.daemonTask.id;
+      prompt = 'continue';
+    }
     this.startProgress();
     this.startSegment(task, prompt);
   }
@@ -2356,11 +2473,12 @@ export class ChatPanel {
       if (polling || !this.segmentRunning || now - polledAt < SPEND_POLL_MS) return;
       polledAt = now;
       polling = true;
-      const session = this.taskSession;
-      spendStatus(CLIENT_NAME, session)
+      const task = this.task;
+      spendStatus(CLIENT_NAME, CLIENT_SESSION)
         .then((status) => {
-          const tokens = status?.session?.tokens ?? 0;
-          if (session === this.taskSession && tokens > this.meterTokens) {
+          if (task !== this.task || this.meterBase === undefined) return;
+          const tokens = (status?.session?.tokens ?? 0) - this.meterBase;
+          if (tokens > this.meterTokens) {
             this.meterTokens = tokens;
             if (this.segmentRunning) this.segmentSteps++;
           }
@@ -2401,6 +2519,8 @@ export class ChatPanel {
   private forgetTask(): void {
     this.endProgress();
     this.task = undefined;
+    this.pauseShown = false;
+    this.daemonTask = undefined;
     this.postSafe({ type: 'taskProgress', working: false, text: '' });
   }
 
@@ -2847,6 +2967,12 @@ export class ChatPanel {
   private canCatchUp(): boolean {
     return (
       this.chatSync &&
+      // A paused task's Resume is on screen: fetching the chat whole would
+      // redraw the transcript and take it away (FOUND 2026-11-23, reproduced
+      // 2026-11-28: Index restarts the service, the task's parts come back
+      // "behind", and the pause lost its Resume). The chat is fetched once the
+      // task is resumed and over, or left for another question.
+      !this.pauseShown &&
       !this.resetPending &&
       !this.catchUpInFlight &&
       !this.inFlight &&
