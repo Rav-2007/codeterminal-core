@@ -1,4 +1,4 @@
-# Scheduled jobs, the next three parts — design for approval
+# Scheduled jobs, the next three parts — design, part 1 approved
 
 Roadmap phase E1 (the plan of 2026-12-12 in [`ROADMAP.md`](ROADMAP.md)). [`SCHEDULER.md`](SCHEDULER.md) lists what jobs do not do yet. This page designs three of them, each to be approved on its own:
 
@@ -6,7 +6,7 @@ Roadmap phase E1 (the plan of 2026-12-12 in [`ROADMAP.md`](ROADMAP.md)). [`SCHED
 2. **A desktop notification** when a run ends.
 3. **Runs while logged out.**
 
-**Nothing here is built.** Every rule in [`SCHEDULER.md`](SCHEDULER.md) still holds, above all that a job never writes your files on its own and that only a person at a terminal adds or removes one. Nothing below adds a system dependency.
+**The owner's decisions, 2026-12-12:** part 1 approved and built (`mochiii jobs apply`, [`SCHEDULER.md`](SCHEDULER.md) rule 1); parts 2 and 3 not chosen, so not built. Every rule in [`SCHEDULER.md`](SCHEDULER.md) still holds, above all that a job never writes your files on its own and that only a person at a terminal adds or removes one. Nothing below adds a system dependency.
 
 ## 1. `mochiii jobs apply <name>`
 

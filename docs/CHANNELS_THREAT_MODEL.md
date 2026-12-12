@@ -1,6 +1,6 @@
 # Messaging channels — threat model, before any design
 
-Roadmap P4 and phase E2 of the plan of 2026-12-12 ([`ROADMAP.md`](ROADMAP.md)). The roadmap says channels come last, "as thin adapters over headless runs, after a threat model for them". **This is that threat model. Nothing is built or designed yet.** It says what a channel would have to hold true, so a design can be judged against it.
+Roadmap P4 and phase E2 of the plan of 2026-12-12 ([`ROADMAP.md`](ROADMAP.md)). The roadmap says channels come last, "as thin adapters over headless runs, after a threat model for them". **This is that threat model. Nothing is built or designed: the owner decided on 2026-12-12 that channels wait ("not now"), as the roadmap orders them last.** It says what a channel would have to hold true, so a design can be judged against it.
 
 **A channel**, here, is a part of Mochiii that takes a message sent to the owner's bot on a chat service (Telegram, Slack, and the like) and starts a [headless run](HEADLESS.md) on the owner's computer. The run's answer goes back to the chat.
 
