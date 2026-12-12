@@ -3,7 +3,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 
 import { chatPanelBodyMarkup } from '../../chatPanel';
-import { chatLookStyles } from '../../chatLook';
+import { ANSWER_FONT_FILES, ANSWER_FONT_STACK, answerFontFaces, chatLookStyles } from '../../chatLook';
 import { SLASH_CATALOG } from '../../slashCommands';
 
 // THE CHAT'S LOOK (Stage 9). Structural checks only, as accessibility.test.ts
@@ -165,5 +165,25 @@ suite('the conversation (UI audit, step 3)', () => {
   test('the host says when no key is in use, and when one connects', () => {
     assert.match(panel, /if \(session\.needsApiKey\) \{\s*this\.postSafe\(\{ type: 'connection', state: 'noKey' \}\)/);
     assert.ok((panel.match(/type: 'connection', state: 'ready'/g) || []).length >= 3, 'every path that puts a key in use must say so');
+  });
+
+  test('the conversation is set in the bundled Garalde; the panel and the code are not', () => {
+    // Owner's choice 2026-12-12: an old-style serif for the answers only.
+    for (const f of ANSWER_FONT_FILES) {
+      assert.ok(fs.existsSync(path.join(ROOT, 'media', 'fonts', f.file)), `media/fonts/${f.file} is missing`);
+    }
+    assert.ok(fs.existsSync(path.join(ROOT, 'media', 'fonts', 'OFL.txt')), 'the font ships without its licence');
+    const faces = answerFontFaces('https://x/media/fonts/');
+    assert.strictEqual((faces.match(/@font-face/g) || []).length, ANSWER_FONT_FILES.length);
+    assert.match(faces, /url\('https:\/\/x\/media\/fonts\/eb-garamond-latin-wght-normal\.woff2'\)/);
+    assert.ok(ANSWER_FONT_STACK.startsWith(`'Mochiii Garalde'`) && ANSWER_FONT_STACK.endsWith('serif'));
+    // Only your messages and the replies: an error bubble is the panel speaking.
+    const rule = chatLookStyles().match(/([^}]*)\{\s*font-family: 'Mochiii Garalde'/);
+    assert.ok(rule, 'no rule sets the Garalde');
+    assert.strictEqual(rule[1].trim().split('\n').pop()!.trim(), '.msg.user .body, .msg.assistant .body');
+    // The webview may load it: without font-src the CSP blocks the files silently.
+    const panel = fs.readFileSync(path.join(ROOT, 'src', 'chatPanel.ts'), 'utf8');
+    assert.match(panel, /font-src \$\{webview\.cspSource\};/);
+    assert.match(panel, /answerFontFaces\(fontsUri\.toString\(\)\)/);
   });
 });
