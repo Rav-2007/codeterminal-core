@@ -115,6 +115,10 @@ var fileKindSites = map[string]struct {
 	// it a chip (2026-12-11). An image format, not a language; the daemon then
 	// judges the file by its first bytes, not its name.
 	"tui/images.go": {nonSourceFormat, 1},
+	// The same question for `mochiii -p @shot.png` (2026-12-11): whether an
+	// @mention in a headless question names a picture, to send it as one. An
+	// image format, not a language; the daemon judges the bytes.
+	"tui/headlessattach.go": {nonSourceFormat, 1},
 	// isTestPath (2026-10-26): whether an edited file is a TEST, by the naming
 	// conventions fileclass.go does not cover (C, C++, Kotlin, Swift, Ruby), so
 	// that changing an existing test is told and shown. A test-or-not axis, like
