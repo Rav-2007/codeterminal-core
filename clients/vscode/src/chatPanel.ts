@@ -1,4 +1,3 @@
-import { randomBytes } from 'crypto';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
@@ -21,6 +20,8 @@ import {
   AttachedOutput,
   GitHubRequest,
   GitHubResponse,
+  TaskStatus,
+  SpendStatus,
   APPROVAL_APPROVE,
   APPROVAL_APPROVE_FOR_SPEC,
   APPROVAL_DENY,
@@ -47,6 +48,15 @@ import {
   undoEdits,
   WorkingCopyInfo,
   sendGitHub,
+  sendRules,
+  sendBudget,
+  sendInstructions,
+  daemonHasFeature,
+  FEATURE_SKILLS,
+  InstructionsState,
+  INSTRUCTIONS_DRAFT_MODE,
+  INSTRUCTIONS_FILE,
+  PROJECT_COMMANDS_DIR,
   spendStatus,
 } from './daemonClient';
 import { ChatHost, panelHost, viewHost } from './chatHost';
@@ -56,18 +66,52 @@ import { ChatLocation, chatElsewhereHtml, chatElsewhereOptions } from './chatEls
 import { activeWorkingFolder } from './workingFolder';
 import { autoAskLine, autoAsks, editAsks } from './autoAccess';
 import { askAutoConsent, autoAccepted, autoNeedsConsent } from './autoConsent';
+import { askInstructions, askSkillAdd, listProjectCommands } from './instructionsGate';
+import { plainText } from './plainText';
+import {
+  EMPTY_SET,
+  UserCommand,
+  UserCommandSet,
+  expandUserCommand,
+  offeredUserCommands,
+  projectCommandsShown,
+  readCommandFolder,
+  readUserCommands,
+  SOURCE_PROJECT,
+  userCommandLine,
+  userCommandSummary,
+} from './userCommands';
+import {
+  INSTRUCTIONS_DRAFT_PROMPT,
+  answeredLine,
+  changedInstructionsLine,
+  changedSkillsLine,
+  fileUsable,
+  needsAnswer,
+  viewedInstructions,
+} from './instructionsCommands';
 import { PlanItem, TaskProgress, TaskRun, isContinuation, progressText, stopKind } from './taskRun';
 import { ConnectOutcome, connectKey, hasConnectKey } from './connectBridge';
-import { ANY_KEY_CHOICE, modelChoices, providerChoices } from './connectFlow';
+import {
+  ANY_KEY_CHOICE,
+  BACKUP_LOCAL_NOTE,
+  formatBackupResult,
+  keyMismatch,
+  modelChoices,
+  providerChoices,
+  providerLabel,
+} from './connectFlow';
 import { ICONS, chatPagesMarkup, chatPagesStyles, headerPageButtons } from './chatPages/markup';
 import { ChatPagesHost, currentPagesContext } from './chatPages/pagesHost';
 import { McpPopupHost, mcpPopupHost, setMcpPopupHost } from './mcpPopup';
 import { chatLookStyles } from './chatLook';
 import { mcpMarketplaceStyles } from './mcpMarketplace';
 import { editorContextForPrompt, withoutEditorState } from './editorContext';
+import { DAEMON_TASK_MODES, taskEndLine, taskSegmentLine } from './huntTask';
 import { isProtectedPath, isSecretName, projectTree } from './projectTree';
 import { GITHUB_CONNECT_CANCELLED, GITHUB_NO_TOKEN, GITHUB_TOKEN_PROMPT, attachedNames, formatGitHubResult } from './githubCommands';
-import { SLASH_CATALOG, parseModelCommand, parseSlash, parseTeamCommand, steeredPrompt, unknownCommandNote } from './slashCommands';
+import { CLIENT_SESSION, UsageTotals, sessionUsage } from './spendCommands';
+import { SLASH_CATALOG, lookupSlash, parseModelCommand, parseSlash, parseTeamCommand, steeredPrompt, unknownCommandNote } from './slashCommands';
 import {
   SpecGrants,
   activatedText,
@@ -191,6 +235,14 @@ const PROGRESS_MS = 1000;
 const SPEND_POLL_MS = 3000;
 // Reasoning kept from a part for the next one's handoff.
 const MAX_THOUGHTS = 4000;
+
+// revisionEpoch is the process a chat revision came from: "epoch.gen.last"
+// (daemon/chatsync.go), the epoch telling one daemon process's revisions from
+// another's. '' for a revision not of that shape.
+function revisionEpoch(revision: string): string {
+  const parts = revision.split('.');
+  return parts.length === 3 ? parts[0] : '';
+}
 
 function turnsFromWire(turns: Turn[] | undefined): Turn[] {
   if (!turns) {
@@ -385,12 +437,43 @@ export class ChatPanel {
   private liveAuto = false;
   private planTurn = false;
   private consentOpen = false;
+  // THIS PROJECT'S INSTRUCTIONS (instructionsCommands.ts): the daemon's last word
+  // on MOCHIII.md for the project at root, and skip when the answer could not be
+  // had or kept, so a question is not held for it again in this session.
+  private instr: { root: string; state?: InstructionsState; skip?: boolean } | undefined;
+  private instrAsking = false;
+  // YOUR OWN COMMANDS (userCommands.ts): both folders as last read, when, and
+  // the catalog last posted, so the / menu is posted again only on a change.
+  private userCmds: UserCommandSet = EMPTY_SET;
+  private userCmdsReadAt = 0;
+  private postedCatalog = '';
 
   // THE LONG TASK (taskRun.ts): one per prompt, over as many turns as it takes.
   private task: TaskRun | undefined;
   private taskHistory: Turn[] = [];
-  private taskSession = '';
-  private taskPlanMode: { kind?: string; mode?: string; autoApply: boolean } = { autoApply: false };
+  // The run's session tokens when this task began: the live line counts from
+  // there (spendCommands.ts CLIENT_SESSION spans every question of the run).
+  private meterBase: number | undefined;
+  // A paused task's Resume is on screen (afterSegment); see canCatchUp.
+  private pauseShown = false;
+  // /hunt: the daemon runs it as its own long task (daemon/longtask.go), one
+  // request of many segments. Its id, once it has one, for Resume.
+  private daemonTask: { id: string; state: string; mode: string; detail: string } | undefined;
+  private resumingDaemonTask = '';
+  private lastTaskSegment = 0;
+  // This chat's bills, and the stops in it whose bills are still to come
+  // (the terminal's chatUsage and stopsInChat).
+  private chatUsage = new UsageTotals();
+  private stopsInChat = 0;
+  // The daemon's spending warning from a turn, shown once it has finished.
+  private spendNotice = '';
+  private taskPlanMode: { kind?: string; mode?: string; autoApply: boolean; skill?: string } = { autoApply: false };
+  // THE SKILL /skills <name> <request> RAN (skillsCommands.ts): set just before
+  // that question starts, taken by its task (taskPlanMode.skill) so each of its
+  // segments carries it, and cleared by the next prompt typed. lastPrompt is
+  // that prompt's Auto and mode, which the skill's question goes with.
+  private turnSkill: string | undefined;
+  private lastPrompt: { autoApply: boolean; mode?: string } = { autoApply: false };
   private segmentSaved: string[] = [];
   private segmentNotSaved: { file: string; why: string }[] = [];
   private segmentRunning = false;
@@ -804,6 +887,8 @@ export class ChatPanel {
       // THE WEBVIEW HAS ITS LISTENER UP and is asking for what it needs to
       // render before the first turn. See the 'ready' post at the end of
       // media/main.js for why it asks rather than being told.
+      this.userCmds = readUserCommands(workspacePath(), os.homedir(), isBuiltinCommand);
+      this.userCmdsReadAt = Date.now();
       this.postSlashCatalog();
       this.postSafe({ type: 'editorContext', chars: editorContextForPrompt(workspacePath()).length, file: activeFileName() });
       this.postUiSettings();
@@ -813,6 +898,11 @@ export class ChatPanel {
       const waiting = ChatPanel.addWhenReady;
       ChatPanel.addWhenReady = [];
       if (waiting.length > 0) void this.attachFromExplorer(waiting);
+    } else if (msg.type === 'slashMenu') {
+      // A / was typed: the command folders are read again, at most every two
+      // seconds, so a command saved a moment ago is in the menu
+      // (usercommands.go refreshUserCommands).
+      if (Date.now() - this.userCmdsReadAt >= 2000) this.loadUserCommands();
     } else if (msg.type === 'addContext' && typeof msg.remaining === 'number') {
       void this.onAddContext(msg.remaining, typeof msg.kind === 'string' ? msg.kind : undefined);
     } else if (msg.type === 'focused') {
@@ -1197,6 +1287,8 @@ export class ChatPanel {
     }
     this.transcript = [];
     this.attached = [];
+    this.chatUsage = new UsageTotals();
+    this.stopsInChat = 0;
     this.forgetTask();
     this.lastGrounding = undefined;
     this.postSafe({ type: 'clearTranscript' });
@@ -1220,6 +1312,8 @@ export class ChatPanel {
     if (this.inFlight || this.autoApplyRunInFlight) {
       return; // a turn is already in flight, or a previous run's auto-apply loop hasn't finished yet
     }
+    this.turnSkill = undefined;
+    this.lastPrompt = { autoApply, mode };
 
     const model = parseModelCommand(text);
     if (model.ok) {
@@ -1261,6 +1355,22 @@ export class ChatPanel {
         this.startModelTurn(text, wirePrompt, slash.def.promptKind, autoApply, slash.def.mode ?? mode);
         return;
       }
+    }
+
+    // A project's command typed before the question about the project was
+    // answered: the question comes first, and the command runs after a yes (a
+    // "Not here" leaves it the plain words it then is).
+    if (this.projectCommandWaits(text)) {
+      if (!this.instrAsking) void this.instructionsThenStart(() => this.onPrompt(text, autoApply, mode));
+      return;
+    }
+
+    // One of your own commands (userCommands.ts), after every built-in, which
+    // keeps its name: the folders are read again first, so a file just saved runs.
+    const own = this.userCommandFor(text);
+    if (own) {
+      this.runUserCommand(own.cmd, text, own.args, autoApply, mode);
+      return;
     }
 
     // A bare "/word" that is no command here is answered, not sent: /save,
@@ -1428,6 +1538,11 @@ export class ChatPanel {
         this.transcript = turns;
         // What was waiting to be asked about belonged to the chat that is gone.
         if (turns.length === 0) this.attached = [];
+        // /clear starts the chat's count again; /compact keeps the same chat.
+        if (turns.length === 0) {
+          this.chatUsage = new UsageTotals();
+          this.stopsInChat = 0;
+        }
         // /clear and /compact: the paused task's chat is no longer this one.
         if (!this.inFlight) this.forgetTask();
       },
@@ -1467,6 +1582,7 @@ export class ChatPanel {
         }
         return r.message;
       },
+      connectBackup: (sub, base) => this.connectBackup(sub, base),
       // Both return the sentence to print. The panel never reads or deletes a
       // credential itself -- it asks the extension, which owns SecretStorage.
       compactChat: () => this.compactChat(),
@@ -1530,6 +1646,44 @@ export class ChatPanel {
       // protocol.HandshakeResponse.NeedsAPIKey).
       hasApiKey: async () => !this.needsApiKey,
       daemonReachable: () => probeDaemon(),
+      rules: (req) => sendRules(CLIENT_NAME, req),
+      instructions: async (req) => {
+        const resp = await sendInstructions(CLIENT_NAME, req);
+        if (!resp.error) {
+          this.instr = { root: workspacePath(), state: resp };
+        }
+        return resp;
+      },
+      startInstructionsDraft: () =>
+        this.startModelTurn('/instructions draft', INSTRUCTIONS_DRAFT_PROMPT, undefined, false, INSTRUCTIONS_DRAFT_MODE),
+      openInstructionsFile: async () => {
+        const doc = await vscode.workspace.openTextDocument(vscode.Uri.file(path.join(workspacePath(), INSTRUCTIONS_FILE)));
+        await vscode.window.showTextDocument(doc, { preview: false });
+      },
+      openUntitled: async (text: string) => {
+        const doc = await vscode.workspace.openTextDocument({ content: text, language: 'markdown' });
+        await vscode.window.showTextDocument(doc, { preview: false });
+      },
+      homeDir: os.homedir(),
+      userCommands: () => {
+        this.loadUserCommands();
+        return { set: this.userCmds, trusted: this.projectCommandsTrusted() };
+      },
+      isBuiltin: (name: string) => isBuiltinCommand(name),
+      skillsSupported: () => daemonHasFeature(CLIENT_NAME, FEATURE_SKILLS),
+      startSkillTurn: (skill: string, request: string, shown: string) => {
+        this.turnSkill = skill;
+        this.startModelTurn(shown, request, undefined, this.lastPrompt.autoApply, this.lastPrompt.mode);
+      },
+      askSkillAdd: async (review: string, question: string) => {
+        // The review stays open to read while the question waits beside it.
+        const doc = await vscode.workspace.openTextDocument({ content: review + '\n', language: 'markdown' });
+        await vscode.window.showTextDocument(doc, { preview: true });
+        return askSkillAdd(question);
+      },
+      chatUsage: this.chatUsage,
+      sessionUsage,
+      budget: (action) => sendBudget(CLIENT_NAME, CLIENT_SESSION, action),
       openPage: async (page, search) => {
         this.postSafe({
           type: 'page:open',
@@ -1566,6 +1720,8 @@ export class ChatPanel {
     }
     this.inFlight.abort();
     this.inFlight = undefined;
+    // Its bill comes on the next done (stopped_usage), and belongs to this chat.
+    this.stopsInChat++;
     this.clearPendingApproval();
     // Between segments the last one's edits may still be being saved.
     if (this.autoApplyRunInFlight) {
@@ -1602,15 +1758,124 @@ export class ChatPanel {
   // replaced it. Only the fields the menu renders are sent -- the name, the
   // summary, and whether it needs arguments -- not the preambles, which are the
   // host's business and would be dead weight in the webview.
+  //
+  // The offered commands of your own follow the built-ins (userCommands.ts),
+  // as in the terminal's popup.
   private postSlashCatalog(): void {
-    this.postSafe({
-      type: 'slashCatalog',
-      commands: SLASH_CATALOG.map((d) => ({
+    this.postedCatalog = '';
+    this.repostCatalogIfChanged();
+  }
+
+  // repostCatalogIfChanged posts the / menu when it is not what was posted
+  // last: a command file changed, or the answer about the project did.
+  private repostCatalogIfChanged(): void {
+    const commands = [
+      ...SLASH_CATALOG.map((d) => ({
         name: d.name,
         summary: d.summary,
         needsArgs: d.needsArgs === true,
       })),
-    });
+      ...offeredUserCommands(this.userCmds, this.projectCommandsTrusted()).map((c) => ({
+        name: c.name,
+        summary: userCommandSummary(c),
+        needsArgs: c.argHint !== '',
+      })),
+    ];
+    const posted = JSON.stringify(commands);
+    if (posted === this.postedCatalog) {
+      return;
+    }
+    this.postedCatalog = posted;
+    this.postSafe({ type: 'slashCatalog', commands });
+  }
+
+  // /connect backup (connectFlow.ts; clients/tui/connectbackup.go): a second
+  // key, kept by the daemon beside the key in use, which it never replaces.
+  // The key is typed into a masked box, never the chat, and goes only to a
+  // daemon that keeps backups (sendConnect).
+  private async connectBackup(sub: 'key' | 'show' | 'forget' | 'local' | 'server', base?: string): Promise<string> {
+    if (sub === 'local') {
+      return BACKUP_LOCAL_NOTE;
+    }
+    try {
+      if (sub === 'show' || sub === 'forget') {
+        return formatBackupResult(await sendConnect(CLIENT_NAME, { backup: true, show: sub === 'show', forget: sub === 'forget' }));
+      }
+      if (sub === 'server') {
+        return formatBackupResult(await sendConnect(CLIENT_NAME, { backup: true, api_base: base }));
+      }
+      const where = base ? providerLabel(base) : 'the provider it is from (most keys say so themselves)';
+      const key = await vscode.window.showInputBox({
+        title: 'Mochiii: a backup key',
+        prompt:
+          `A BACKUP key, for ${where}. It is checked with that provider and kept beside the key in use, which it ` +
+          'never replaces: it is asked only when the provider in use cannot answer, and an answer it gives says so.',
+        password: true,
+        ignoreFocusOut: true,
+      });
+      if (!key || key.trim() === '') {
+        return 'No backup key was set.';
+      }
+      const mismatch = base ? keyMismatch(key.trim(), base) : undefined;
+      if (mismatch) {
+        return mismatch;
+      }
+      const resp = await vscode.window.withProgress(
+        { location: vscode.ProgressLocation.Notification, title: `Mochiii: checking the backup key with ${base ? providerLabel(base) : 'its provider'}…` },
+        () => sendConnect(CLIENT_NAME, { backup: true, api_key: key.trim(), api_base: base }),
+      );
+      return formatBackupResult(resp);
+    } catch (err) {
+      return `connect backup failed: ${(err as Error).message}`;
+    }
+  }
+
+  // YOUR OWN COMMANDS (userCommands.ts, mirrored from clients/tui/usercommands.go).
+
+  // loadUserCommands reads both folders again, and posts the / menu again when
+  // what it offers changed.
+  private loadUserCommands(): void {
+    this.userCmds = readUserCommands(workspacePath(), os.homedir(), isBuiltinCommand);
+    this.userCmdsReadAt = Date.now();
+    this.repostCatalogIfChanged();
+  }
+
+  // projectCommandsTrusted reports whether this project's commands are
+  // offered: the daemon said yes for this project, and it could say.
+  private projectCommandsTrusted(): boolean {
+    const known = this.instr;
+    return !!known && known.root === workspacePath() && !known.skip && known.state?.trusted === true;
+  }
+
+  // userCommandFor is the offered command text names, read from the folders as
+  // they are now; undefined for none.
+  private userCommandFor(text: string): { cmd: UserCommand; args: string } | undefined {
+    const line = userCommandLine(text);
+    if (!line) {
+      return undefined;
+    }
+    this.loadUserCommands();
+    const cmd = offeredUserCommands(this.userCmds, this.projectCommandsTrusted()).find((c) => c.name === line.name);
+    return cmd ? { cmd, args: line.args } : undefined;
+  }
+
+  // projectCommandWaits reports whether text names one of this project's
+  // commands while the answer about the project is still to be had.
+  private projectCommandWaits(text: string): boolean {
+    const line = userCommandLine(text);
+    if (!line || this.projectCommandsTrusted() || !this.instructionsPending()) {
+      return false;
+    }
+    this.loadUserCommands();
+    return this.userCmds.project.some((c) => c.name === line.name);
+  }
+
+  // runUserCommand sends the command's prompt as an ordinary question, with its
+  // mode and kind; the chat shows what was typed, under the file it came from.
+  // A command can ask only for plan (read-only) and reason (parseUserCommand).
+  private runUserCommand(c: UserCommand, typed: string, args: string, autoApply: boolean, mode?: string): void {
+    this.postSafe({ type: 'info', text: 'from ' + c.file });
+    this.startModelTurn(typed.trim(), expandUserCommand(c, args), c.kind || undefined, autoApply, c.mode || mode);
   }
 
   private async handleSpecCommand(args: string, autoApply: boolean): Promise<void> {
@@ -1643,7 +1908,9 @@ export class ChatPanel {
     const reply = await runLocalCommand(this.localHost(), name, args);
     if (reply !== '') {
       this.replyLocal(reply);
-    } else {
+    } else if (!this.inFlight && !this.instrAsking && !this.consentOpen) {
+      // A command that started a turn (/instructions draft, /skills <name>) leaves
+      // the composer to it, also while that turn waits for a question's answer.
       // The webview locked the composer when the command was sent; a command
       // that answers with no reply (a successful /compact) must still unlock it.
       this.postSafe({ type: 'done' });
@@ -1920,6 +2187,14 @@ export class ChatPanel {
       void this.connectThenStart(() => this.startModelTurn(displayText, wirePrompt, promptKind, autoApply, mode, pipeline, continuing));
       return;
     }
+    if (!continuing && mode !== INSTRUCTIONS_DRAFT_MODE && this.instructionsPending()) {
+      if (!this.instrAsking) {
+        void this.instructionsThenStart(() =>
+          this.startModelTurn(displayText, wirePrompt, promptKind, autoApply, mode, pipeline, continuing)
+        );
+      }
+      return;
+    }
     if (autoApply && mode !== 'plan' && autoNeedsConsent()) {
       if (!this.consentOpen) {
         void this.consentThenStart(displayText, wirePrompt, promptKind, mode, pipeline);
@@ -1985,6 +2260,9 @@ export class ChatPanel {
     // daemon can answer from the stored chat if the terminal has added to it
     // since; '' when not known, which the daemon reads as "use what was sent".
     const sentRev = this.chatSync ? this.chatRev : '';
+    // Resume of a task the daemon runs (/hunt): its id goes on the request.
+    const resumeDaemonTask = this.resumingDaemonTask || undefined;
+    this.resumingDaemonTask = '';
 
     // WHAT THE USER IS LOOKING AT, prepended to the WIRE prompt only.
     //
@@ -2039,6 +2317,7 @@ export class ChatPanel {
         onProvider: (provider: string) => {
           this.host.webview.postMessage({ type: 'provider', provider });
         },
+        onInstructions: (state: InstructionsState) => this.noteInstructionsTurn(state),
         onToken: (token: string) => {
           answer += token;
           this.streamingAnswer = answer;
@@ -2061,8 +2340,9 @@ export class ChatPanel {
         onIncomplete: (info: IncompleteInfo) => {
           incompleteReason = info.reason;
           stop = info;
-          // A limit is shown once it is known to be the end (afterSegment).
-          if (stopKind(info) === 'final') {
+          // A limit is shown once it is known to be the end (afterSegment), and
+          // so is any end of a task the daemon runs, which Resume can carry on.
+          if (stopKind(info) === 'final' && !DAEMON_TASK_MODES.has(mode ?? '')) {
             this.host.webview.postMessage({ type: 'incomplete', info });
           }
         },
@@ -2129,7 +2409,40 @@ export class ChatPanel {
           });
         },
         onChatRevision: (revision: string, behind: boolean) => {
+          // Behind because the service restarted under this panel (indexing
+          // stops it, as do Restart Daemon and a new key): its revisions name
+          // the process that gave them (daemon/chatsync.go). The chat is then
+          // fetched whole, as when the daemon was away, and that is not news:
+          // nobody changed it "in another window".
+          if (behind && sentRev && revisionEpoch(revision) !== '' && revisionEpoch(revision) !== revisionEpoch(sentRev)) {
+            this.chatQuiet = true;
+          }
           this.chatRev = behind || !sentRev ? '' : revision;
+        },
+        onSpend: (spend: SpendStatus) => {
+          if (spend.notice) this.spendNotice = spend.notice;
+        },
+        // A stopped turn's bill rides on the next done: the newest stopsInChat
+        // of them were stopped in this chat (the terminal's recordStoppedUsage).
+        onStoppedUsage: (stopped: TurnUsage[]) => {
+          const here = Math.min(this.stopsInChat, stopped.length);
+          stopped.forEach((u, i) => {
+            sessionUsage.addStopped(u);
+            if (i >= stopped.length - here) this.chatUsage.addStopped(u);
+          });
+          this.stopsInChat = 0;
+        },
+        // /hunt: the daemon's own long task, a line as each segment starts and
+        // one when it ends (the terminal's handleTaskStatus).
+        onTaskStatus: (st: TaskStatus) => {
+          const prev = this.daemonTask;
+          this.daemonTask = { id: st.id, state: st.state, mode: st.mode, detail: st.detail ?? '' };
+          if (st.state === 'running' && (!prev || prev.state !== 'running' || this.lastTaskSegment !== st.segment)) {
+            this.postSafe({ type: 'info', text: taskSegmentLine(st, !prev || prev.state !== 'running') });
+          } else if (st.state !== 'running' && prev) {
+            this.postSafe({ type: 'info', text: taskEndLine(st) });
+          }
+          this.lastTaskSegment = st.segment;
         },
         // THE MEASURED CONTEXT SIZE, straight through to the meter. The webview
         // estimates what it is about to send (it is the only side that knows
@@ -2138,6 +2451,8 @@ export class ChatPanel {
         onUsage: (usage: TurnUsage) => {
           usageSeen = usage;
           this.lastUsage = usage;
+          this.chatUsage.add(usage);
+          sessionUsage.add(usage);
           this.host.webview.postMessage({ type: 'usage', usage });
         },
         onDone: () => {
@@ -2198,8 +2513,11 @@ export class ChatPanel {
         specGrants: this.specGrants.digestsFor(activeSpec),
         reasoningEffort: this.reasoningEffort || undefined,
         chatRevision: sentRev || undefined,
-        session: this.taskSession || undefined,
         attached: sentAttached.length > 0 ? sentAttached : undefined,
+        session: CLIENT_SESSION,
+        task: resumeDaemonTask,
+        taskAction: resumeDaemonTask ? 'resume' : undefined,
+        skill: this.taskPlanMode.skill,
       }
     );
   }
@@ -2238,11 +2556,25 @@ export class ChatPanel {
 
   private beginTask(goal: string, history: Turn[], kind: string | undefined, autoApply: boolean, mode?: string): void {
     this.endProgress();
-    // Where an edit waits for a person (Manual), nothing continues by itself.
-    this.task = new TaskRun(goal, autoApply || mode === 'plan');
+    // Where an edit waits for a person (Manual), nothing continues by itself;
+    // nor does a task the daemon runs itself (/hunt), which continues there.
+    const continues = (autoApply || mode === 'plan') && !DAEMON_TASK_MODES.has(mode ?? '');
+    this.task = new TaskRun(goal, continues);
+    this.pauseShown = false;
+    this.daemonTask = undefined;
     this.taskHistory = history;
-    this.taskPlanMode = { kind, mode, autoApply };
-    this.taskSession = randomBytes(16).toString('hex');
+    this.taskPlanMode = { kind, mode, autoApply, skill: this.turnSkill };
+    this.turnSkill = undefined;
+    // The live line counts this task's tokens: the run's session total, less
+    // what it held when the task began. Until that is known the line waits
+    // for the segment's own count.
+    this.meterBase = undefined;
+    const task = this.task;
+    spendStatus(CLIENT_NAME, CLIENT_SESSION)
+      .then((st) => {
+        if (this.task === task && this.meterBase === undefined) this.meterBase = st?.session?.tokens ?? 0;
+      })
+      .catch(() => undefined);
     this.meterTokens = 0;
     this.shownSteps = 0;
     this.startProgress();
@@ -2310,13 +2642,28 @@ export class ChatPanel {
     }
 
     this.inFlight = undefined;
-    if (next.kind === 'paused') {
+    const daemonTask = this.daemonTask;
+    if (daemonTask && daemonTask.state !== 'finished') {
+      // A task the daemon runs and saves (/hunt): any ending but finished can
+      // be carried on, as the terminal's /task resume does.
+      this.pauseShown = true;
+      this.postSafe({
+        type: 'incomplete',
+        info: { reason: end.stop?.reason ?? 'agent_budget', detail: end.stop?.detail || daemonTask.detail || `the task is ${daemonTask.state}`, resume: true },
+      });
+    } else if (next.kind === 'paused') {
+      this.pauseShown = true;
       this.postSafe({ type: 'incomplete', info: { reason: end.stop?.reason ?? 'task_limit', detail: next.why, resume: true } });
     }
-    this.endProgress(next.kind);
+    this.endProgress(daemonTask && daemonTask.state !== 'finished' ? 'paused' : next.kind);
     this.host.webview.postMessage({ type: 'done' });
+    if (this.spendNotice) {
+      this.postSafe({ type: 'info', text: 'budget: ' + this.spendNotice });
+      this.spendNotice = '';
+    }
     if (this.chatSync && this.chatRev === '') {
-      // Not under a review: catchUp waits for one to finish (canCatchUp).
+      // Not under a review: catchUp waits for one to finish (canCatchUp), and
+      // not under a paused task's Resume, which a whole redraw would take away.
       void this.catchUp();
     }
   }
@@ -2338,7 +2685,14 @@ export class ChatPanel {
       this.postSafe({ type: 'done' });
       return;
     }
-    const prompt = task.resume();
+    let prompt = task.resume();
+    this.pauseShown = false;
+    if (this.daemonTask) {
+      // The daemon carries its own task on from its saved ledger: the id and
+      // "continue", as the terminal's /task resume sends.
+      this.resumingDaemonTask = this.daemonTask.id;
+      prompt = 'continue';
+    }
     this.startProgress();
     this.startSegment(task, prompt);
   }
@@ -2356,11 +2710,12 @@ export class ChatPanel {
       if (polling || !this.segmentRunning || now - polledAt < SPEND_POLL_MS) return;
       polledAt = now;
       polling = true;
-      const session = this.taskSession;
-      spendStatus(CLIENT_NAME, session)
+      const task = this.task;
+      spendStatus(CLIENT_NAME, CLIENT_SESSION)
         .then((status) => {
-          const tokens = status?.session?.tokens ?? 0;
-          if (session === this.taskSession && tokens > this.meterTokens) {
+          if (task !== this.task || this.meterBase === undefined) return;
+          const tokens = (status?.session?.tokens ?? 0) - this.meterBase;
+          if (tokens > this.meterTokens) {
             this.meterTokens = tokens;
             if (this.segmentRunning) this.segmentSteps++;
           }
@@ -2401,6 +2756,8 @@ export class ChatPanel {
   private forgetTask(): void {
     this.endProgress();
     this.task = undefined;
+    this.pauseShown = false;
+    this.daemonTask = undefined;
     this.postSafe({ type: 'taskProgress', working: false, text: '' });
   }
 
@@ -2484,6 +2841,138 @@ export class ChatPanel {
     this.retryingPrompt = retrying;
     this.startModelTurn(displayText, wirePrompt, promptKind, agreed, !agreed && mode === 'auto' ? 'manual' : mode, pipeline);
     this.retryingPrompt = false;
+  }
+
+  // THE QUESTION ABOUT THIS PROJECT'S INSTRUCTIONS (instructionsGate.ts).
+
+  // instructionsPending reports whether a question must first go through
+  // instructionsThenStart: the project is not known yet, or it has a file,
+  // commands or skills nobody has answered for.
+  private instructionsPending(): boolean {
+    const root = workspacePath();
+    if (!root) {
+      return false;
+    }
+    const known = this.instr;
+    if (!known || known.root !== root) {
+      return true;
+    }
+    if (known.skip || known.state?.decided) {
+      return false;
+    }
+    return needsAnswer(known.state, listProjectCommands(root).length);
+  }
+
+  // instructionsThenStart learns the project's state if it is not known, asks
+  // when it must, keeps the answer, and then sends the question -- or, when the
+  // question was closed unanswered, does not, and says so.
+  private async instructionsThenStart(run: () => void): Promise<void> {
+    const root = workspacePath();
+    const retrying = this.retryingPrompt;
+    this.instrAsking = true;
+    try {
+      if (!this.instr || this.instr.root !== root) {
+        try {
+          const resp = await sendInstructions(CLIENT_NAME, { action: 'state' });
+          this.instr = resp.error ? { root, skip: true } : { root, state: resp };
+        } catch {
+          // An older daemon, or none: the question goes ahead as it always did.
+          this.instr = { root, skip: true };
+        }
+      }
+      const commands = listProjectCommands(root);
+      const st = this.instr.state;
+      if (this.instr.skip || !needsAnswer(st, commands.length)) {
+        this.retryingPrompt = retrying;
+        run();
+        return;
+      }
+      const answer = await askInstructions(st, commands.length, () => this.showProjectInstructions(st, commands));
+      if (this.disposed) {
+        return;
+      }
+      if (answer === 'cancel') {
+        this.postSafe({
+          type: 'info',
+          text: `Your question was not sent: it waits for an answer about this project's ${INSTRUCTIONS_FILE}. Send it again to be asked again.`,
+        });
+        this.postSafe({ type: 'done' });
+        return;
+      }
+      try {
+        const resp = await sendInstructions(CLIENT_NAME, { action: answer });
+        if (resp.error) {
+          throw new Error(resp.error);
+        }
+        this.instr = { root, state: resp };
+        this.postSafe({ type: 'info', text: answeredLine(st, commands.length, answer === 'trust') });
+        this.repostCatalogIfChanged(); // the project's commands, offered or not
+      } catch (err) {
+        // The answer could not be kept. The question goes ahead without the
+        // file, which is what an undecided project gets, and is not held for
+        // it again in this session.
+        this.instr = { root, state: st, skip: true };
+        this.postSafe({
+          type: 'info',
+          text: `⚠ ${(err as Error).message} Your question goes ahead without ${INSTRUCTIONS_FILE}.`,
+        });
+      }
+      if (this.inFlight || this.autoApplyRunInFlight) {
+        this.postSafe({ type: 'info', text: 'Your earlier question was not sent; send it again' });
+        return;
+      }
+      this.retryingPrompt = retrying;
+      run();
+    } finally {
+      this.retryingPrompt = false;
+      this.instrAsking = false;
+    }
+  }
+
+  // showProjectInstructions opens what the project has, for "Show first": the
+  // file as the model would get it, and the names of its commands and skills.
+  private async showProjectInstructions(st: InstructionsState | undefined, commands: string[]): Promise<void> {
+    const parts: string[] = [];
+    if (fileUsable(st)) {
+      try {
+        const resp = await sendInstructions(CLIENT_NAME, { action: 'view' });
+        parts.push(resp.error ? `⚠ ${resp.error}` : viewedInstructions(resp));
+      } catch (err) {
+        parts.push(`⚠ ${(err as Error).message}`);
+      }
+    }
+    if (commands.length > 0) {
+      // Each command's prompt, as it would be sent (usercommands.go projectCommandsShown).
+      const read = readCommandFolder(workspacePath(), PROJECT_COMMANDS_DIR, SOURCE_PROJECT, PROJECT_COMMANDS_DIR);
+      const lines = [projectCommandsShown(read.cmds)];
+      for (const s of read.skips) lines.push(`not a command: ${plainText(s.file)}: ${plainText(s.why)}`);
+      parts.push(lines.join('\n'));
+    }
+    if ((st?.skills ?? 0) > 0) {
+      parts.push(`${st?.skills} skill(s) in .mochiii/skills: each folder's SKILL.md says what it is for.`);
+    }
+    const doc = await vscode.workspace.openTextDocument({ content: parts.join('\n\n') + '\n', language: 'markdown' });
+    await vscode.window.showTextDocument(doc, { preview: true });
+  }
+
+  // noteInstructionsTurn takes the file's state from a question's handshake and
+  // says a change once (the terminal's handleInstructionsTurn).
+  private noteInstructionsTurn(state: InstructionsState): void {
+    const root = workspacePath();
+    this.instr = { root, state, skip: this.instr?.root === root ? this.instr.skip : undefined };
+    this.repostCatalogIfChanged(); // an answer given in the terminal, say
+    const changed = state.changed === true;
+    const skills = state.skills_changed ?? [];
+    if (!changed && skills.length === 0) {
+      return;
+    }
+    if (changed) {
+      this.postSafe({ type: 'info', text: changedInstructionsLine(state) });
+    }
+    if (skills.length > 0) {
+      this.postSafe({ type: 'info', text: changedSkillsLine(skills) });
+    }
+    void sendInstructions(CLIENT_NAME, { action: 'seen' }).catch(() => undefined);
   }
 
   // clearPendingApproval denies anything still waiting when a turn ends.
@@ -2847,6 +3336,12 @@ export class ChatPanel {
   private canCatchUp(): boolean {
     return (
       this.chatSync &&
+      // A paused task's Resume is on screen: fetching the chat whole would
+      // redraw the transcript and take it away (FOUND 2026-11-23, reproduced
+      // 2026-11-28: Index restarts the service, the task's parts come back
+      // "behind", and the pause lost its Resume). The chat is fetched once the
+      // task is resumed and over, or left for another question.
+      !this.pauseShown &&
       !this.resetPending &&
       !this.catchUpInFlight &&
       !this.inFlight &&
@@ -3064,6 +3559,12 @@ ${chatPanelBodyMarkup(logoUri.toString())}  <script nonce="${nonce}" src="${cred
 // Falls back to the first folder only before activation has chosen one.
 function workspacePath(): string {
   return activeWorkingFolder() || (vscode.workspace.workspaceFolders?.[0]?.uri.fsPath ?? '');
+}
+
+// isBuiltinCommand reports whether a name is this client's own command, which
+// a command file cannot take (userCommands.ts).
+function isBuiltinCommand(name: string): boolean {
+  return lookupSlash(name) !== undefined;
 }
 
 // userDefaultMode is mochiii.defaultMode as the USER set it. A folder's

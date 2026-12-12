@@ -282,6 +282,9 @@ func (s *Server) resumeChat(ctx context.Context, archive *chatArchive, id string
 	if err := s.memory.ReplaceWorkspace(ctx, archive.scope, stored); err != nil {
 		return protocol.HistoryEntry{}, nil, "", err
 	}
+	if note := dropFolded(archive.scope); note != "" { // another chat now (foldkeep.go)
+		s.logger.Print("history resume" + note)
+	}
 	rev := s.chatReplacedLocked(ctx, archive.scope)
 	turns := make([]protocol.Turn, len(stored))
 	for i, t := range stored {

@@ -1,11 +1,11 @@
-//go:build !unix
+//go:build !unix && !windows
 
 package tui
 
 import "os"
 
-// Jobs run on Linux and macOS (jobtimer_other.go says so before anything is
-// written), so on other systems a lock is never taken.
+// Jobs run on Linux, macOS and Windows (jobtimer_other.go says so before
+// anything is written), so on other systems a lock is never taken.
 
 type jobLock struct{}
 
@@ -15,4 +15,6 @@ func (*jobLock) release() {}
 
 func jobLockHeld(string) bool { return false }
 
-func ownedByMe(os.FileInfo) bool { return true }
+func ownedByMe(string, os.FileInfo) bool { return true }
+
+func writableByOthers(string, os.FileInfo) string { return "" }

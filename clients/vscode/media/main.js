@@ -3470,8 +3470,19 @@
     inputEl.focus();
   }
 
+  // Whether the host was told a / is being typed, once per /: it reads the
+  // command folders again (your own commands, src/userCommands.ts) and posts
+  // the catalog again when they changed.
+  let slashMenuAsked = false;
+
   function updateSlashFromInput() {
     const v = inputEl.value;
+    if (!v.startsWith('/')) {
+      slashMenuAsked = false;
+    } else if (!slashMenuAsked) {
+      slashMenuAsked = true;
+      vscode.postMessage({ type: 'slashMenu' });
+    }
     if (!v.startsWith('/') || v.includes(' ')) {
       hideSlashMenu();
       return;

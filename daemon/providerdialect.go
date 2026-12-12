@@ -254,9 +254,14 @@ func openCompletion(ctx context.Context, apiBase, apiKey, model string, messages
 	url := strings.TrimRight(apiBase, "/") + chatCompletionsPath
 	dialect := dialectFor(apiBase, model)
 	adapted := false
-	// A model already known to take no images is not sent one (images.go).
+	// A model already known to take no images is not sent one (images.go):
+	// tools' pictures are left out for it, a question's own ends the question
+	// (toolimages.go says why the two differ).
+	asked := messages
+	_, blind := noVisionModels.Load(noVisionKey(apiBase, model))
+	messages = placeToolImages(asked, blind)
 	withImages := hasImages(messages)
-	if _, blind := noVisionModels.Load(noVisionKey(apiBase, model)); blind && withImages {
+	if blind && withImages {
 		return nil, noVisionError(model)
 	}
 
@@ -292,6 +297,11 @@ func openCompletion(ctx context.Context, apiBase, apiKey, model string, messages
 
 		if withImages && refusesImages(resp.StatusCode, bodyStr) {
 			noVisionModels.Store(noVisionKey(apiBase, model), true)
+			// Only tools' pictures: sent again without them.
+			if without := placeToolImages(asked, true); !hasImages(without) {
+				messages, withImages = without, false
+				continue
+			}
 			return nil, noVisionError(model).withUpstreamRequestID(upstreamRequestID(resp.Header))
 		}
 		if attempt < maxDialectAttempts {

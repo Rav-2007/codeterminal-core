@@ -224,7 +224,29 @@ type Result struct {
 	// web_fetch's envelope. A tool that sets this without defusing its own
 	// input is the one way to reopen the hole this closed.
 	PreNeutralized bool
+
+	// Images are the pictures the result carried (callImages), as the server
+	// sent them: at most MaxImagesPerResult, each at most MaxImageBytes. The
+	// daemon checks, scales and re-encodes each one before a model sees it
+	// (daemon/toolimages.go), and Content still names each with its
+	// "[image content omitted ...]" note, so a model that cannot see loses
+	// nothing it was told before.
+	Images []Image
 }
+
+// Image is one picture in a tool result.
+type Image struct {
+	MIMEType string
+	Data     []byte
+}
+
+// MaxImagesPerResult and MaxImageBytes bound the pictures one result can hand
+// the daemon: a server that sends more, or larger, has the rest named in
+// Content and nothing more.
+const (
+	MaxImagesPerResult = 2
+	MaxImageBytes      = 8 << 20
+)
 
 // Client is the narrow seam the MCP SDK sits behind: three methods, so the
 // implementation stays swappable and every test can use a fake instead of

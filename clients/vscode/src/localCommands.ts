@@ -30,11 +30,28 @@
 // environment variable, or PATH. Never from the workspace, and never from the
 // working directory.
 
+import { commandsCommand } from './commandsCommand';
+import { skillsCommand } from './skillsCommands';
 import { parseConnectArgs } from './connectFlow';
-import { GitHubRequest, GitHubResponse, GroundingInfo, Turn, TurnUsage } from './daemonClient';
+import {
+  GitHubRequest,
+  GitHubResponse,
+  GroundingInfo,
+  InstructionsRequest,
+  InstructionsResponse,
+  RulesRequest,
+  RulesResponse,
+  SpendStatus,
+  Turn,
+  TurnUsage,
+} from './daemonClient';
+import { INSTRUCTIONS_TEMPLATE, formatInstructionsResult, instructionsCommandFor } from './instructionsCommands';
 import { ATTACH_NOTE, attachedCommand, formatGitHubResult, githubPlan } from './githubCommands';
+import { formatRulesResult, rulesRequestFor } from './rulesCommands';
+import { BUDGET_USAGE, UsageTotals, budgetAction, budgetReport, usageReport } from './spendCommands';
 import { runGitDiff, runGitStatus } from './safeGit';
 import { formatInitChecklist, formatSlashHelp } from './slashCommands';
+import { UserCommandSet, formatUserCommandsHelp } from './userCommands';
 
 // LocalCommandHost is everything a local command may touch that lives on the
 // panel. It is an interface rather than the panel itself so the guard test can
@@ -87,6 +104,13 @@ export interface LocalCommandHost {
    * switch case.
    */
   connectApiKey(base?: string): Promise<string>;
+  /**
+   * /connect backup (connectFlow.ts): a second key, asked only when the
+   * provider in use cannot answer. 'key' asks for it in a masked box (for base
+   * when given); 'show', 'forget' and 'server' (a local address, no key) ask
+   * the daemon; 'local' only explains. Returns the sentence to print.
+   */
+  connectBackup(sub: 'key' | 'show' | 'forget' | 'local' | 'server', base?: string): Promise<string>;
   /**
    * Report which key is in force, MASKED (/connect show), and remove the stored
    * one (/connect forget).
@@ -141,6 +165,20 @@ export interface LocalCommandHost {
   readonly lastUsage: TurnUsage | undefined;
 
   /**
+   * What this chat and this run of the client were billed, summed from each
+   * turn's TurnUsage (/usage; spendCommands.ts).
+   */
+  readonly chatUsage: UsageTotals;
+  readonly sessionUsage: UsageTotals;
+
+  /**
+   * Ask the daemon where this session's and today's limits stand, or for
+   * another allotment of one that is near (/budget, /budget more). A host
+   * method because it reaches the daemon; it calls no model.
+   */
+  budget(action: 'status' | 'more'): Promise<SpendStatus>;
+
+  /**
    * Put text on the system clipboard (/copy).
    *
    * A host method because it LEAVES the panel: the clipboard is shared with
@@ -166,6 +204,46 @@ export interface LocalCommandHost {
 
   /** Whether the daemon answered its last handshake, for /status and /doctor. */
   daemonReachable(): Promise<boolean>;
+
+  /**
+   * Ask the daemon to list, add or remove a rule saved for this project
+   * (/remember, /rules, /forget). The daemon keeps them and answers with the
+   * rules as they now stand; a host method because it reaches the daemon.
+   */
+  rules(req: RulesRequest): Promise<RulesResponse>;
+
+  /**
+   * This project's MOCHIII.md (/instructions; instructionsCommands.ts): the
+   * daemon reads and writes it, and keeps the answer about it. The words go to
+   * the daemon; no path is taken from them.
+   */
+  instructions(req: InstructionsRequest): Promise<InstructionsResponse>;
+  /** Starts the turn that drafts MOCHIII.md from the code, as an edit to review. */
+  startInstructionsDraft(): void;
+  /** Opens the project's MOCHIII.md in the editor, after /instructions write made it. */
+  openInstructionsFile(): Promise<void>;
+  /** Opens text in a new, unsaved editor: what /instructions import read, to review. */
+  openUntitled(text: string): Promise<void>;
+
+  /**
+   * Your own commands and this project's (/commands; commandsCommand.ts):
+   * the home folder, the two folders read again, and which names are built-in.
+   * The only paths written are new files under .mochiii/commands (or
+   * ~/.mochiii/commands) named from a checked command name, and .gitignore.
+   */
+  readonly homeDir: string;
+  userCommands(): { set: UserCommandSet; trusted: boolean };
+  isBuiltin(name: string): boolean;
+
+  /**
+   * Skills (/skills; skillsCommands.ts): whether the daemon reads them, the
+   * question that runs one, and the yes to a fetched one. The daemon fetches
+   * and reads; the only paths written are new files under .mochiii/skills (or
+   * ~/.mochiii/skills) named from a checked skill name.
+   */
+  skillsSupported(): Promise<boolean>;
+  startSkillTurn(skill: string, request: string, shown: string): void;
+  askSkillAdd(review: string, question: string): Promise<boolean>;
 
   /**
    * Open one of the chat's pages (Stage 8): Customize (/mcp-server, which
@@ -204,8 +282,10 @@ export async function runLocalCommand(
   args: string,
 ): Promise<string> {
   switch (name) {
-    case 'help':
-      return formatSlashHelp();
+    case 'help': {
+      const { set, trusted } = host.userCommands();
+      return formatSlashHelp() + formatUserCommandsHelp(set, trusted);
+    }
 
     // TWO LITERAL SUBCOMMANDS, AND NOTHING ELSE -- the same rule as the terminal
     // client. What must never be typed here is a KEY: "/connect sk-..." is
@@ -224,6 +304,8 @@ export async function runLocalCommand(
           return host.showApiKey();
         case 'forget':
           return host.forgetApiKey();
+        case 'backup':
+          return host.connectBackup(parsed.sub, parsed.base);
         default:
           return parsed.message;
       }
@@ -308,6 +390,39 @@ export async function runLocalCommand(
     case 'account':
       await host.openPage('account');
       return '';
+
+    // The rules saved for this project, kept by the daemon for both clients
+    // (rulesCommands.ts, mirrored from clients/tui/rules.go).
+    case 'remember':
+    case 'rules':
+    case 'forget': {
+      const req = rulesRequestFor(name, args);
+      if (typeof req === 'string') {
+        return req;
+      }
+      try {
+        return formatRulesResult(req, await host.rules(req));
+      } catch (err) {
+        return formatRulesResult(req, undefined, err as Error);
+      }
+    }
+
+    // This project's MOCHIII.md (instructionsCommands.ts, mirrored from
+    // clients/tui/instructions.go). The daemon reads, writes and answers;
+    // nothing here takes a path from the words.
+    case 'instructions':
+      return instructionsCommand(host, args);
+
+    // Your own commands, from .md files (commandsCommand.ts, mirrored from
+    // clients/tui/usercommands.go). A command's name is checked against the
+    // terminal's pattern before it becomes a path; git runs through safeGitArgs.
+    case 'commands':
+      return commandsCommand(host, args);
+
+    // Skills (skillsCommands.ts, mirrored from clients/tui/skills.go). The
+    // daemon lists, reads and fetches; a name is checked before it is a path.
+    case 'skills':
+      return skillsCommand(host, args);
 
     case 'search': {
       const q = args.toLowerCase();
@@ -411,22 +526,24 @@ ${MODE_HELP}`;
       return 'last turn, as the provider billed it:\n' + lines.join('\n');
     }
 
-    case 'usage': {
-      const u = host.lastUsage;
-      if (!u) {
-        return 'no turn has reached a model yet, so there is no measured context size to report';
+    // THE TERMINAL'S /usage (clients/tui/usage.go): this chat and this run of
+    // the client, as billed, and how full the context is. It used to report
+    // the last turn only, which /cost still does.
+    case 'usage':
+      return usageReport(host.chatUsage, host.sessionUsage, host.lastUsage);
+
+    // THE TERMINAL'S /budget (clients/tui/budget.go): the daemon's count for
+    // this session and today, and the one way to raise a limit from a chat.
+    case 'budget': {
+      const action = budgetAction(args);
+      if (action === '') {
+        return BUDGET_USAGE;
       }
-      const ctx = u.context_tokens ?? 0;
-      const win = u.context_window ?? 0;
-      if (ctx === 0) {
-        return 'the last turn reported no context size';
+      try {
+        return budgetReport(await host.budget(action));
+      } catch (err) {
+        return 'budget: ' + (err as Error).message;
       }
-      const pct = win > 0 ? ` (${Math.round((ctx / win) * 100)}% of ${win})` : ' (this model declares no context window in models.json)';
-      return (
-        `context last sent: ${ctx} tokens${pct}\n` +
-        `completion: ${u.completion_tokens} tokens over ${u.calls} call(s)\n` +
-        'Measured by the provider, not estimated.'
-      );
     }
 
     case 'status': {
@@ -530,4 +647,59 @@ function transcriptToMarkdown(transcript: Turn[]): string {
     out.push('');
   }
   return out.join('\n');
+}
+
+// instructionsCommand is /instructions and its words. write and import are only
+// for a project with no file, so the state is asked first; write then starts
+// the file with a heading and opens it, and import opens what another tool's
+// file says in an unsaved editor, to be read before it is saved -- a file that
+// came with the repository is not used on this client's say-so.
+async function instructionsCommand(host: LocalCommandHost, args: string): Promise<string> {
+  const cmd = instructionsCommandFor(args);
+  if (cmd.kind === 'say') {
+    return cmd.text;
+  }
+  if (cmd.kind === 'draft') {
+    host.startInstructionsDraft();
+    return '';
+  }
+  let resp: InstructionsResponse;
+  try {
+    resp = await host.instructions(cmd.req);
+  } catch (err) {
+    return formatInstructionsResult(cmd.req, undefined, err as Error);
+  }
+  if (!cmd.asked || resp.error || resp.exists) {
+    return formatInstructionsResult(cmd.req, resp, undefined, cmd.asked);
+  }
+  if (cmd.asked === 'write') {
+    const req: InstructionsRequest = { action: 'write', text: INSTRUCTIONS_TEMPLATE };
+    try {
+      const written = await host.instructions(req);
+      if (!written.error) {
+        await host.openInstructionsFile();
+      }
+      return formatInstructionsResult(req, written);
+    } catch (err) {
+      return formatInstructionsResult(req, undefined, err as Error);
+    }
+  }
+  const req: InstructionsRequest = { action: 'import' };
+  try {
+    const imported = await host.instructions(req);
+    if (imported.error) {
+      return formatInstructionsResult(req, imported);
+    }
+    if (!imported.text) {
+      return "There is no other tool's instructions file in this project to start from. /instructions write starts an empty one.";
+    }
+    await host.openUntitled(imported.text);
+    return (
+      `What ${imported.source || "another tool's file"} says is open in a new editor, as Mochiii would use it. ` +
+      'Read it, change what does not fit, then save it at the project root as MOCHIII.md; ' +
+      'the next question asks whether to use it.'
+    );
+  } catch (err) {
+    return formatInstructionsResult(req, undefined, err as Error);
+  }
 }

@@ -541,3 +541,72 @@ func TestRunSkillScriptAsksLikeSandboxExec(t *testing.T) {
 		t.Errorf("a spec grant covers a skill's script: %q", g)
 	}
 }
+
+// A SKILL'S INTERPRETER JOINS sandbox_exec, where the host confines the
+// command: python3 for a skill with a .py script, node for .js, never bash; a
+// project's skill only on the project's answer; nothing with no skill.
+//
+// Neuter checks: make skillExecPrograms return nil (python3 stays refused); drop
+// the prog[0] != "bash" condition (bash runs); use skillsFor(useForced) (the
+// project's node runs before its yes); drop the confined condition in
+// execProgramsWith (python3 runs on a host that cannot sandbox it).
+func TestASkillsInterpreterJoinsSandboxExecWhereConfined(t *testing.T) {
+	home := skillsTestHome(t)
+	srv := instructionsServer(t, "")
+	refused := func(bin string, confined bool) bool { return execRefusalWith(bin, srv.extraPrograms(), confined) != "" }
+
+	if got := srv.skillExecPrograms(); len(got) != 0 || !refused("python3", true) {
+		t.Fatalf("with no skill: programs %v, python3 refused %v -- want none, and refused", got, refused("python3", true))
+	}
+
+	yours := personalSkillsBase(home)
+	writeSkill(t, yours, "pdf", "---\nname: pdf\ndescription: Fill a PDF form.\n---\nRead the fields with Python.\n")
+	writeSkillFile(t, yours, "pdf", "scripts/fields.py", "print('fields')\n", 0o644)
+	writeSkill(t, yours, "release", "---\nname: release\ndescription: Cut a release.\n---\nRun the script.\n")
+	writeSkillFile(t, yours, "release", "cut.sh", "echo cut\n", 0o644)
+	writeSkill(t, projectSkillsBase(srv), "lint", "---\nname: lint\ndescription: Lint the docs.\n---\nRun it.\n")
+	writeSkillFile(t, projectSkillsBase(srv), "lint", "check.js", "console.log('ok')\n", 0o644)
+
+	if got := srv.skillExecPrograms(); !slices.Equal(got, []string{"python3"}) {
+		t.Errorf("before the project's yes: %v, want [python3] (yours; never bash; not the project's node)", got)
+	}
+	if refused("python3", true) {
+		t.Error("python3 is refused on a confining host though your skill has a .py script")
+	}
+	if !refused("python3", false) {
+		t.Error("python3 runs on a host that cannot confine it")
+	}
+	if !refused("bash", true) {
+		t.Error("bash runs: sandbox_exec would be a shell")
+	}
+	if !refused("node", true) {
+		t.Error("the project's skill added node before the project's yes")
+	}
+	if !strings.Contains(strings.Join(execProgramsWith(srv.extraPrograms(), true), " "), "python3") {
+		t.Error("sandbox_exec's program list does not name python3, so the model would not know it may")
+	}
+
+	trustInstructions(t, srv)
+	if got := srv.skillExecPrograms(); !slices.Equal(got, []string{"node", "python3"}) {
+		t.Errorf("after the project's yes: %v, want [node python3]", got)
+	}
+}
+
+// AND IT RUNS: on a host that confines commands, the few lines of Python a
+// skill's steps say to write run in sandbox_exec, quoted as a model writes them.
+//
+// Neuter check: make skillExecPrograms return nil -- the call is refused.
+func TestASkillsPythonLinesRunInSandboxExec(t *testing.T) {
+	home := skillsTestHome(t)
+	s := builtinTestServer(t)
+	if !s.sandboxExecConfined() {
+		t.Skip("this host does not confine commands (no bubblewrap), so python3 is rightly refused here")
+	}
+	writeSkill(t, personalSkillsBase(home), "pdf", "---\nname: pdf\ndescription: Fill a PDF form.\n---\nUse Python.\n")
+	writeSkillFile(t, personalSkillsBase(home), "pdf", "scripts/fields.py", "print('fields')\n", 0o644)
+	raw, _ := json.Marshal(map[string]string{"command": `python3 -c "import json; print(json.dumps({'answer': 6*7}))"`})
+	res, err := s.builtinSandboxExec(context.Background(), raw)
+	if err != nil || res.IsError || !strings.Contains(res.Content, `{"answer": 42}`) {
+		t.Fatalf("python3 in sandbox_exec: err %v, error %v:\n%s", err, res.IsError, res.Content)
+	}
+}

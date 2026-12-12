@@ -69,7 +69,16 @@ func jobLockHeld(path string) bool {
 }
 
 // ownedByMe reports whether the file belongs to the user running this.
-func ownedByMe(fi os.FileInfo) bool {
+func ownedByMe(_ string, fi os.FileInfo) bool {
 	st, ok := fi.Sys().(*syscall.Stat_t)
 	return ok && st.Uid == uint32(os.Getuid())
+}
+
+// writableByOthers is the file's mode when its group or others may write it,
+// or "" when only its owner may.
+func writableByOthers(_ string, fi os.FileInfo) string {
+	if p := fi.Mode().Perm(); p&0o022 != 0 {
+		return p.String()
+	}
+	return ""
 }

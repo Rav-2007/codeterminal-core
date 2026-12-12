@@ -1,6 +1,6 @@
 # Documentation index
 
-**105 documents: 94 in `docs/`, 3 in `docs/ARCHIVE/`, and 8 at the repository root.**
+**107 documents: 96 in `docs/`, 3 in `docs/ARCHIVE/`, and 8 at the repository root.**
 
 **This page says which four documents you need first, and then lists every
 other one.**
@@ -127,6 +127,7 @@ a refactor or fails loudly; a line number silently points at something else.
 | [`MCP_MASTER.md`](MCP_MASTER.md) | Front door for agent mode / MCP; links to its own evidence. |
 | [`MCP_DEBUG_PLAYBOOK.md`](MCP_DEBUG_PLAYBOOK.md) | Operational: diagnosing a misbehaving MCP server. |
 | [`MCP_CONNECTION_FLAWS_2026-11-14.md`](MCP_CONNECTION_FLAWS_2026-11-14.md) | The MCP host's connection path run against public servers: six defects (paged tool lists, structured and resource results, the HTTP size bound, a forgotten session, a cold `npx` start), each reproduced by a test and fixed, with the evidence. |
+| [`MCP_KEEP_RUNNING_DESIGN.md`](MCP_KEEP_RUNNING_DESIGN.md) | Keeping a user-marked MCP server (a browser) running between messages of one chat: the owner's opt-in decision of 2026-12-12, its lifecycle and threat-model rows. **Design for approval; not built.** |
 | [`MCP_LANE_B_THREAT_MODEL.md`](MCP_LANE_B_THREAT_MODEL.md) | Why Lane B is **unconfined**, stated plainly. Read before touching agent mode. |
 | [`GITHUB_THREAT_MODEL.md`](GITHUB_THREAT_MODEL.md) | What Mochiii's GitHub connection holds, reads and sends: the bot token, the one host, text anyone can write. Grows with each phase. Coderefs-enforced. |
 | [`MIGRATION_RUNBOOK_0000_0004.md`](MIGRATION_RUNBOOK_0000_0004.md) | Applying Supabase migrations by hand. Needs dashboard access. |
@@ -159,10 +160,11 @@ on every push**. Editing a status cell in one of them changes what CI asserts.
 | [`CHAT_STORAGE_SPLIT_DESIGN_2026-11-14.md`](CHAT_STORAGE_SPLIT_DESIGN_2026-11-14.md) | Splitting the chat store by client (terminal, VS Code): schema v6, per-surface revision and lock, saved-chat folders and their migration. **Built; section 9 records where it differs.** |
 | [`EXPERIENCE_DESIGN.md`](EXPERIENCE_DESIGN.md) | Experience (roadmap P2): long-task ledgers record the skills used and what the person kept, a read-only `recall` over this project's past tasks, and skills proposed from finished tasks, written only on a yes. **Approved 2026-12-08; E1, E2 and E3 built.** |
 | [`RESUME_OFFER.md`](RESUME_OFFER.md) | Offering to resume a long task that was cut off (roadmap P2): one line at launch for the project's latest task when a crash, a restart or a closed terminal cut it off, once per interruption. **Approved and built 2026-12-10.** |
-| [`SCHEDULER.md`](SCHEDULER.md) | Scheduled jobs (roadmap P2): `mochiii jobs add` makes a headless question the system's own timer runs (systemd, launchd; Windows next), capped, checked before any model call, recorded per run; only a person at a terminal makes one, and the threat model says why. **Approved and built 2026-12-10.** |
+| [`SCHEDULER.md`](SCHEDULER.md) | Scheduled jobs (roadmap P2): `mochiii jobs add` makes a headless question the system's own timer runs (systemd, launchd, Task Scheduler), capped, checked before any model call, recorded per run; only a person at a terminal makes one, and the threat model says why. **Approved and built 2026-12-10.** |
 | [`MENTIONS.md`](MENTIONS.md) | Attaching files with `@` in the terminal: the list of project files, what the daemon reads and refuses, the bounds, and the line under the question. **Approved 2026-11-27; built 2026-12-11.** |
 | [`REWIND.md`](REWIND.md) | Rewind in the terminal (terminal plan PR 6): `/rewind` or esc esc goes back to before an earlier question, the conversation, the files its answers changed, or both; `/undo` puts back the last answer's files. Named by place from the end, checked against the chat's revision; a file changed since is never overwritten. **Built 2026-12-11.** |
 | [`IMAGES.md`](IMAGES.md) | Images with a question in the terminal: a dragged or pasted path, `@shot.png`, or ctrl+v; what the daemon checks before decoding, the scaling that drops EXIF, one request shape for every provider, and a model that can't see. **Approved 2026-11-27; built 2026-12-11.** |
+| [`PROVIDER_FALLBACK.md`](PROVIDER_FALLBACK.md) | A backup provider (roadmap C1): a second key from `/connect backup`, or else a model server on this computer, asked only when the provider in use can't answer; the answer says so, and Mochiii goes back by itself. **Decided by the owner and built 2026-12-12.** |
 
 ---
 ## Releases

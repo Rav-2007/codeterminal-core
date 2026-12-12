@@ -6,6 +6,7 @@
 // the setting "toolActivity" with a value the table accepts, not for any key;
 // for the link "issues", not for a URL.
 
+import { CLIENT_SESSION } from '../spendCommands';
 import { serverVerdict, verdictLabel } from '../mcpVerdict';
 import * as vscode from 'vscode';
 
@@ -346,7 +347,7 @@ export class ChatPagesHost implements vscode.Disposable {
 
   private async snapshot(): Promise<{ show?: ConnectResponse; showError?: string; version: string; spend?: SpendStatus }> {
     const name = this.clientName();
-    const [show, info, spend] = await Promise.allSettled([sendConnect(name, { show: true }), daemonInfo(name), spendStatus(name)]);
+    const [show, info, spend] = await Promise.allSettled([sendConnect(name, { show: true }), daemonInfo(name), spendStatus(name, CLIENT_SESSION)]);
     return {
       show: show.status === 'fulfilled' ? show.value : undefined,
       showError: show.status === 'rejected' ? (show.reason as Error).message : undefined,

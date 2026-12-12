@@ -296,11 +296,11 @@ func TestTheTimerStopsARunThatHangs(t *testing.T) {
 	}
 }
 
-// skipJobFilesOnWindows skips a test of the files a job writes where jobs do
-// not run: Windows reports no Unix modes to check.
+// skipJobFilesOnWindows skips a test of the files the systemd and launchd
+// timers write, which checks their Unix modes: Windows reports none.
 func skipJobFilesOnWindows(t *testing.T) {
 	t.Helper()
 	if runtime.GOOS == "windows" {
-		t.Skip("scheduled jobs run on Linux and macOS")
+		t.Skip("the systemd and launchd timers' files have Unix modes, which Windows does not report")
 	}
 }

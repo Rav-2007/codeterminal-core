@@ -250,6 +250,7 @@ type headlessResult struct {
 	Tools        []headlessTool       `json:"tools"`
 	Usage        headlessUsage        `json:"usage"`
 	Model        string               `json:"model,omitempty"`
+	Fallback     string               `json:"fallback,omitempty"` // the backup answered, and why (docs/PROVIDER_FALLBACK.md)
 	Instructions headlessInstrUse     `json:"instructions"`
 	DurationMS   int64                `json:"duration_ms"`
 	Error        string               `json:"error,omitempty"`
@@ -502,6 +503,13 @@ func runHeadless(prompt string, o headlessOptions, workspaceRoot string, env one
 				Decision:        decision,
 			}); err != nil {
 				return fail("error:approval", "answering a question: "+err.Error(), exitError)
+			}
+		}
+		if note := fallbackNote(tok.Degraded); note != "" && res.Fallback == "" {
+			// The answer is not the provider in use's: said on stderr, and in the JSON.
+			res.Fallback = note
+			if !o.machine() {
+				say(env.err, "note: %s\n", note)
 			}
 		}
 		if tok.Token != "" {
