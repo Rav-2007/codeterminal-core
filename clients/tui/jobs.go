@@ -13,6 +13,8 @@ import (
 	"strings"
 	"time"
 	"unicode"
+
+	"mochiii/protocol"
 )
 
 // SCHEDULED JOBS (2026-12-10; docs/SCHEDULER.md, roadmap P2 "Scheduler").
@@ -415,6 +417,11 @@ type jobRun struct {
 	PID     int             `json:"pid,omitempty"`
 	Exit    int             `json:"exit"`
 	Result  *headlessResult `json:"result,omitempty"`
+	// Proposals are the run's proposed changes exactly as the daemon sent
+	// them, which Result's printed diffs are not; Applied is set once
+	// `mochiii jobs apply` has gone through them (jobsapply.go).
+	Proposals []protocol.EditBlockWire `json:"proposals,omitempty"`
+	Applied   *jobApplied              `json:"applied,omitempty"`
 }
 
 // runStamp names a run's record: UTC to the nanosecond, so the names sort in

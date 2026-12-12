@@ -73,7 +73,8 @@ type headlessOptions struct {
 	save                          string
 	task                          string // "", "fix", "debug", "refactor", "hunt"
 	plan                          bool
-	skill                         string // a skill to run for the question (skills.go)
+	skill                         string                    // a skill to run for the question (skills.go)
+	proposals                     *[]protocol.EditBlockWire // a job's run keeps the exact changes here (jobsapply.go)
 }
 
 // headlessFlags is what main.go read, before it is checked.
@@ -540,6 +541,7 @@ func runHeadless(prompt string, o headlessOptions, workspaceRoot string, env one
 	res.Stop, code = unfinishedExit(res.Stop, res.Task, code)
 
 	res.Edits, res.BackupDir = headlessEdits(workspaceRoot, final.EditProposals, o.allowEdit)
+	keepProposals(o, final.EditProposals) // jobsapply.go
 	if !o.machine() {
 		for _, e := range res.Edits {
 			switch {
