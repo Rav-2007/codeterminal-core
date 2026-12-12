@@ -973,7 +973,7 @@ every check a long task runs -- its exit status and what its output says failed
 run, with the key's remaining limit read first where the provider has an endpoint
 for it.
 
-### Status: not yet run (2026-10-15)
+### Status: run on 2026-12-12; see "Round 5 result" below
 
 ## Round 6 — real repositories, one view of the project (rules written 2026-10-26, before any run)
 
@@ -2011,3 +2011,57 @@ outside review, $ and tokens per solved task, minutes per trial, and provider-en
 - **Defects** are Round 6's four, fixed before any recommendation whatever the totals.
 - **VOID:** a trial the harness itself broke, or one run on a tree other than the two
   recorded here.
+
+### Round 5 result: no measured difference; shadow stays the default (2026-12-12)
+
+36 trials from 19:11 to 22:36 on 2026-12-12, with the arms taking turns on each task. No
+trial was lost to the provider, so nothing was re-run and neither arm is INCOMPLETE. NVIDIA
+rate-limited often (821 retry lines over the 36 logs), which slows trials but every request
+was answered. Billed: $0.
+
+| | B-shadow | B-on |
+|---|---|---|
+| passed | **16 / 18** | **16 / 18** |
+| false finishes | 2 | 2 |
+| tokens per solved task | 236,467 | 354,018 (1.50x) |
+| median model calls | 33.5 | 39.5 |
+| median seconds | 218 | 251 |
+| stopped on the budget | 0 | 1 |
+| restores / re-checks | 0 / 0 (not acted on) | 1 / 3 (0.2–0.4 s each) |
+
+Passes per task (shadow / on, of 2): `multi_bug_hunt` 2/2, `regression_from_history` 2/2,
+`shared_root_cause` 2/2, `bug_hunt_medium` 1/2, `cross_package_refactor` 1/0,
+`feature_many_edits` 2/2, `needs_iteration` 2/2, `fix_failing_test` 2/2, `edge_case_bug` 2/2.
+
+**The rule.** "on" becomes the long-task default only if B-on passes strictly more trials than
+B-shadow. It passes the same number, so **shadow stays the default** and the loop stays opt-in.
+B-on's tokens per solved task are 1.50x shadow's; most of the difference is one trial
+(`multi_bug_hunt` trial 2: 241 calls, 1.32M tokens, stopped by its 30 minutes, graded PASS).
+
+**What B-on lost, diagnosed.** Both `cross_package_refactor` trials failed the hidden tests
+while the task's own `go test ./...` passed and the task said finished (both are false
+finishes). B-shadow failed its first `cross_package_refactor` trial the same way, and its
+first `bug_hunt_medium` trial finished with `go run ./cmd/shop …` as its last check, not the tests. The judge
+reads only the checks the model runs, so a visible suite that passes gives it nothing to act
+on. That is a limit of the loop as designed, not a defect in it.
+
+**Verdicts.** B-shadow recorded converged 81, first 10, oscillation 3, unknown 2: the rules
+B-on acts on would have fired rarely. B-on recorded converged 101, first 11, unknown 8,
+oscillation 3, changed 2, overshoot 2, same 1.
+
+**Defects.**
+
+- *A restore that undid a change the trial then had to make again.* Not settled. The one
+  restore was in `multi_bug_hunt` trial 2, which passed. Its only worse checks were two
+  "passing → 1 build error" overshoots (checks 17 and 30), each followed by the code going
+  back to an earlier passing state. The task's ledger lived in the trial's temporary home and
+  was not kept, so what the restore undid cannot be read back. The harness should keep the
+  ledger before the loop is measured again.
+- *A trial stopped `stuck` while its best score was improving.* None: no trial ended `stuck`.
+- *A re-check without config `allow` or a grant.* None found, but not proved from the audit
+  log, which was not kept either. All three re-checks re-ran a command the same task had
+  already run with the turn's grant (`go test ./...`, `go run test_bugs.go`,
+  `go run ./cmd/shop -region EU -coupon save10 NB-01:3`). `recheck.go` goes through
+  `resolveExecutable` with no approver, so it cannot run anything that would need a yes.
+
+The data is in `~/.cache/mochiii-harness/round56/r5/` (`r5.jsonl` and one log per trial).
