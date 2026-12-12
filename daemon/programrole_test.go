@@ -38,6 +38,8 @@ func TestTheProgramIsChosenByNameAndFirstWord(t *testing.T) {
 		{[]string{"mochiii", helperRoleArg, "--socket", "/s"}, programHelper, []string{"--socket", "/s"}},
 		{[]string{"/ext/daemon/mochiii-daemon", helperRoleArg, "--socket", "/s"}, programHelper, []string{"--socket", "/s"}},
 		{[]string{`C:\ext\daemon\mochiii-daemon.exe`, helperRoleArg, "--socket", `\\.\pipe\h`}, programHelper, []string{"--socket", `\\.\pipe\h`}},
+		{[]string{"mochiii", ocrRoleArg, "--model-dir", "/m"}, programOCR, []string{"--model-dir", "/m"}},
+		{[]string{"/ext/daemon/mochiii-daemon", ocrRoleArg}, programOCR, []string{}},
 		// Anything else is refused by name, not run as something.
 		{[]string{"mochiii", "frobnicate"}, programUnknown, []string{"frobnicate"}},
 	} {

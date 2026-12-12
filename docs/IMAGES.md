@@ -109,3 +109,91 @@ Pictures go to the model provider as they are. The key scrubber reads text; it c
 - WebP.
 - Pictures in `/team` and long tasks.
 - Converting an image path typed (not pasted) into the middle of a question.
+
+## A picture for a model that cannot see: its text, by OCR (2026-12-12)
+
+**Before:** a question with a picture, put to a text-only model, stopped with "this model can't see images". Most local models are text-only.
+
+**Now:** the model gets the text in the picture instead, read on this machine. The person is told, in the transcript:
+
+> this model can't see pictures, so the text in trace.png was read on this machine (OCR) and sent instead: layout, colours and anything that isn't text never reached it
+
+**When it happens.** Only for a model known to take no images:
+- a provider refused a picture for it, and the refusal named images (`refusesImages`). The question is then sent again at once, with the text, so the person never sees the refusal;
+- or Ollama's `/api/show` lists the model's capabilities without `vision`. This is read when the terminal checks a local model.
+
+A model that can see always gets the picture itself.
+
+**What the model reads.** The question as typed, then for each picture:
+
+```
+[trace.png: a picture the model cannot see. Its text, read by OCR -- the layout, colours and anything that is not text are lost, and a character may be misread:]
+panic: runtime error: index out of range [3] with length 3
+...
+[end of the text read from trace.png]
+```
+
+- The text goes through the same secret scrubber as a typed question, because a screenshot of a terminal holds keys as often as a paste does.
+- A line in the picture that copies the end marker is changed, so the picture cannot close its own block.
+- A picture with no text says so in one line.
+- Nothing of it is stored. The stored question is what was typed, as for any picture.
+
+**How it runs.**
+- `mochiii __ocr` is a role of the same binary. It runs as one process per picture: the daemon writes the picture to it and reads JSON back. The code is in `helper/ocrrole.go` and `helper/ocr.go`.
+- Bounds:
+  - 90 s per picture;
+  - 1 MB of output;
+  - one picture at a time;
+  - up to 400 text boxes and 32 KB of text per picture.
+- The same picture's text is remembered (16 pictures), so an agent turn, which sends its question on every call, reads it once.
+- Measured on this laptop: 0.6 s and 108 MB at peak for a small picture; 3.9 s and 387 MB for a full 1568×1000 screen of code. Detection at that size is most of it, and the memory is gone when the process ends.
+
+**The models.** PaddleOCR's (Apache-2.0), as ONNX, from `monkt/paddleocr-onnx` at revision `7b02d0a3…`, pinned by size and sha256 in `daemon/ocr.go`:
+
+| file | what | size |
+|---|---|---|
+| `det.onnx` | PP-OCRv3 mobile text detection | 2.4 MB |
+| `rec.onnx` | PP-OCRv5 English mobile recognition | 7.8 MB |
+| `dict.txt` | its 436 characters | 1.4 KB |
+
+- They are downloaded on first use to `~/.mochiii/models/paddleocr-en-v3det-v5rec/`, together with ONNX Runtime if code search never fetched it.
+- They run through the ONNX Runtime code search already uses. `ort.Session.RunFloat` is new; it is the float32-input counterpart of `Run`.
+- The 88 MB server detector was not taken. The mobile one read every test line exactly.
+
+**If OCR cannot run**, the question stops exactly as before, with the same line. That happens with:
+- the static musl build, which has no ONNX Runtime;
+- Intel Macs, which have none;
+- a failed download.
+
+**What it does not do:**
+- Text at a slant is read as its upright box.
+- Handwriting and non-Latin scripts are outside the English recogniser.
+- Diagrams, charts and photographs give only whatever words they hold.
+
+### Tests
+
+- **Daemon (`daemon/ocr_test.go`)** (OCR is a stand-in in every daemon test, so none downloads anything):
+  - a refusal is answered with the text, the picture is never sent again, it is read once, and the person is told;
+  - without OCR, the question stops as before;
+  - a model that sees gets the picture;
+  - the text is scrubbed and fenced;
+  - names are one clean line, with no `@`;
+  - one notice per turn;
+  - an Ollama model without `vision` is known blind before anything is sent.
+  - the models are pinned to a revision by its full hash, with a size and a sha256 for each.
+- **Helper (`helper/ocr_test.go`):**
+  - a committed screenshot of a Go panic (`testdata/ocr_trace.png`) reads back line for line, using the real models, which are skipped when not cached;
+  - CTC decoding;
+  - detection sizes;
+  - boxes from a probability map;
+  - reading order;
+  - unsure boxes are dropped;
+  - the role refuses bad input before loading anything.
+- **Removal checks** on a copy: 27 of 27 caught, each as a failing test and not as a build error. Four mutations first failed to compile, and one survived (dropping the "unsure line" filter, which the clean fixture never exercises); they were rewritten or given a test before counting.
+- **pty drill** (`~/.cache/mochiii-harness/ocr-drill`), with the real terminal client, a stand-in provider that refuses pictures as text-only providers do, and a scratch HOME. It downloads the real models from their pinned revision. 5 of 5 checks passed:
+  - the models were verified;
+  - the picture was sent once and never again;
+  - both questions reached the model with the text;
+  - the text was framed as OCR;
+  - nothing of it was stored.
+- **Measured** on a 1568×1000 screenshot of 57 lines of 13-pixel code: all 57 lines found, in order, with 93% of characters right (most misses were `%` read as `s`).

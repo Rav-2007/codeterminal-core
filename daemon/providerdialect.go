@@ -256,8 +256,13 @@ func openCompletion(ctx context.Context, apiBase, apiKey, model string, messages
 	adapted := false
 	// A model already known to take no images is not sent one (images.go).
 	withImages := hasImages(messages)
+	// Since 2026-12-12 its pictures' text goes instead, read by OCR (ocr.go).
 	if _, blind := noVisionModels.Load(noVisionKey(apiBase, model)); blind && withImages {
-		return nil, noVisionError(model)
+		read, ok := readTextInstead(ctx, model, messages)
+		if !ok {
+			return nil, noVisionError(model)
+		}
+		messages, withImages = read, false
 	}
 
 	for attempt := 1; ; attempt++ {
@@ -292,6 +297,10 @@ func openCompletion(ctx context.Context, apiBase, apiKey, model string, messages
 
 		if withImages && refusesImages(resp.StatusCode, bodyStr) {
 			noVisionModels.Store(noVisionKey(apiBase, model), true)
+			if read, ok := readTextInstead(ctx, model, messages); ok {
+				messages, withImages = read, false
+				continue
+			}
 			return nil, noVisionError(model).withUpstreamRequestID(upstreamRequestID(resp.Header))
 		}
 		if attempt < maxDialectAttempts {
