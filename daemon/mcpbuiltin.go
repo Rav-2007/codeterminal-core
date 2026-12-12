@@ -110,7 +110,6 @@ type proposalSink struct {
 	// outsideReview, files a command changed in the REAL project (runplace.go).
 	textNotes, outsideReview []string
 	outsideUndo              outsideUndo // what /undo can put back of them (outsideundo.go)
-
 	// task is the long task this request is running (longtask.go), or nil.
 	task     *taskRun
 	restored bool // the model restored a checkpoint since the last check (keepCheck)
