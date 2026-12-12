@@ -574,3 +574,32 @@ number is printed beside it on every run, and no floor moves for it.
 **Why, read from the cases rather than guessed.** Only 1 of the 8 failing tests calls the broken function directly (`refusesImages`). In the other seven the bug is one or two calls below what the test calls, mostly in the same file: `clipUTF8` under `renderToolResult`, `capField` under `flattenContent`, `spliceChunk` under `mergeAdjacentChunks`, `texFrac` under the markdown renderer, `valueNamesInstructions` under the auto-approve rule, `fallbackWorthy` under the fallback router, and the `scrubPatterns` table under the scrubber. The failure names the test and what it expected. Nothing in it resembles the helper.
 
 **What this does not say.** In agent mode the model can open the test and follow its calls with its own tools, so this measures the first context it is given, not whether it finds the bug. The next lever is structural, not similarity: from the failing test's resolved lines, follow its calls to their definitions and their same-file callees. That is a separate change, to be pre-registered against this eval with the locate eval's DELIVERED floor as the guard.
+
+### 2026-12-12 — pre-registered: follow the failing test's calls (H7)
+
+**The change.** When the question holds a `file:line` that resolves into a `_test.go` file (what `go test` prints for a failing assertion), Mochiii reads the function around that line, follows the calls it makes to their declarations, and puts those declarations in the context as direct spans, after the spans the references themselves resolve to and before any similarity hit. It runs in `gatherContext` (questions without tools). Agent turns are unchanged: they search with their own tools. Every parameter is fixed here, before the code exists:
+
+- **Hop 1:** the calls in the function that encloses the referenced line. A call `f(...)` or `x.f(...)` counts when `f` is declared in the same directory (the same package). A plain function is matched by name. A method is matched by name only when the package's non-test files declare exactly one method with that name.
+- **Test helpers are looked through once.** A call that lands on a function declared in a `_test.go` file is not delivered, but its own calls are followed as hop 1.
+- **Hop 2:** the calls in each hop-1 declaration that land on a declaration in the same file as that hop-1 declaration.
+- **What is delivered:** whole declarations from non-test files only, hop 1 in the order the calls first appear and then hop 2, without duplicates. At most 8 declarations and at most 12,000 characters (of the 32,000 budget). A declaration that does not fit is skipped and the next one is tried.
+- **Confinement:** the same rules as `fileref.go`: inside the workspace, not gitignored, no symlinks, and a bound on file size.
+
+**The cases.** The 12 B2 cases, plus a **holdout of 8**. I designed the change from the B2 cases, so they cannot show that it works on bugs nobody studied. The holdout is chosen by `scripts/mutation-holdout.py` before the change is built:
+- Files come from five packages in a seeded random order (seed 20261212).
+- In each file, an operator in one of the first three plain comparisons is flipped.
+- A case is kept only if a test of its package fails under `-failfast`. The case's filter is that test's exact name.
+- At most one case per file. The packages are capped at 3 (daemon), 1 (daemon/mcp), 2 (clients/tui), 1 (protocol) and 1 (editapply).
+- The B2 files and the files this change edits are excluded.
+
+The selected cases are committed before the change, in the same file as the B2 cases.
+
+**Measured in one run, two arms.** The same index, the same queries and the same similarity hits. The only difference is whether the new spans are added. The delivered context's size is recorded for both arms.
+
+**Ship only if all of these hold:**
+1. On the B2 cases, the new arm delivers the changed line in at least 3 more cases than the old arm.
+2. On the holdout, the new arm delivers it in at least 2 more cases.
+3. No case delivered by the old arm is lost by the new arm, in either set.
+4. No question of the locate eval (`TestRerankEvalRetrievalRanking`) starts the new step: it is counted, and must be 0. The locate eval's DELIVERED count is unchanged on this branch.
+
+If 1 passes and 2 fails, the change is not shipped. It is recorded here as fitted to the cases it was designed from. If 1 fails, it is not shipped either.
