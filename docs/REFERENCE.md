@@ -2078,7 +2078,7 @@ or `xclip` installed). Each shows as a chip above the prompt, at most 4; backspa
 prompt removes the last. The question is sent as `[image 1: error.png] …`, and the line under it
 says what went or why not.
 
-The daemon reads each picture: PNG, JPEG or GIF, at most 20 MB and 50 megapixels (checked
+The daemon reads each picture: PNG, JPEG, GIF or WebP, at most 20 MB and 50 megapixels (checked
 before decoding), not from a credential location, and in the project only through the gate
 `read_file` uses. It scales it to at most 1568 px and encodes it again, which drops EXIF and
 GPS. A model that refuses images is remembered, and a question with one to it then stops before

@@ -48,7 +48,7 @@ How the chips behave:
    - A path outside the project is read because the user named it. Credential locations are the exception (`outsideReadRefusal`: `~/.ssh`, `/proc`, Mochiii's own state, …). They are judged both as written and where a link leads.
 3. **Checked before anything is decoded:**
    - at most 20 MB on disk;
-   - the first bytes must say PNG, JPEG or GIF. WebP is refused by name, because decoding it would need a new dependency;
+   - the first bytes must say PNG, JPEG, GIF or WebP. WebP is read by `golang.org/x/image/webp` since 2026-12-11 (see the end of this page);
    - the dimensions are read from the header alone (`image.DecodeConfig`): over 50 megapixels is refused, so a small file claiming to be enormous never reaches the decoder.
 4. **Scaled and re-encoded.**
    - Scaling is to at most 1568 px on the long side, by an area-averaging scaler of about 30 lines (`shrinkImage`), with no dependency.
@@ -106,9 +106,24 @@ Pictures go to the model provider as they are. The key scrubber reads text; it c
 - VS Code.
 - Headless runs.
 - OCR for text-only models.
-- WebP.
+- WebP (added 2026-12-11, below).
 - Pictures in `/team` and long tasks (added 2026-12-11, below).
 - Converting an image path typed (not pasted) into the middle of a question.
+
+## WebP (2026-12-11)
+
+A WebP picture is taken like the others. It used to be refused by name.
+
+- **The decoder.** `golang.org/x/image/webp`, from the Go team, in pure Go. It is the first picture decoder from outside the standard library, so:
+  - it is pinned in `daemon/go.mod` and `daemon/go.sum`; v0.45.0 is the first release clear of GO-2026-6222, which `scripts/govulncheck.sh` found reachable in v0.43.0;
+  - it needs `golang.org/x/text` v0.41.0 in the daemon module (up from v0.39.0). The new go.mod hashes the workspace needs are in `go.work.sum`;
+  - its licence is in `THIRD_PARTY_LICENSES.txt`, which `install/check-notices.sh` checks against every shipped binary;
+  - the cross builds stay free of cgo.
+- **Checked before decoding.** The dimensions come from the header alone (`webp.DecodeConfig`), so the 50-megapixel bound holds before the decoder allocates.
+- **Sent as PNG.** It is lossless and keeps transparency. A photograph that would be over 4 MB as PNG goes as JPEG, as for any PNG.
+- **Animated WebP is refused** with its reason: the decoder takes still pictures only. Save one frame as PNG.
+- **The terminal.** A `.webp` path already became a chip, so nothing changes there. The clipboard is still asked for PNG.
+- **Tests.** `daemon/imageswebp_test.go` covers lossless and lossy-with-alpha pictures sent as PNG with their pixels, a large one scaled, an oversize header refused before decoding, a truncated file, and an animated one. Its fixtures in `daemon/testdata/webp` were written by Pillow (libwebp). `FuzzPrepareImage` (in `scripts/fuzz.sh`) feeds the whole preparation path arbitrary bytes.
 
 ## Pictures with `/team` and long tasks (2026-12-11)
 

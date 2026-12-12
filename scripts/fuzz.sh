@@ -160,6 +160,9 @@ TARGETS=(
   # it is held to is that the pieces a stream arrives in never matter, that text
   # with no opening bracket comes back byte for byte, and that nothing is added.
   "daemon:FuzzAnAnswerLosesOnlyItsMarks"
+  # The WebP decoder (golang.org/x/image/webp, 2026-12-11): the first decoder of
+  # pictures from outside the standard library, fed whatever file a user names.
+  "daemon:FuzzPrepareImage"
 
   # The TUI had targets and no entries here, so neither sanitizer fuzzer had
   # ever been run by this gate -- a fuzz target nobody runs is a comment.

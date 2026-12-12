@@ -36,9 +36,8 @@ import (
 // maxImageChips is what one question takes; the daemon holds the same bound.
 const maxImageChips = 4
 
-// imageExts are the names a pasted path may have to become a chip. WebP is
-// among them so the daemon can say why it is not taken, rather than the path
-// going as text with no word.
+// imageExts are the names a pasted path may have to become a chip: the formats
+// the daemon reads (daemon/images.go; WebP since 2026-12-11).
 var imageExts = map[string]bool{".png": true, ".jpg": true, ".jpeg": true, ".gif": true, ".webp": true}
 
 // imageChip is one picture waiting for the next question.
