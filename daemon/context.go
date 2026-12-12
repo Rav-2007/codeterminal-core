@@ -278,8 +278,8 @@ func (s *Server) gatherContext(ctx context.Context, prompt string) retrievalOutc
 	// on the root, workspace-relative resolution, the gitignore matcher, and
 	// readReferencedSpan's own bounds. This makes an already-confined resolver
 	// reachable in a state it previously was not; it does not widen what it may
-	// read. A reference into a failing test also brings what it calls (failingtest.go).
-	direct := directSpansFollowingTests(prompt, s.workspace, s.logger)
+	// read.
+	direct := resolveFileLineRefs(prompt, s.workspace, s.logger)
 
 	// SMALL TALK GETS NO CODE. "hi" used to arrive at the model wrapped in
 	// four chunks of daemon/config.go -- ~32 KB around a 2-byte request --

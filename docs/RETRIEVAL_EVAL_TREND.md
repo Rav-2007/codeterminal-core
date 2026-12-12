@@ -605,3 +605,26 @@ The selected cases are committed before the change, in the same file as the B2 c
 If 1 passes and 2 fails, the change is not shipped. It is recorded here as fitted to the cases it was designed from. If 1 fails, it is not shipped either.
 
 **Clarification, written while building and before any run.** Delivery already caps direct spans at 3 (`maxDirectSpans`, `fileref.go`), and that cap counted every span after merging. Left alone, it would cut the followed declarations to whatever the reference spans leave, usually one or two, so the bounds above (8 declarations, 12,000 characters) could never be reached. As built, the cap of 3 counts reference spans only. A span merged from a reference and a followed declaration counts as a reference. The followed declarations keep the bounds above. The existing rule that all direct spans together leave one of the k slots to similarity still holds, and so do the delivery's k spans and its character budget. Bar 3 is what shows whether the followed spans push out a similarity hit that used to deliver.
+
+### 2026-12-12 — result: following the failing test's calls (H7) is not shipped
+
+There was one run at 30d7d01, the change as pre-registered above, with both arms measured on one index (14,528 chunks, k=10, pool 60).
+
+| | before | with the step | gained | lost |
+|---|---|---|---|---|
+| B2 (12 cases) | 4 | 7 | utf8-cut-splits-rune, capfield-keeps-newline, merge-misses-touching-spans | none |
+| holdout (8 cases) | 5 | 6 | chatscope-92 | none |
+
+- **Bar 1 (B2 gains at least 3):** passes, at exactly +3.
+- **Bar 2 (holdout gains at least 2):** **fails**, at +1.
+- **Bar 3 (nothing lost):** passes in both sets.
+- **Bar 4:** 0 of the 49 locate questions start the step (`TestNoLocateQuestionFollowsAFailingTest`). The locate eval's DELIVERED count was not measured, because bar 2 had already decided.
+
+By the rule written before the run, the change is not shipped. It is recorded as fitted to the cases it was designed from. The code, with its tests, is at 3dc48e6, and the next commit reverts it. 21 of 23 neuters were caught. The other two have no behaviour a test could catch: a symlink check that `shouldSkipFile` repeats, and a seen-set whose duplicates are already dropped. The holdout cases stay in `mutation_eval_test.go` for the next change.
+
+What else the run shows. None of these changes the verdict, and none is acted on without a new pre-registration:
+- **The holdout started higher.** Before the change it delivered 5 of 8, against 4 of 12 on B2: the failure text of these mechanically chosen bugs more often named the broken line itself. Only 3 holdout cases could gain, and 1 did. On B2, 3 of 8 misses gained. A per-miss rate is not what was pre-registered, and the bar is not reread after the fact.
+- **Why the two holdout misses stayed misses.**
+  - turnwriter-48: the failing test drives a daemon process, so the broken line is reached across a process boundary, not through calls. 6 declarations were followed, none of them the right one.
+  - pathhazard-94: the failure names `confinement_conformance_test.go`, a file name that exists in more than one directory, so no reference resolved and nothing was followed.
+- **The cost.** Followed declarations take direct-span slots that similarity hits used to fill. The delivered context shrank by more than 4,000 characters in 6 of the 20 cases. The worst was refused-key-no-fallback: 8 declarations followed, and 31,070 characters became 10,341.

@@ -69,11 +69,6 @@ type Chunk struct {
 	// Content would make every merge and every neighbour expansion silently
 	// refuse, and would break the line-number attribution the model is shown.
 	EmbedText string
-
-	// Followed marks a declaration a failing test calls (failingtest.go): a
-	// direct span counted apart from the reference spans (directSpansFor).
-	// Never stored, never rendered.
-	Followed bool
 }
 
 // VectorStore persists chunks and finds the ones nearest a query vector.
