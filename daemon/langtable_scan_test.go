@@ -111,6 +111,9 @@ var fileKindSites = map[string]struct {
 	"daemon/spend.go": {nonSourceFormat, 1},
 	// ".json", the name of a move record rewind can take back (2026-12-11).
 	"daemon/rewind.go": {nonSourceFormat, 1},
+	// ".jsonl.gz", the name of a chat's folded rows that rewind can go back
+	// through (2026-12-11); the sweep finds them by it.
+	"daemon/foldkeep.go": {nonSourceFormat, 1},
 	// Whether a pasted path names a picture (.png, .jpg, .gif, .webp), to make
 	// it a chip (2026-12-11). An image format, not a language; the daemon then
 	// judges the file by its first bytes, not its name.
