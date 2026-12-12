@@ -722,7 +722,7 @@ func (s *Server) serveConn(conn net.Conn) {
 		return
 	}
 
-	history, fromStore := s.historyForTurn(ctx, promptReq)
+	history, fromStore := s.historyForTurn(ctx, promptReq, decision.Slug)
 	if fromStore {
 		s.logger.Print("the client's copy of the chat is behind the stored one (another client changed it); " +
 			"answering from the stored chat")
