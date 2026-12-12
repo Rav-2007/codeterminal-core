@@ -1,6 +1,6 @@
 # Documentation index
 
-**106 documents: 95 in `docs/`, 3 in `docs/ARCHIVE/`, and 8 at the repository root.**
+**107 documents: 96 in `docs/`, 3 in `docs/ARCHIVE/`, and 8 at the repository root.**
 
 **This page says which four documents you need first, and then lists every
 other one.**
@@ -127,6 +127,7 @@ a refactor or fails loudly; a line number silently points at something else.
 | [`MCP_MASTER.md`](MCP_MASTER.md) | Front door for agent mode / MCP; links to its own evidence. |
 | [`MCP_DEBUG_PLAYBOOK.md`](MCP_DEBUG_PLAYBOOK.md) | Operational: diagnosing a misbehaving MCP server. |
 | [`MCP_CONNECTION_FLAWS_2026-11-14.md`](MCP_CONNECTION_FLAWS_2026-11-14.md) | The MCP host's connection path run against public servers: six defects (paged tool lists, structured and resource results, the HTTP size bound, a forgotten session, a cold `npx` start), each reproduced by a test and fixed, with the evidence. |
+| [`MCP_KEEP_RUNNING_DESIGN.md`](MCP_KEEP_RUNNING_DESIGN.md) | Keeping a user-marked MCP server (a browser) running between messages of one chat: the owner's opt-in decision of 2026-12-12, its lifecycle and threat-model rows. **Design for approval; not built.** |
 | [`MCP_LANE_B_THREAT_MODEL.md`](MCP_LANE_B_THREAT_MODEL.md) | Why Lane B is **unconfined**, stated plainly. Read before touching agent mode. |
 | [`GITHUB_THREAT_MODEL.md`](GITHUB_THREAT_MODEL.md) | What Mochiii's GitHub connection holds, reads and sends: the bot token, the one host, text anyone can write. Grows with each phase. Coderefs-enforced. |
 | [`MIGRATION_RUNBOOK_0000_0004.md`](MIGRATION_RUNBOOK_0000_0004.md) | Applying Supabase migrations by hand. Needs dashboard access. |
