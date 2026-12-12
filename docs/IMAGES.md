@@ -37,7 +37,7 @@ There are three ways to attach a picture, each using only what the system alread
 How the chips behave:
 - A question takes at most **4 pictures**.
 - **Backspace on an empty prompt** removes the last chip.
-- A **command** (`/help`, `/team …`) leaves the chips for the next question.
+- A **command** (`/help`, `/explain …`) leaves the chips for the next question; `/team`, `/debug`, `/fix`, `/refactor`, `/hunt`, a `/task` goal and `/task resume` take them, labelled after the command word.
 - **The first picture in a run** shows one line: images go to the provider as they are, and the secret scrubber reads text, not pictures.
 
 ## The rules
@@ -67,7 +67,7 @@ How the chips behave:
    - From then on, a question with a picture to that model stops before anything is sent or billed.
    - The picture is never dropped to answer anyway: an answer about an image the model never saw is worse than no answer.
 9. **Not taken:**
-   - a `/team` run and a long task refuse their pictures with the reason;
+   - nothing refuses for being `/team` or a long task: since 2026-12-11 they take pictures (see the end of this page);
    - headless runs don't attach pictures.
    - A daemon too old for images is not sent them, and the line says so.
 
@@ -90,7 +90,7 @@ Pictures go to the model provider as they are. The key scrubber reads text; it c
   - the size fit counts images by tokens;
   - a model that can't see is learned once;
   - the refusals match `read_file`'s, including a link into `~/.ssh`;
-  - the bounds hold, and `/team` and long tasks refuse.
+  - the bounds hold, and `/team` and long tasks take them (`daemon/imagetasks_test.go` follows them to the provider).
 - `clients/tui/images_test.go`:
   - the matrix of dragged-path shapes;
   - a paste becomes a chip, and the privacy line is said once;
@@ -107,5 +107,15 @@ Pictures go to the model provider as they are. The key scrubber reads text; it c
 - Headless runs.
 - OCR for text-only models.
 - WebP.
-- Pictures in `/team` and long tasks.
+- Pictures in `/team` and long tasks (added 2026-12-11, below).
 - Converting an image path typed (not pasted) into the middle of a question.
+
+## Pictures with `/team` and long tasks (2026-12-11)
+
+A picture attached to `/team …`, `/debug`, `/fix`, `/refactor`, `/hunt` or a `/task` goal goes with the work. In the terminal its label goes after the command word (`/fix [image 1: error.png] the crash on save`), so the question carries it as typed.
+
+- **`/team`.** Every phase's message carries the request, so every phase gets the picture with it (`withQuestionImages` in `runOrchestrated`). Each phase is its own call, so the picture is paid for once per phase.
+- **Long tasks.** Each segment starts from a fresh message built from the task state, and the picture goes on that message every time (`taskRun.images`, `segmentMessages`). The first segment is told the picture is not kept with the task, and to write what it shows into its plan or findings.
+- **Kept in memory only.** The task state on disk records how many pictures there were and never the picture. A task resumed without them is told they are gone and works from its notes. The user sees `⚠ degraded (images)`. A picture attached again with `/task resume` goes with that run.
+- **Cost.** As in an agent turn, the picture goes again with every call that carries it, about 1,850 tokens a call for a full-size one. `/usage` and the task's budget count it.
+- **Tests:** `daemon/imagetasks_test.go` (every segment, the resumed task, every `/team` phase, nothing saved) and `clients/tui/imagetasks_test.go` (the labels, the commands that keep the chips, `/task` goals against sub-commands).

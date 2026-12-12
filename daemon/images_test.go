@@ -417,11 +417,11 @@ func TestAnImageIsRefusedWhereAReadIsRefused(t *testing.T) {
 	}
 }
 
-// BOUNDS: at most maxImagesPerQuestion; a /team run and a long task take none
-// and say why.
+// BOUNDS: at most maxImagesPerQuestion. A /team run and a long task take them
+// too (2026-12-11; imagetasks_test.go follows them to the provider).
 //
-// Neuter checks: drop the count check; drop the Pipeline and Task cases.
-func TestImagesAreBoundedAndRefusedWhereNotTaken(t *testing.T) {
+// Neuter check: drop the count check.
+func TestImagesAreBoundedAndGoWithTeamAndTasks(t *testing.T) {
 	files := map[string][]byte{}
 	var atts []protocol.AttachedOutput
 	for _, n := range []string{"1", "2", "3", "4", "5"} {
@@ -438,8 +438,8 @@ func TestImagesAreBoundedAndRefusedWhereNotTaken(t *testing.T) {
 		"long task": {Task: "t1", Attached: atts[:1]},
 	} {
 		got, report := imagesFor(t, s, req)
-		if len(got[1].Images) != 0 || len(report) != 1 || report[0].Refused == "" {
-			t.Errorf("%s took an image: %+v", name, report)
+		if len(got[1].Images) != 1 || len(report) != 1 || report[0].Refused != "" {
+			t.Errorf("%s did not take the image: %+v", name, report)
 		}
 	}
 	if err := os.WriteFile(filepath.Join(s.workspace, "big.png"), make([]byte, maxImageFileBytes+1), 0o644); err != nil {

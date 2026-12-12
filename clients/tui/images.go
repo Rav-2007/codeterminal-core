@@ -179,27 +179,71 @@ func (m chatModel) imageKey(msg tea.KeyMsg) (tea.Model, tea.Cmd, bool) {
 }
 
 // labelImages writes the chips' labels in front of a question about to be
-// sent: an Enter, pressed, on a prompt that is not a command. A command keeps
-// the chips for the next question.
+// sent: an Enter, pressed, on a prompt that is not a command, or after the
+// command word of one that takes pictures (imageCommandHead). Any other
+// command keeps the chips for the next question.
 func (m chatModel) labelImages(msg tea.KeyMsg) chatModel {
 	if msg.Type != tea.KeyEnter || msg.Alt || len(m.images.chips) == 0 || !m.mentionOpen() || m.keyIsTypedPaste() {
 		return m
 	}
-	value := m.input.Value()
-	if strings.HasPrefix(strings.TrimSpace(value), "/") {
-		return m
+	value := strings.TrimLeft(m.input.Value(), " ")
+	head := ""
+	if strings.HasPrefix(value, "/") {
+		var ok bool
+		if head, ok = imageCommandHead(value); !ok {
+			return m
+		}
 	}
+	question := strings.TrimLeft(strings.TrimPrefix(value, strings.TrimRight(head, " ")), " ")
 	labels := imageLabels(m.images.chips)
-	if !strings.HasPrefix(value, labels) {
-		m.input.SetValue(labels + strings.TrimLeft(value, " "))
+	if !strings.HasPrefix(question, labels) {
+		m.input.SetValue(head + labels + question)
 		m.input.CursorEnd()
 	}
 	return m
 }
 
+// imageCommandHead is the command word of a command that takes pictures, with
+// one space after it: "/fix ", "/task ", "/task resume ", "/team:coder,tester ".
+// /team and the long tasks take them (2026-12-11); the labels go between the
+// word and the question, so the question is what carries them, as typed.
+func imageCommandHead(value string) (string, bool) {
+	raw := strings.TrimSpace(value)
+	question, ok := imageCommandQuestion(raw)
+	if !ok || !strings.HasSuffix(raw, question) {
+		return "", false
+	}
+	return strings.TrimRight(strings.TrimSuffix(raw, question), " ") + " ", true
+}
+
+// imageCommandQuestion is what follows the command word of a command that
+// takes pictures. A /task goal does; so does "/task resume" with a note or
+// none, which brings back the pictures a resumed task has lost. The other
+// sub-commands (review, budget, "/task resume <id>" ...) take none.
+func imageCommandQuestion(raw string) (string, bool) {
+	if _, q, ok := parseTeamCommand(raw); ok {
+		return q, true
+	}
+	sp := parseSlash(raw)
+	switch {
+	case sp.RawPassthrough || sp.Def == nil || sp.UsageOnly:
+		return "", false
+	case isLongTaskMode(sp.Def.Mode):
+		return sp.Args, sp.Args != ""
+	case sp.Def.Name != "task":
+		return "", false
+	case taskArgsAreAGoal(sp.Args):
+		return sp.Args, true
+	}
+	word, rest, _ := strings.Cut(sp.Args, " ")
+	rest = strings.TrimSpace(rest)
+	return rest, strings.EqualFold(word, "resume") && !taskIDShape.MatchString(rest)
+}
+
 // takeImages is the chips the question just put in the transcript carries:
-// taken only when that question starts with their labels, so a command
-// started in between leaves them for the question they were meant for.
+// taken only when that question starts with their labels -- after the command
+// word of a command that takes pictures -- so a command started in between
+// leaves them for the question they were meant for.
 func (m *chatModel) takeImages() []protocol.AttachedOutput {
 	if len(m.images.chips) == 0 {
 		return nil
@@ -208,7 +252,11 @@ func (m *chatModel) takeImages() []protocol.AttachedOutput {
 		if m.turns[i].role != roleUser {
 			continue
 		}
-		if !strings.HasPrefix(m.turns[i].text, imageLabels(m.images.chips)) {
+		text := m.turns[i].text
+		if head, ok := imageCommandHead(text); ok {
+			text = strings.TrimPrefix(text, head)
+		}
+		if !strings.HasPrefix(text+" ", imageLabels(m.images.chips)) { // "/task resume [image 1: a.png]" ends with them
 			return nil
 		}
 		break

@@ -958,7 +958,7 @@ func (m chatModel) handleDegraded(msg degradedMsg) (tea.Model, tea.Cmd) {
 	// found out, if ever, by asking /context afterwards. It is the one notice the
 	// person typed themselves into being, and the VS Code client shows it at once.
 	for _, d := range m.lastDegraded {
-		if d.Component == protocol.DegradedWorkingCopy || d.Component == protocol.DegradedPipelineShape || d.Component == protocol.DegradedProviderFallback {
+		if d.Component == protocol.DegradedWorkingCopy || d.Component == protocol.DegradedPipelineShape || d.Component == protocol.DegradedImages || d.Component == protocol.DegradedProviderFallback {
 			m.appendTurn(turn{role: roleSystem, text: d.Detail})
 			m.refreshViewport()
 		}
