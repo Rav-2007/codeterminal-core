@@ -297,6 +297,12 @@ const FeatureMCPOAuth = "mcp_oauth"
 // carries Approval, Digest and ProjectFile, with Source MCPSourceProject.
 const FeatureMCPProject = "mcp_project"
 
+// FeatureMCPKeep: MCPRequest also takes MCPActionKeep and MCPActionKeepOff,
+// which mark a server the user added to keep running between the messages of
+// one chat (PromptRequest.Conversation), or to start fresh each request again.
+// MCPServerInfo carries KeepRunning, Kept and KeptIdleSeconds.
+const FeatureMCPKeep = "mcp_keep"
+
 // PromptRequest carries a single user prompt. Sent by the client only after
 // a successful handshake. Workspace is optional and additive: when set,
 // it's the client's own absolute path for the workspace it expects
@@ -434,6 +440,14 @@ type PromptRequest struct {
 	// the day's limit only. It identifies nothing but itself, and at most
 	// MaxSessionIDBytes of it are read.
 	Session string `json:"session,omitempty"`
+
+	// Conversation names one chat of that client run: a random id the client
+	// makes anew on a new chat, a /resume and a /rewind. An MCP server the user
+	// keeps running (MCPServerConfig keep_running, FeatureMCPKeep) is lent only
+	// to turns of the chat that started it. Empty, as from an older client, a
+	// headless run or a job, keeps nothing: every server starts fresh for the
+	// request. At most MaxSessionIDBytes of it are read.
+	Conversation string `json:"conversation,omitempty"`
 
 	// BudgetAction asks about the spend limits and calls no model:
 	// BudgetActionStatus reports them, BudgetActionMore allows one more
@@ -1988,6 +2002,12 @@ const (
 	// A project's proposed server (FeatureMCPProject).
 	MCPActionApprove = "approve"
 	MCPActionReject  = "reject"
+
+	// MCPActionKeep keeps a server the user added running between the
+	// messages of one chat; MCPActionKeepOff stops it and goes back to
+	// starting it fresh each request (FeatureMCPKeep).
+	MCPActionKeep    = "keep"
+	MCPActionKeepOff = "keep_off"
 )
 
 // The approvals a project's server can have (MCPServerInfo.Approval).
@@ -2062,6 +2082,13 @@ type MCPServerInfo struct {
 	Approval    string `json:"approval,omitempty"`
 	Digest      string `json:"digest,omitempty"`
 	ProjectFile string `json:"project_file,omitempty"`
+
+	// KeepRunning: the user asked for this server to stay running between the
+	// messages of a chat (FeatureMCPKeep). Kept: a copy is running now, idle for
+	// KeptIdleSeconds; it is false while no chat has started one yet.
+	KeepRunning     bool `json:"keep_running,omitempty"`
+	Kept            bool `json:"kept,omitempty"`
+	KeptIdleSeconds int  `json:"kept_idle_seconds,omitempty"`
 }
 
 // The states MCPServerInfo.State takes.

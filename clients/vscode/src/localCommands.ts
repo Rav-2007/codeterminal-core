@@ -39,6 +39,8 @@ import {
   GroundingInfo,
   InstructionsRequest,
   InstructionsResponse,
+  MCPRequest,
+  MCPResponse,
   RulesRequest,
   RulesResponse,
   SpendStatus,
@@ -48,6 +50,7 @@ import {
 import { INSTRUCTIONS_TEMPLATE, formatInstructionsResult, instructionsCommandFor } from './instructionsCommands';
 import { ATTACH_NOTE, attachedCommand, formatGitHubResult, githubPlan } from './githubCommands';
 import { formatRulesResult, rulesRequestFor } from './rulesCommands';
+import { mcpKeepCommand } from './mcpKeepCommand';
 import { BUDGET_USAGE, UsageTotals, budgetAction, budgetReport, usageReport } from './spendCommands';
 import { runGitDiff, runGitStatus } from './safeGit';
 import { formatInitChecklist, formatSlashHelp } from './slashCommands';
@@ -258,6 +261,9 @@ export interface LocalCommandHost {
    * until a server's name is typed.
    */
   openPage(page: 'customize' | 'account' | 'settings', search?: string): Promise<boolean>;
+
+  /** Ask the running daemon about its MCP servers (/mcp-server keep). */
+  mcp(req: Omit<MCPRequest, 'protocol_version' | 'mcp'>): Promise<MCPResponse>;
 }
 
 
@@ -384,6 +390,9 @@ export async function runLocalCommand(
     // sending; this is the same thing for any route that does reach here.)
     case 'mcp':
     case 'mcp-server':
+      if (name === 'mcp-server' && /^keep(?:\s|$)/.test(args.trim())) {
+        return mcpKeepCommand(args, host); // mcpKeepCommand.ts
+      }
       await host.openPage('customize', args.trim());
       return '';
 

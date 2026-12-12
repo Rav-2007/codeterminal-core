@@ -87,6 +87,11 @@ async function startStub(answer: (n: number, req: any, socket: any) => void): Pr
           ? { protocol_version: 1, chat_revision: req.since, append: true }
           : { protocol_version: 1, chat_revision: 'e2.0.9', turns: [{ role: 'user', content: 'the whole chat' }, { role: 'assistant', content: 'as stored' }] },
       );
+    } else if (req.chats === true && req.action === 'resume') {
+      writeLine(socket, {
+        protocol_version: 1, chat_revision: 'e3.0.2', entry: { id: req.id, title: 'an older chat' },
+        turns: [{ role: 'user', content: 'asked long ago' }, { role: 'assistant', content: 'answered long ago' }],
+      });
     } else if (req.chats === true) {
       writeLine(socket, { protocol_version: 1, entries: [] });
     } else if (typeof req.prompt === 'string' && req.prompt.length > 0) {
@@ -158,6 +163,42 @@ suite('the session, /hunt and a paused task (stub daemon)', function () {
       panel.handleMessage({ type: 'prompt', text: '/account', autoApply: false });
       await waitUntil(() => s.budgets.length > 0, 10_000, 'the Account page to ask for the spend');
       assert.ok(s.budgets.every((b) => b.session === CLIENT_SESSION), `the Account page asked for another session: ${JSON.stringify(s.budgets)}`);
+    });
+  });
+
+  // The chat's id (protocol Conversation): the same for every question of one
+  // chat, a new one after "+", and never the session's. A server the user keeps
+  // running between messages is lent only to the chat that started it.
+  //
+  // Neuter checks: drop `conversation: this.conversation` from the prompt's
+  // options (no id is sent); drop the renewal in onNewChat (the new chat
+  // carries the old id); drop it in onHistoryResume (the opened chat does).
+  test('every question names its chat, and "+" or opening a chat starts a new one', async () => {
+    const s = await startStub((_n, _req, socket) => {
+      writeLine(socket, { protocol_version: 1, token: 'ok' });
+      writeLine(socket, { protocol_version: 1, done: true });
+    });
+    await withPanel(s, async (panel, posts) => {
+      const ask = async (text: string): Promise<void> => {
+        posts.length = 0;
+        panel.handleMessage({ type: 'prompt', text, autoApply: false });
+        await waitUntil(() => done(posts), 10_000, `"${text}" to be answered`);
+      };
+      await ask('first question');
+      await ask('second question');
+      panel.handleMessage({ type: 'newChat' });
+      await sleep(300);
+      await ask('in a new chat');
+      posts.length = 0;
+      panel.handleMessage({ type: 'historyResume', id: '20261201T100000Z-00000001' });
+      await waitUntil(() => posts.some((m) => m?.type === 'notice' || (m?.type === 'history' && JSON.stringify(m).includes('asked long ago'))), 10_000, 'the chat to open');
+      await ask('in the opened chat');
+      const ids = s.prompts.map((p) => p.conversation);
+      assert.ok(typeof ids[0] === 'string' && ids[0].length >= 16, `no chat id was sent: ${JSON.stringify(ids)}`);
+      assert.strictEqual(ids[1], ids[0], 'two questions of one chat named different chats');
+      assert.notStrictEqual(ids[2], ids[0], 'a new chat kept the old chat\'s id');
+      assert.ok(ids[3] !== ids[2] && ids[3] !== ids[0], `an opened chat kept an earlier chat's id: ${JSON.stringify(ids)}`);
+      assert.ok(ids.every((id) => id !== CLIENT_SESSION), 'the chat id is the session id');
     });
   });
 
