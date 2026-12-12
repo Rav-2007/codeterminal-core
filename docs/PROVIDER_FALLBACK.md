@@ -95,8 +95,8 @@ is the provider. `/connect backup` says so and saves nothing.
 /connect backup forget           # remove the backup key
 ```
 
-As with `/connect`, a key typed on the command line is refused, so it never reaches
-the transcript or the up-arrow recall.
+A key typed on the command line is refused, as with `/connect`. A backup goes only to
+a daemon whose handshake names `backup_key`: an older one would take it as the key in use.
 
 ## Where it lives
 
@@ -109,8 +109,8 @@ the transcript or the up-arrow recall.
 - The notice is `protocol.DegradedProviderFallback`. It is sent on the turn's own
   stream on both the plain path and the agent path, at most once per turn for each
   backup.
-- `clients/tui/connectbackup.go`: the terminal's forms. The terminal prints the
-  notice in the transcript. VS Code already shows every notice when it arrives.
+- `clients/tui/connectbackup.go` and `clients/vscode/src/connectFlow.ts`: the forms.
+  The terminal prints the notice in the transcript; VS Code shows every notice.
 
 ## Tests
 

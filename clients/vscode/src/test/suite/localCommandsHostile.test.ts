@@ -264,6 +264,11 @@ function fakeHost(root: string, extensionPath: string): LocalCommandHost & FakeS
       host.connectCalls += 1;
       return 'key removed (stubbed)';
     },
+    // /connect backup: the masked box and the daemon, stubbed as above.
+    connectBackup: async () => {
+      host.connectCalls += 1;
+      return 'backup (stubbed)';
+    },
     // GitHub's answers, recorded rather than asked: /github, /issue, /issues
     // and /pr send words and numbers to the daemon and take no path. The token
     // box is recorded too; nothing here may ever reach it with a token.
