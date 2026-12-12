@@ -158,8 +158,8 @@ skill says to check.
 
 ## Elsewhere
 
-- **VS Code** uses the same skills: the daemon lists them and the model opens
-  them there too. A project's are used after your yes in the terminal.
+- **VS Code** uses the same skills and has `/skills` too (all of the above). A
+  project's are used after your yes, asked in either client.
 - **Headless runs** use yours; the project's only with `--trust-project`.
   `--skill <name>` runs one (not with `--task`). See [HEADLESS.md](HEADLESS.md).
 - **Local models** on the compact agent get no skills yet.

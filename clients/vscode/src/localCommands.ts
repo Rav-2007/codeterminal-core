@@ -31,6 +31,7 @@
 // working directory.
 
 import { commandsCommand } from './commandsCommand';
+import { skillsCommand } from './skillsCommands';
 import { parseConnectArgs } from './connectFlow';
 import {
   GitHubRequest,
@@ -228,6 +229,16 @@ export interface LocalCommandHost {
   isBuiltin(name: string): boolean;
 
   /**
+   * Skills (/skills; skillsCommands.ts): whether the daemon reads them, the
+   * question that runs one, and the yes to a fetched one. The daemon fetches
+   * and reads; the only paths written are new files under .mochiii/skills (or
+   * ~/.mochiii/skills) named from a checked skill name.
+   */
+  skillsSupported(): Promise<boolean>;
+  startSkillTurn(skill: string, request: string, shown: string): void;
+  askSkillAdd(review: string, question: string): Promise<boolean>;
+
+  /**
    * Open one of the chat's pages (Stage 8): Customize (/mcp-server, which
    * goes to its MCP tab, and to the marketplace with `search` when given),
    * Account (/account) or Settings (/config).
@@ -398,6 +409,11 @@ export async function runLocalCommand(
     // terminal's pattern before it becomes a path; git runs through safeGitArgs.
     case 'commands':
       return commandsCommand(host, args);
+
+    // Skills (skillsCommands.ts, mirrored from clients/tui/skills.go). The
+    // daemon lists, reads and fetches; a name is checked before it is a path.
+    case 'skills':
+      return skillsCommand(host, args);
 
     case 'search': {
       const q = args.toLowerCase();

@@ -392,4 +392,27 @@ suite('E2E MOCHIII.md and /instructions (real daemon, fake model)', function () 
     assert.strictEqual(model.bodies.length, 0, 'a local command reached the model');
     assert.strictEqual(dialog.asked.length, 0, 'a local command asked about the project');
   });
+
+  // SKILLS (roadmap C2c): the daemon lists them and puts the one /skills ran
+  // beside the question, once the project's skills are in use.
+  test('/skills lists a project skill, and /skills <name> runs it after the yes (no MOCHIII.md)', async () => {
+    const dir = path.join(workspace, '.mochiii', 'skills', 'notes');
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(path.join(dir, 'SKILL.md'), '---\nname: notes\ndescription: Write the release notes\n---\nSKILL-MARKER: list every change.\n');
+    const dialog = answering('Use in this project');
+    useInstructionsAsker(dialog);
+    const listed = await say('/skills');
+    assert.match(listed, /this project's \(\.mochiii\/skills\/\)\n {2}notes +Write the release notes \(not in use yet\)/);
+    assert.strictEqual(dialog.asked.length, 0, '/skills asked about the project');
+    assert.match(await say('/skills notes for v1.2'), /INSTR-REPLY/);
+    assert.strictEqual(dialog.asked.length, 1, 'the question about the project was not asked once');
+    assert.ok(model.bodies.length >= 1);
+    assert.ok(model.bodies[0].includes('THE USER RAN THE SKILL'), 'the skill was not named with the question');
+    assert.ok(model.bodies[0].includes('SKILL-MARKER'), "the skill's text did not reach the model");
+    assert.ok(model.bodies[0].includes('for v1.2'));
+    // A question after it carries no skill.
+    const before = model.bodies.length;
+    assert.match(await say('and the date?'), /INSTR-REPLY/);
+    assert.ok(!model.bodies[before].includes('THE USER RAN THE SKILL'), 'the skill stayed on the next question');
+  });
 });

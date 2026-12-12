@@ -342,6 +342,11 @@ function fakeHost(root: string, extensionPath: string): LocalCommandHost & FakeS
     homeDir: path.join(extensionPath, 'home'),
     userCommands: () => ({ set: readUserCommands(root, path.join(extensionPath, 'home'), (n) => !!lookupSlash(n)), trusted: true }),
     isBuiltin: (name: string) => !!lookupSlash(name),
+    // /skills: the daemon's part answered here (the list comes from
+    // instructions above); a skill's question is recorded, never sent.
+    skillsSupported: async () => true,
+    startSkillTurn: () => undefined,
+    askSkillAdd: async () => false,
     // Records the page instead of opening it. The real one posts a message to
     // the webview; nothing it reaches takes a path or starts a program.
     pagesOpened: [] as string[],

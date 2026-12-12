@@ -100,7 +100,7 @@ suite('/compact', () => {
     assert.ok(handler, 'handleLocalSlash moved; update this test');
     // "else if (!this.inFlight)": a command that started a turn (/instructions
     // draft) leaves the composer to that turn, which unlocks it when it ends.
-    assert.match(handler[0], /\} else (if \(!this\.inFlight\) )?\{[\s\S]*?type: 'done'/);
+    assert.match(handler[0], /\} else (if \(!this\.inFlight[^)]*\) )?\{[\s\S]*?type: 'done'/);
   });
 
   test('its progress line goes above the reply bubble, not under it', () => {

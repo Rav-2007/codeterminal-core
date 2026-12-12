@@ -170,6 +170,13 @@ export const SLASH_CATALOG: SlashDef[] = [
     kind: 'local',
     summary: 'your own commands from .md files, and this project\'s: list them, /commands new <name>, share, import',
   },
+  // Skills: procedures the model follows when a request matches (SKILL.md);
+  // the daemon reads them (skillsCommands.ts, mirrored from clients/tui/skills.go).
+  {
+    name: 'skills',
+    kind: 'local',
+    summary: 'procedures Mochiii follows when a request matches (SKILL.md): list them, /skills <name> <request> runs one, new, import, share',
+  },
 
   // /team is in the catalog to be FOUND, and parsed elsewhere -- see
   // parseTeamCommand below and the mirror in clients/tui/slash.go. Steered
