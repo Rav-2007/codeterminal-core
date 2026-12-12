@@ -333,3 +333,17 @@ func TestConnectBackupNeverBecomesTheKeyInUse(t *testing.T) {
 		t.Error("forgetting the backup touched the key in use")
 	}
 }
+
+// A client finds out from the handshake that this daemon keeps a backup key,
+// and sends one to no daemon that does not say so (protocol.FeatureBackupKey):
+// an older daemon would take it as the key in use.
+func TestTheHandshakeSaysABackupKeyIsKept(t *testing.T) {
+	s := &Server{logger: discardLogger()}
+	found := false
+	for _, f := range s.features() {
+		found = found || f == protocol.FeatureBackupKey
+	}
+	if !found {
+		t.Errorf("features %q do not include %q", s.features(), protocol.FeatureBackupKey)
+	}
+}

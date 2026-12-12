@@ -92,7 +92,15 @@ import {
 } from './instructionsCommands';
 import { PlanItem, TaskProgress, TaskRun, isContinuation, progressText, stopKind } from './taskRun';
 import { ConnectOutcome, connectKey, hasConnectKey } from './connectBridge';
-import { ANY_KEY_CHOICE, modelChoices, providerChoices } from './connectFlow';
+import {
+  ANY_KEY_CHOICE,
+  BACKUP_LOCAL_NOTE,
+  formatBackupResult,
+  keyMismatch,
+  modelChoices,
+  providerChoices,
+  providerLabel,
+} from './connectFlow';
 import { ICONS, chatPagesMarkup, chatPagesStyles, headerPageButtons } from './chatPages/markup';
 import { ChatPagesHost, currentPagesContext } from './chatPages/pagesHost';
 import { McpPopupHost, mcpPopupHost, setMcpPopupHost } from './mcpPopup';
@@ -1574,6 +1582,7 @@ export class ChatPanel {
         }
         return r.message;
       },
+      connectBackup: (sub, base) => this.connectBackup(sub, base),
       // Both return the sentence to print. The panel never reads or deletes a
       // credential itself -- it asks the extension, which owns SecretStorage.
       compactChat: () => this.compactChat(),
@@ -1778,6 +1787,47 @@ export class ChatPanel {
     }
     this.postedCatalog = posted;
     this.postSafe({ type: 'slashCatalog', commands });
+  }
+
+  // /connect backup (connectFlow.ts; clients/tui/connectbackup.go): a second
+  // key, kept by the daemon beside the key in use, which it never replaces.
+  // The key is typed into a masked box, never the chat, and goes only to a
+  // daemon that keeps backups (sendConnect).
+  private async connectBackup(sub: 'key' | 'show' | 'forget' | 'local' | 'server', base?: string): Promise<string> {
+    if (sub === 'local') {
+      return BACKUP_LOCAL_NOTE;
+    }
+    try {
+      if (sub === 'show' || sub === 'forget') {
+        return formatBackupResult(await sendConnect(CLIENT_NAME, { backup: true, show: sub === 'show', forget: sub === 'forget' }));
+      }
+      if (sub === 'server') {
+        return formatBackupResult(await sendConnect(CLIENT_NAME, { backup: true, api_base: base }));
+      }
+      const where = base ? providerLabel(base) : 'the provider it is from (most keys say so themselves)';
+      const key = await vscode.window.showInputBox({
+        title: 'Mochiii: a backup key',
+        prompt:
+          `A BACKUP key, for ${where}. It is checked with that provider and kept beside the key in use, which it ` +
+          'never replaces: it is asked only when the provider in use cannot answer, and an answer it gives says so.',
+        password: true,
+        ignoreFocusOut: true,
+      });
+      if (!key || key.trim() === '') {
+        return 'No backup key was set.';
+      }
+      const mismatch = base ? keyMismatch(key.trim(), base) : undefined;
+      if (mismatch) {
+        return mismatch;
+      }
+      const resp = await vscode.window.withProgress(
+        { location: vscode.ProgressLocation.Notification, title: `Mochiii: checking the backup key with ${base ? providerLabel(base) : 'its provider'}…` },
+        () => sendConnect(CLIENT_NAME, { backup: true, api_key: key.trim(), api_base: base }),
+      );
+      return formatBackupResult(resp);
+    } catch (err) {
+      return `connect backup failed: ${(err as Error).message}`;
+    }
   }
 
   // YOUR OWN COMMANDS (userCommands.ts, mirrored from clients/tui/usercommands.go).

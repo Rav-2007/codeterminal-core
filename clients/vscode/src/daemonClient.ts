@@ -147,7 +147,19 @@ export interface ConnectRequest {
   // the daemon's own default, saved beside the key in force when there is one.
   choose_model?: string;
   clear_model?: boolean;
+  // The request is about the BACKUP key (protocol.ConnectRequest.Backup): asked
+  // only when the provider in use cannot answer. Sent only to a daemon naming
+  // FEATURE_BACKUP_KEY (sendConnect).
+  backup?: boolean;
 }
+
+/** protocol.FeatureBackupKey: the daemon keeps a backup key. */
+export const FEATURE_BACKUP_KEY = 'backup_key';
+
+/** The terminal's errDaemonPredatesBackup. */
+export const DAEMON_PREDATES_BACKUP =
+  'the Mochiii service answering here predates the backup key, so nothing was sent and the key in use is ' +
+  'unchanged -- restart it: run "Mochiii: Restart Daemon"';
 
 /** protocol.ConnectResponse. masked_key is the only form of the key that comes back. */
 export interface ConnectResponse {
@@ -173,6 +185,8 @@ export interface ConnectResponse {
   active_masked_key?: string;
   model_slug?: string;
   model_saved?: boolean;
+  /** Set when the answer is about the backup key (ConnectRequest.backup). */
+  backup?: boolean;
 }
 
 /** protocol.SpendMeter: one limit, what has been spent and what may be. */
@@ -1851,7 +1865,13 @@ export async function sendConnect(
   clientName: string,
   req: Omit<ConnectRequest, 'protocol_version' | 'connect'>,
 ): Promise<ConnectResponse> {
-  const { socket } = await connectToDaemon(clientName);
+  const { socket, handshake } = await connectToDaemon(clientName);
+  // A backup key goes only to a daemon that keeps one: an older daemon ignores
+  // `backup` and would take the key as the key in use, replacing it.
+  if (req.backup && !(handshake.features ?? []).includes(FEATURE_BACKUP_KEY)) {
+    socket.destroy();
+    throw new Error(DAEMON_PREDATES_BACKUP);
+  }
   return new Promise((resolve, reject) => {
     let settled = false;
     const decoder = new LineDecoder((obj) => {

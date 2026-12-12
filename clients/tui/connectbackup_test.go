@@ -1,8 +1,14 @@
 package tui
 
 import (
+	"encoding/json"
+	"errors"
+	"net"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
 
@@ -83,5 +89,84 @@ func TestBackupResultsNeverReadAsTheKeyInUse(t *testing.T) {
 		if !strings.Contains(got, "Backup") || strings.Contains(got, "in use now") {
 			t.Errorf("%s: %q", r.Outcome, got)
 		}
+	}
+}
+
+// daemonTakingConnects is a fake daemon whose handshake names features, and
+// which hands every connect request it receives, as sent, to requests.
+func daemonTakingConnects(t *testing.T, features []string, requests chan<- map[string]any) {
+	t.Helper()
+	addr := testAddress(t)
+	lockPath := filepath.Join(t.TempDir(), "daemon.lock")
+	ln, err := protocol.Listen(addr)
+	if err != nil {
+		t.Fatalf("listening: %v", err)
+	}
+	t.Cleanup(func() { _ = ln.Close() })
+	data, _ := json.Marshal(protocol.LockFile{Address: addr, PID: os.Getpid()})
+	if err := os.WriteFile(lockPath, data, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(setLockPathForTest(t, lockPath))
+	go func() {
+		for {
+			conn, err := ln.Accept()
+			if err != nil {
+				return
+			}
+			go func(conn net.Conn) {
+				defer conn.Close()
+				dec, enc := json.NewDecoder(conn), json.NewEncoder(conn)
+				var hs protocol.HandshakeRequest
+				if dec.Decode(&hs) != nil {
+					return
+				}
+				_ = enc.Encode(protocol.HandshakeResponse{ProtocolVersion: protocol.ProtocolVersion, Ok: true, Features: features})
+				var req map[string]any
+				if dec.Decode(&req) != nil {
+					return
+				}
+				requests <- req
+				_ = enc.Encode(protocol.ConnectResponse{ProtocolVersion: protocol.ProtocolVersion, Ok: true, Outcome: protocol.ConnectAccepted})
+			}(conn)
+		}
+	}()
+}
+
+// A BACKUP KEY GOES ONLY TO A DAEMON THAT KEEPS ONE: an older daemon ignores
+// Backup and would take the key as the key in use, replacing it.
+//
+// Neuter check: drop the FeatureBackupKey check in sendConnect.
+func TestABackupKeyIsNeverSentToADaemonWithoutBackups(t *testing.T) {
+	requests := make(chan map[string]any, 4)
+	daemonTakingConnects(t, nil, requests)
+	_, err := sendConnect("test", protocol.ConnectRequest{ProtocolVersion: protocol.ProtocolVersion, Connect: true,
+		Backup: true, APIKey: "sk-standin-not-a-real-key-000000"})
+	if !errors.Is(err, errDaemonPredatesBackup) {
+		t.Fatalf("err = %v, want errDaemonPredatesBackup", err)
+	}
+	select {
+	case req := <-requests:
+		t.Fatalf("an older daemon was sent the backup request %v", req)
+	case <-time.After(300 * time.Millisecond):
+	}
+	// Not a backup: sent as it always was.
+	if _, err := sendConnect("test", protocol.ConnectRequest{ProtocolVersion: protocol.ProtocolVersion, Connect: true, Show: true}); err != nil {
+		t.Fatalf("a plain show: %v", err)
+	}
+	if req := <-requests; req["show"] != true {
+		t.Errorf("the show arrived as %v", req)
+	}
+}
+
+func TestABackupKeyGoesToADaemonThatKeepsOne(t *testing.T) {
+	requests := make(chan map[string]any, 4)
+	daemonTakingConnects(t, []string{protocol.FeatureBackupKey}, requests)
+	if _, err := sendConnect("test", protocol.ConnectRequest{ProtocolVersion: protocol.ProtocolVersion, Connect: true,
+		Backup: true, Show: true}); err != nil {
+		t.Fatalf("sendConnect: %v", err)
+	}
+	if req := <-requests; req["backup"] != true || req["show"] != true {
+		t.Errorf("the daemon got %v", req)
 	}
 }

@@ -105,6 +105,13 @@ export interface LocalCommandHost {
    */
   connectApiKey(base?: string): Promise<string>;
   /**
+   * /connect backup (connectFlow.ts): a second key, asked only when the
+   * provider in use cannot answer. 'key' asks for it in a masked box (for base
+   * when given); 'show', 'forget' and 'server' (a local address, no key) ask
+   * the daemon; 'local' only explains. Returns the sentence to print.
+   */
+  connectBackup(sub: 'key' | 'show' | 'forget' | 'local' | 'server', base?: string): Promise<string>;
+  /**
    * Report which key is in force, MASKED (/connect show), and remove the stored
    * one (/connect forget).
    *
@@ -297,6 +304,8 @@ export async function runLocalCommand(
           return host.showApiKey();
         case 'forget':
           return host.forgetApiKey();
+        case 'backup':
+          return host.connectBackup(parsed.sub, parsed.base);
         default:
           return parsed.message;
       }

@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"errors"
 	"fmt"
 	"strings"
 
@@ -22,6 +23,12 @@ import (
 //	/connect backup forget       remove the backup key
 //
 // The same rule as /connect: no key is ever typed on the command line.
+
+// errDaemonPredatesBackup is what a backup request gets from a daemon that
+// does not name protocol.FeatureBackupKey: it is not sent, because that daemon
+// would take the key as the key in use (sendConnect).
+var errDaemonPredatesBackup = errors.New("the Mochiii service answering here predates the backup key, so nothing " +
+	"was sent and the key in use is unchanged: restart it after updating")
 
 // connectBackupArg reports whether arg is one of /connect backup's forms.
 // Whatever follows "backup" must be a subcommand or a place a key goes, never

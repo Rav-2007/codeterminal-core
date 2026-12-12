@@ -12,3 +12,9 @@ package protocol
 // nobody to ask, and the owner chose "switch, and say so on the answer"
 // (2026-12-12).
 const DegradedProviderFallback = "provider_fallback"
+
+// FeatureBackupKey: the daemon keeps a BACKUP key (ConnectRequest.Backup). A
+// client sends a request with Backup only to a daemon that names this: an
+// older daemon ignores the field and would take the key as the key in use,
+// replacing it (2026-12-12).
+const FeatureBackupKey = "backup_key"
