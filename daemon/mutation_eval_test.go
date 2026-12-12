@@ -119,6 +119,39 @@ var mutationCases = []mutationCase{
 		"daemon", ".", "Scrub|Secret|Credential|Key"},
 }
 
+// mutationHoldoutCases are H7's holdout (docs/RETRIEVAL_EVAL_TREND.md,
+// 2026-12-12): chosen by scripts/mutation-holdout.py (seed 20261212) on the
+// commit that pre-registers H7, before any of its code existed, and committed
+// here on their own, before that code. Nobody studied them: they are what says
+// whether the change works beyond the 12 cases above, which it was designed
+// from. Taken as the script printed them; none was dropped or edited.
+var mutationHoldoutCases = []mutationCase{
+	{"turnwriter-48", "daemon/turnwriter.go",
+		"\tif err := w.enc.Encode(resp); err != nil {", "\tif err := w.enc.Encode(resp); err == nil {",
+		"daemon", ".", "^TestAgentbenchConnectsAndReportsTheDaemonsModelCallCount$"},
+	{"socketdir_unix-50", "protocol/socketdir_unix.go",
+		"\tif err != nil {", "\tif err == nil {",
+		"protocol", ".", "^TestEnsureOwnerOnlyDir_TightensAPermissiveExistingDirectory$"},
+	{"github-57", "clients/tui/github.go",
+		"\tif err != nil {", "\tif err == nil {",
+		"clients/tui", ".", "^TestGitHubConnectTakesTheTokenFromAHiddenBoxAndKeepsNoCopy$"},
+	{"chatscope-92", "daemon/chatscope.go",
+		"\tif surface == SurfaceTerminal && windowPattern.MatchString(id) {", "\tif surface != SurfaceTerminal && windowPattern.MatchString(id) {",
+		"daemon", ".", "^TestWindowFor$"},
+	{"pathhazard-94", "editapply/pathhazard.go",
+		"\tif err := RejectUnprintablePath(rel); err != nil {", "\tif err := RejectUnprintablePath(rel); err == nil {",
+		"editapply", ".", "^TestConfinementConformance_EditapplyRefusesEveryHazardVector$"},
+	{"jobtimer_launchd-64", "clients/tui/jobtimer_launchd.go",
+		"\tif err != nil {", "\tif err == nil {",
+		"clients/tui", ".", "^TestTheLaunchdTimerRunsTheseCommands$"},
+	{"memorycompact-30", "daemon/memorycompact.go",
+		"\tif mode != 2 { // 2 = INCREMENTAL", "\tif mode == 2 { // 2 = INCREMENTAL",
+		"daemon", ".", "^TestClearedHistoryGivesItsSpaceBack$"},
+	{"mcp-360", "daemon/mcp/mcp.go",
+		"\t\tif mayBeGiven && given != nil {", "\t\tif mayBeGiven && given == nil {",
+		"daemon", "./mcp", "^TestAFloodedToolListIsRefusedBeforeItIsAllocated$"},
+}
+
 func init() {
 	// It holds every case's bug, word for word: indexed, it would be the answer.
 	evalSelfReferenceFiles["daemon/mutation_eval_test.go"] = true
