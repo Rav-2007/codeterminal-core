@@ -109,6 +109,7 @@ type proposalSink struct {
 	// textNotes are answer-text edits absorbText could not bring into the copy;
 	// outsideReview, files a command changed in the REAL project (runplace.go).
 	textNotes, outsideReview []string
+	outsideUndo              outsideUndo // what /undo can put back of them (outsideundo.go)
 
 	// task is the long task this request is running (longtask.go), or nil.
 	task     *taskRun

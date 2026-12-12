@@ -503,3 +503,20 @@ func pinnedRecently(sessionDir string) bool {
 	}
 	return false
 }
+
+// RecordCreatedFiles adds rels (relative to the project) to sessionDir's
+// created-files record, so undo removes them rather than restoring their empty
+// before/ copies. For a session a command's changes were kept in (the
+// daemon's outsideundo.go); an apply run records its own as it goes.
+func RecordCreatedFiles(sessionDir string, rels []string) error {
+	manifest := filepath.Join(sessionDir, createdManifestName)
+	previous, err := readFileBounded(manifest)
+	if err != nil && !os.IsNotExist(err) {
+		return err
+	}
+	out := append([]byte(nil), previous...)
+	for _, rel := range rels {
+		out = append(out, []byte(rel+"\x00")...)
+	}
+	return os.WriteFile(manifest, out, 0644)
+}

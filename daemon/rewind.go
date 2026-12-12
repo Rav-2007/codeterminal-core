@@ -152,7 +152,7 @@ type rewindStep struct {
 }
 
 // rewindFiles takes back, newest first, what changed in the project since
-// `since`: the sessions the client named, and this chat's deletes and moves.
+// `since`: the sessions the client named, this chat's deletes, moves and commands.
 func (s *Server) rewindFiles(realRoot string, sc chatScope, since time.Time, sessions []string, result *protocol.RewindResult) {
 	defer s.lockWorkspace(realRoot)()
 
@@ -176,6 +176,7 @@ func (s *Server) rewindFiles(realRoot string, sc chatScope, since time.Time, ses
 			steps = append(steps, rewindStep{at: r.At, move: &r})
 		}
 	}
+	steps = append(steps, outsideSessions(realRoot, sc, since)...) // commands' changes outside review (outsideundo.go)
 	// Newest first. A review comes after the answer whose deletes and moves it
 	// follows, so on a tie the review is the newer.
 	sort.SliceStable(steps, func(i, j int) bool {
