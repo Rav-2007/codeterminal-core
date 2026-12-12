@@ -156,32 +156,50 @@ func TestFollowingNeedsATestReference(t *testing.T) {
 
 // Neuter check: drop the character cap.
 func TestFollowingIsBounded(t *testing.T) {
-	root := t.TempDir()
-	dir := filepath.Join(root, "big")
-	if err := os.MkdirAll(dir, 0o755); err != nil {
-		t.Fatal(err)
-	}
-	var src, calls strings.Builder
-	src.WriteString("package big\n\n")
-	for i := 0; i < 20; i++ {
-		name := "f" + string(rune('a'+i))
-		src.WriteString("func " + name + "() int {\n\treturn 1 // " + strings.Repeat("x", 2500) + "\n}\n\n")
-		calls.WriteString("\t_ = " + name + "()\n")
-	}
-	if err := os.WriteFile(filepath.Join(dir, "big.go"), []byte(src.String()), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	test := "package big\n\nimport \"testing\"\n\nfunc TestBig(t *testing.T) {\n" + calls.String() + "\tt.Fatal(\"x\")\n}\n"
-	if err := os.WriteFile(filepath.Join(dir, "big_test.go"), []byte(test), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	got := followFailingTests(resolveRefs("big_test.go:26: x", root, nil), root)
-	total := 0
-	for _, c := range got {
-		total += len(c.Content)
-	}
-	if len(got) == 0 || len(got) > maxFollowedDecls || total > maxFollowedChars {
-		t.Errorf("%d declarations, %d chars; the bounds are %d and %d", len(got), total, maxFollowedDecls, maxFollowedChars)
+	for _, tc := range []struct {
+		name  string
+		pad   func(i int) int // characters of padding in function i
+		count int             // declarations expected
+	}{
+		{"the characters bind", func(int) int { return 2500 }, maxFollowedChars / 2540},
+		{"the count binds", func(int) int { return 10 }, maxFollowedDecls},
+		{"one too big is skipped, the next taken", func(i int) int {
+			if i == 0 {
+				return maxFollowedChars + 1
+			}
+			return 10
+		}, maxFollowedDecls},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			root := t.TempDir()
+			dir := filepath.Join(root, "big")
+			if err := os.MkdirAll(dir, 0o755); err != nil {
+				t.Fatal(err)
+			}
+			var src, calls strings.Builder
+			src.WriteString("package big\n\n")
+			for i := 0; i < 20; i++ {
+				name := "f" + string(rune('a'+i))
+				src.WriteString("func " + name + "() int {\n\treturn 1 // " + strings.Repeat("x", tc.pad(i)) + "\n}\n\n")
+				calls.WriteString("\t_ = " + name + "()\n")
+			}
+			if err := os.WriteFile(filepath.Join(dir, "big.go"), []byte(src.String()), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			test := "package big\n\nimport \"testing\"\n\nfunc TestBig(t *testing.T) {\n" + calls.String() + "\tt.Fatal(\"x\")\n}\n"
+			if err := os.WriteFile(filepath.Join(dir, "big_test.go"), []byte(test), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			got := followFailingTests(resolveRefs("big_test.go:26: x", root, nil), root)
+			total := 0
+			for _, c := range got {
+				total += len(c.Content)
+			}
+			if len(got) != tc.count || total > maxFollowedChars {
+				t.Errorf("%d declarations (want %d), %d chars; the bounds are %d and %d: %v",
+					len(got), tc.count, total, maxFollowedDecls, maxFollowedChars, followedNames(got))
+			}
+		})
 	}
 }
 
@@ -240,5 +258,89 @@ func TestFollowedSpansAreCappedApartFromReferences(t *testing.T) {
 	}
 	if got := directSpansFor(direct, 4); len(got) != 3 {
 		t.Errorf("k=4 kept %d direct spans, want 3 (one left for similarity)", len(got))
+	}
+}
+
+// Confinement: the step reads the package as fileref.go would read a file. A
+// symlinked file (here pointing outside the workspace) and a gitignored file
+// are never parsed, so what they declare is never delivered, even when the
+// failing test calls it.
+func TestFollowingReadsNoSymlinkAndNoIgnoredFile(t *testing.T) {
+	root := t.TempDir()
+	dir := filepath.Join(root, "calc")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	outside := filepath.Join(t.TempDir(), "leak.go")
+	files := map[string]string{
+		outside:                            "package calc\n\nfunc Leaked() int { return 1 }\n",
+		filepath.Join(dir, "ignored.go"):   "package calc\n\nfunc Ignored() int { return 2 }\n",
+		filepath.Join(dir, "shown.go"):     "package calc\n\nfunc Shown() int { return 3 }\n",
+		filepath.Join(dir, "leak_test.go"): "package calc\n\nimport \"testing\"\n\nfunc TestLeak(t *testing.T) {\n\tif Leaked()+Ignored()+Shown() != 0 {\n\t\tt.Fatal(\"x\")\n\t}\n}\n",
+		filepath.Join(root, ".gitignore"):  "calc/ignored.go\n",
+	}
+	for p, src := range files {
+		if err := os.WriteFile(p, []byte(src), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.Symlink(outside, filepath.Join(dir, "leak.go")); err != nil {
+		t.Skipf("no symlinks here: %v", err)
+	}
+	got := strings.Join(followedNames(followFailingTests(resolveRefs("--- FAIL: TestLeak\n    leak_test.go:7: x\n", root, nil), root)), "\n")
+	if !strings.Contains(got, "func Shown()") {
+		t.Fatalf("the plain file was not followed, so this proves nothing: %q", got)
+	}
+	for _, never := range []string{"Leaked", "Ignored"} {
+		if strings.Contains(got, never) {
+			t.Errorf("followed %s:\n%s", never, got)
+		}
+	}
+}
+
+// A call through an imported package is that package's, even when this package
+// declares exactly one method of the same name; and a file the build leaves out
+// here (a //go:build ignore file, sorted first) is not where a function is.
+func TestFollowingSkipsImportsAndFilesTheBuildLeavesOut(t *testing.T) {
+	root := t.TempDir()
+	dir := filepath.Join(root, "calc")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for name, src := range map[string]string{
+		"a_ignored.go": "//go:build ignore\n\npackage calc\n\nfunc Pick() int { return 0 /* left out */ }\n",
+		"pick.go":      "package calc\n\nfunc Pick() int { return 1 /* built */ }\n\ntype joiner struct{}\n\nfunc (joiner) Join(a []string, sep string) string { return \"\" }\n",
+		"pick_test.go": "package calc\n\nimport (\n\t\"strings\"\n\t\"testing\"\n)\n\nfunc TestPick(t *testing.T) {\n\tif Pick() != 2 || strings.Join(nil, \"\") != \"\" {\n\t\tt.Fatal(\"x\")\n\t}\n}\n",
+	} {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(src), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	got := followFailingTests(resolveRefs("--- FAIL: TestPick\n    pick_test.go:10: x\n", root, nil), root)
+	names := strings.Join(followedNames(got), "\n")
+	if len(got) != 1 || !strings.Contains(got[0].Content, "built") {
+		t.Errorf("want only the built Pick, got:\n%s", names)
+	}
+}
+
+// Helpers are looked through once: a helper's helper is a _test.go declaration,
+// so it is neither delivered nor looked through; what it alone calls stays out.
+func TestFollowingLooksThroughOneHelperOnly(t *testing.T) {
+	root := t.TempDir()
+	dir := filepath.Join(root, "calc")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for name, src := range map[string]string{
+		"calc.go":      "package calc\n\nfunc Near() int { return 1 }\n\nfunc Deep() int { return 2 }\n",
+		"calc_test.go": "package calc\n\nimport \"testing\"\n\nfunc TestNear(t *testing.T) {\n\tif outer() != 0 {\n\t\tt.Fatal(\"x\")\n\t}\n}\n\nfunc outer() int { return Near() + inner() }\n\nfunc inner() int { return Deep() }\n",
+	} {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(src), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	got := strings.Join(followedNames(followFailingTests(resolveRefs("--- FAIL: TestNear\n    calc_test.go:7: x\n", root, nil), root)), "\n")
+	if got != "calc/calc.go func Near() int" {
+		t.Errorf("followed:\n%s\nwant only Near", got)
 	}
 }
