@@ -49,6 +49,7 @@ type taskRun struct {
 	start    time.Time
 	deadline time.Time
 	resumed  bool
+	images   []imagePart // the request's pictures, on every segment's message; in memory only (images.go)
 	// prior is what earlier runs spent, so the ledger's total stays right.
 	prior taskSpend
 	// usage is this request's tally: every call of every segment, including
@@ -228,7 +229,7 @@ func (r *taskRun) segmentMessages(system string, history []chatMessage, segment 
 	b.WriteString("\n\n")
 	b.WriteString(r.ledger.renderTaskState(r.budget, r.spent(), segment, r.correcting()))
 	b.WriteString("\n\n" + closing)
-	return append(msgs, chatMessage{Role: "user", Content: b.String()})
+	return append(msgs, chatMessage{Role: "user", Content: b.String(), Images: r.images})
 }
 
 // progressMark is what a segment that made progress changes: a plan status, a
@@ -410,6 +411,7 @@ func (s *Server) runLongTask(
 			}
 		}
 	}
+	closing += run.takePictures(messages, onDegraded) // images.go
 
 	var (
 		combined agentResult

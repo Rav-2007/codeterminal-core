@@ -194,6 +194,10 @@ export type ConnectArgs =
   | { kind: 'show' }
   | { kind: 'forget' }
   | { kind: 'to'; base: string }
+  // /connect backup: 'key' asks for a key (for base when given), 'show' and
+  // 'forget' act on the backup, 'local' is a word for a model server on this
+  // computer, 'server' is one's address (no key).
+  | { kind: 'backup'; sub: 'key' | 'show' | 'forget' | 'local' | 'server'; base?: string }
   | { kind: 'refuse'; message: string };
 
 export const CONNECT_USAGE = '/connect, /connect <provider>, /connect <the provider\'s API address>, /connect show, /connect forget';
@@ -209,6 +213,11 @@ export function parseConnectArgs(raw: string): ConnectArgs {
   const arg = raw.trim();
   if (arg === '') {
     return { kind: 'key' };
+  }
+  // /connect backup ...: clients/tui/connectbackup.go connectBackupArg. What
+  // follows "backup" is a subcommand or a place a key goes, never a key.
+  if (arg === 'backup' || /^backup[ \t]/.test(arg)) {
+    return parseBackupArgs(arg.slice('backup'.length).trim());
   }
   if (arg === 'show') {
     return { kind: 'show' };
@@ -416,4 +425,87 @@ export function modelChoices(tiers: StatusTier[], preferred: string): { rows: Mo
     answering.push(row);
   }
   return { rows: [...answering, ...quiet], inForce };
+}
+
+// /connect backup (clients/tui/connectbackup.go; docs/PROVIDER_FALLBACK.md): a
+// second key, asked only when the provider in use cannot answer.
+
+/** What /connect accepts for "a model server on this computer" (localmodels.go localConnectWords). */
+export const LOCAL_CONNECT_WORDS = new Set(['local', 'ollama', 'lmstudio', 'lm-studio', 'llamacpp', 'llama.cpp', 'llama-server', 'vllm']);
+
+/** Whether an address is on this computer (statusline.go isLocalBase). */
+export function isLocalBase(base: string): boolean {
+  let host: string;
+  try {
+    host = new URL(base.trim()).hostname.toLowerCase();
+  } catch {
+    return false;
+  }
+  host = host.replace(/^\[|\]$/g, '');
+  return host === 'localhost' || host === '::1' || /^127\.\d+\.\d+\.\d+$/.test(host);
+}
+
+function parseBackupArgs(rest: string): ConnectArgs {
+  if (rest === '') return { kind: 'backup', sub: 'key' };
+  if (rest === 'show' || rest === 'forget') return { kind: 'backup', sub: rest };
+  if (LOCAL_CONNECT_WORDS.has(rest.toLowerCase())) return { kind: 'backup', sub: 'local' };
+  const parsed = parseConnectArgs(rest);
+  if (parsed.kind === 'to') {
+    return isLocalBase(parsed.base) ? { kind: 'backup', sub: 'server', base: parsed.base } : { kind: 'backup', sub: 'key', base: parsed.base };
+  }
+  return {
+    kind: 'refuse',
+    message:
+      '/connect backup does not take a key as an argument: one typed here would be left in this transcript and sent ' +
+      'with your next prompt. Run /connect backup on its own and paste the key into the box that opens, or name its ' +
+      'provider first: /connect backup <provider> or /connect backup <API address>. Also: /connect backup show, forget.',
+  };
+}
+
+/** What the backup word for a local server says (connectbackup.go). */
+export const BACKUP_LOCAL_NOTE =
+  'A model server on this computer needs no setting up as the backup: with no backup key, Mochiii asks whichever ' +
+  'one is running (Ollama, LM Studio, llama.cpp, vLLM) when the provider in use cannot answer. To make a particular ' +
+  'one the backup, give its address: /connect backup http://localhost:11434/v1';
+
+/** What the daemon said about the backup (connectbackup.go formatBackupResult). */
+export function formatBackupResult(r: ConnectResponse): string {
+  if (r.error) {
+    return 'connect backup failed: ' + clean(r.error);
+  }
+  const model = r.model ? `, answering with ${clean(r.model)}` : '';
+  let out: string;
+  switch (r.outcome) {
+    case 'accepted':
+      out = r.masked_key
+        ? `Backup set: ${providerLabel(r.api_base)} with key ${clean(r.masked_key)}${model}. ${capitalize(clean(r.detail))}`
+        : `Backup set: ${providerLabel(r.api_base)}${model}. ${capitalize(clean(r.detail))}`;
+      break;
+    case 'unverified':
+      out = `Backup saved: ${clean(r.masked_key)} for ${providerLabel(r.api_base)}${model}, but NOT verified: ${clean(r.detail)}`;
+      break;
+    case 'rejected':
+      out = `That backup key was refused by ${providerLabel(r.api_base)}: ${clean(r.detail)}\nNothing was stored.`;
+      break;
+    case 'needs_provider':
+      out = `That key was sent nowhere and nothing was stored: ${clean(r.detail)}.\n\nSay which provider it is from, then paste it again:`;
+      for (const id of r.candidates ?? []) out += `\n  /connect backup ${clean(id)}`;
+      break;
+    case 'removed':
+      out = `Backup: ${clean(r.detail)}.`;
+      break;
+    case 'shown':
+      if (r.masked_key && r.masked_key !== '(none)') {
+        out = `Backup: ${providerLabel(r.api_base)} with key ${clean(r.masked_key)}${model} — ${clean(r.detail)}.`;
+      } else if (r.api_base) {
+        out = `Backup: ${providerLabel(r.api_base)}${model} — ${clean(r.detail)}.`;
+      } else {
+        out = `Backup: ${clean(r.detail)}. Add one with /connect backup <provider>.`;
+      }
+      break;
+    default:
+      out = `connect backup: unrecognised outcome ${JSON.stringify(r.outcome)} from the daemon`;
+  }
+  for (const note of r.notes ?? []) out += `\n\nNOTE: ${clean(note)}`;
+  return out;
 }

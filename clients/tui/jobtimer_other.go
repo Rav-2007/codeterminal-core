@@ -1,10 +1,9 @@
-//go:build !linux && !darwin
+//go:build !linux && !darwin && !windows
 
 package tui
 
-// jobsOnThisSystem is false: jobs run on Linux and macOS, and Windows' Task
-// Scheduler is next. `mochiii jobs` and /jobs say so (errJobsNotHere) and do
-// nothing else.
+// jobsOnThisSystem is false: jobs run on Linux, macOS and Windows. `mochiii
+// jobs` and /jobs say so (errJobsNotHere) and do nothing else.
 const jobsOnThisSystem = false
 
 // systemJobTimer is a timer that is not there.

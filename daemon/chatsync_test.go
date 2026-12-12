@@ -196,6 +196,55 @@ func TestChatSync_AClientThatIsBehindIsAnsweredFromTheStoredChat(t *testing.T) {
 	}
 }
 
+// A client that is behind, on a LARGE-WINDOW model, is answered from as much of
+// the stored chat as that window keeps -- not the handshake's twelve messages.
+// The control half: an unknown window still keeps the fixed cap.
+//
+// Neuter check: make storedHistoryFor read with historyTurnsBudget(0) and
+// historyBytesBudget(0) -- the large-window turn loses the first question and
+// the first check fails.
+func TestChatSync_ABehindClientOnALargeWindowGetsTheWholeStoredChat(t *testing.T) {
+	const exchanges = 20 // 40 messages: well past the fixed twelve
+	for _, tc := range []struct {
+		name      string
+		window    int
+		wantFirst bool
+	}{
+		{"a 1M-token window", 1_000_000, true},
+		{"an unknown window", 0, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			d := newSyncDaemon(t)
+			key := dialectKey(d.srv.apiBase, d.srv.modelOverride)
+			learnedWindows.Delete(key)
+			t.Cleanup(func() { learnedWindows.Delete(key) })
+			if tc.window > 0 {
+				learnedWindows.Store(key, tc.window)
+			}
+			if got := d.srv.foldWindow(d.srv.modelOverride); got != tc.window {
+				t.Fatalf("premise: the model's window is %d, want %d", got, tc.window)
+			}
+
+			_, terminal := d.start(t)
+			for i := range exchanges {
+				d.srv.persistTurn(d.srv.testScope(), fmt.Sprintf("stored question %02d", i), fmt.Sprintf("stored answer %02d", i), nil)
+			}
+
+			done := d.ask(t, protocol.PromptRequest{Prompt: "what did I ask first?", ChatRevision: terminal})
+			if !done.ChatBehind {
+				t.Fatal("premise: the terminal was not behind, so the stored chat was not used")
+			}
+			body := d.lastBody(t)
+			if !strings.Contains(body, "stored question 19") {
+				t.Fatalf("the newest stored exchange is missing, so this checks nothing:\n%s", body)
+			}
+			if got := strings.Contains(body, "stored question 00"); got != tc.wantFirst {
+				t.Errorf("the model was shown the first stored question: %v, want %v (window %d)", got, tc.wantFirst, tc.window)
+			}
+		})
+	}
+}
+
 // A client that is level keeps sending its own history, which the daemon uses
 // as sent -- and so does a client that never sends a revision at all, which is
 // every client written before this existed.

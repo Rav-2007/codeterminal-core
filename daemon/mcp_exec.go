@@ -98,9 +98,10 @@ func (s *Server) execRefusal(bin string) string {
 }
 
 // extraPrograms are the programs past the four: the user's
-// mcp.builtin.extra_programs, and the runners this project's own manifests
-// call for (projecttoolchain.go). Both apply only where the host confines the
-// command -- execProgramsWith -- exactly as extra_programs always has.
+// mcp.builtin.extra_programs, the runners this project's own manifests call for
+// (projecttoolchain.go), and the interpreters the skills in use have scripts for
+// (skillExecPrograms). All apply only where the host confines the command --
+// execProgramsWith -- exactly as extra_programs always has.
 func (s *Server) extraPrograms() []string {
 	var extras []string
 	if s.cfg != nil {
@@ -110,7 +111,7 @@ func (s *Server) extraPrograms() []string {
 	for _, p := range extras {
 		seen[p] = true
 	}
-	for _, p := range projectToolchainPrograms(s.workspace) {
+	for _, p := range append(projectToolchainPrograms(s.workspace), s.skillExecPrograms()...) {
 		if !seen[p] {
 			seen[p] = true
 			extras = append(extras, p)

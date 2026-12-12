@@ -645,9 +645,9 @@ jobs:
       # EVERY module in the matrix, not just clients/tui. Until 2026-09-09 only
       # clients/tui had this banner, so daemon (-2 test files on Windows),
       # editapply (-1) and protocol (-3) lost coverage in silence and the step
-      # above printed `ok`. Skips must never read as passes. (macOS: a real launchd agent too, jobtimer_darwin_test.go.)
+      # above printed `ok`. Skips must never read as passes. (A real launchd agent on macOS, jobtimer_darwin_test.go; a real Task Scheduler task on Windows, jobtimer_windows_test.go.)
       - name: What this platform does not run
-        run: go test -run 'TestPlatformCoverageIsStated|TestARealLaunchdAgentStartsTheJobsCommand' -v -count=1 .
+        run: go test -run 'TestPlatformCoverageIsStated|TestARealLaunchdAgentStartsTheJobsCommand|TestARealTaskStartsTheJobsCommand' -v -count=1 .
         working-directory: ${{ matrix.module }}
 
   # ---------------------------------------------------------------------------

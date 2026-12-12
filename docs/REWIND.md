@@ -81,7 +81,7 @@ The daemon accepts only sessions inside the project's own `.mochiii/backups` (`i
 ## Limits
 
 - Not during a turn, a review, or with a panel or a question waiting.
-- Not past the summary a fold or `/compact` wrote: those messages are no longer here to go back into.
+- Past the summary a fold or `/compact` wrote only while the messages it replaced are kept (see the end of this page). A chat resumed from history, or one whose kept file is gone or does not match, stops at the summary.
 - Questions from before this window opened (a resumed chat) rewind the conversation only: another window's reviews made their backups.
 - Changes made outside review are not undone.
 
@@ -123,5 +123,31 @@ The daemon accepts only sessions inside the project's own `.mochiii/backups` (`i
 ## Not in this
 
 - The VS Code extension. Its review applies edits through the daemon, so its sessions would have to be recorded the same way first.
-- Rewinding past a fold.
+- Rewinding past a fold (added 2026-12-11, below).
 - Undoing changes made outside review.
+
+## Past a fold (2026-12-11)
+
+A fold or `/compact` writes the chat again as a summary and its newest messages. The messages the summary replaced used to be gone from the chat store, so rewind stopped at the summary. They are now kept, so `/rewind` lists every question and can go back before any of them.
+
+- **Where they are kept.** The rows go, word for word with their times, into one file per chat: `<state>/folded/<hash>.jsonl.gz`. The hash is of the chat's whole scope (project, surface and terminal window), so one window never reads another's. The file is 0600 in a 0700 folder (`daemon/foldkeep.go`). A second fold appends to it.
+- **Trusted only while it joins the chat.** The file's first line names the message the chat kept right after the fold (its role, time and a hash of its text). The file is read only while the chat begins with a summary followed by exactly that message. Anything else means the chat was replaced another way, for example resumed, pruned or cleared by an older daemon. The file is then ignored with a log line, and rewind stops at the summary as before. A fold that does not join a stale file starts a new one instead.
+- **Going back before a folded question.** The chat becomes the kept messages before it, word for word, and the summary goes. Choosing the first question after the summary gives every kept message. The file is then removed, since nothing is folded any more. The files go back as for any rewind, from the time of the exchange before the chosen question. A question in the chat as it is rewinds as it always has, and the file stays.
+- **Bounds.**
+  - At most 1,000 messages and 8 MB compressed. The oldest are dropped first, whole questions at a time.
+  - The file is read through a 64 MB bound once unpacked, so a file that grew or was planted larger cannot fill memory.
+  - It is removed with the chat: ctrl+n, `/clear`, resuming another chat, or rewinding into it.
+  - It is swept after 30 days without a write or a read.
+- **The terminal** needs no change. It shows every message, so its rewind marks (the reviews' backup sessions) are still on the folded questions.
+- **Tests (`daemon/foldkeep_test.go`)**:
+  - going back past a fold, word for word;
+  - the first question after the summary;
+  - a rewind after the fold keeps the file;
+  - a second fold appends;
+  - `/compact` keeps its messages too;
+  - clearing and resuming remove the file;
+  - another window and another chat never read it;
+  - corrupt files are ignored, each by its own check;
+  - the bounds;
+  - the files put back are only those changed since the exchange before the chosen question.
+

@@ -612,7 +612,7 @@ func (s *Server) features() []string {
 	out := []string{protocol.FeatureSavedChats, protocol.FeatureModelChoice, protocol.FeatureMCPAdmin,
 		protocol.FeatureMCPManage, protocol.FeatureMCPTools, protocol.FeatureMCPEnv, protocol.FeatureMCPSecrets, protocol.FeatureMCPCheck, protocol.FeatureMCPRemote, protocol.FeatureMCPOAuth, protocol.FeatureMCPProject, protocol.FeatureAttachedOutput, protocol.FeatureRules,
 		protocol.FeatureGitHub, protocol.FeatureLocalModels, protocol.FeatureLocalAgentCheck,
-		protocol.FeatureApprovalWaitsForAnswer, protocol.FeatureProjectInstructions, protocol.FeatureUnattended, protocol.FeatureUnattendedLimits, protocol.FeatureUnattendedSpend, protocol.FeatureSkills, protocol.FeatureAttachedFiles, protocol.FeatureAttachedImages} // toolapproval.go; projectinstructions.go; headless.go; attachedfile.go; images.go
+		protocol.FeatureApprovalWaitsForAnswer, protocol.FeatureProjectInstructions, protocol.FeatureUnattended, protocol.FeatureUnattendedLimits, protocol.FeatureUnattendedSpend, protocol.FeatureSkills, protocol.FeatureAttachedFiles, protocol.FeatureAttachedImages, protocol.FeatureBackupKey} // toolapproval.go; projectinstructions.go; headless.go; attachedfile.go; images.go; fallback.go
 	if s.spend != nil {
 		out = append(out, protocol.FeatureSpendLimits)
 	}

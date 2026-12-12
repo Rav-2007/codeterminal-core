@@ -13,24 +13,39 @@ import (
 
 // THE JOB AND ITS STORE (jobs.go).
 
-// jobsTestHome gives a test its own state folder and home, and skips where
-// jobs do not run.
+// jobsTestHome gives a test its own state folder and home: on Windows
+// %LOCALAPPDATA% and %USERPROFILE%, which stateDir and os.UserHomeDir read
+// there.
 func jobsTestHome(t *testing.T) (state string) {
 	t.Helper()
-	if runtime.GOOS == "windows" {
-		t.Skip("scheduled jobs run on Linux and macOS")
-	}
 	home := realTempDir(t)
 	t.Setenv("HOME", home)
 	t.Setenv("XDG_STATE_HOME", filepath.Join(home, "state"))
+	if runtime.GOOS == "windows" {
+		t.Setenv("USERPROFILE", home)
+		t.Setenv("LOCALAPPDATA", filepath.Join(home, "state"))
+	}
 	return filepath.Join(home, "state", "mochiii")
+}
+
+// testProgram is the mochiii a test's job names: an absolute path on the
+// system the test runs on.
+var testProgram = map[bool]string{false: "/opt/mochiii/mochiii", true: `C:\Program Files\mochiii\mochiii.exe`}[runtime.GOOS == "windows"]
+
+// testRoot is a project path written the Unix way, as an absolute path on the
+// system the test runs on: /srv/api is C:\srv\api on Windows.
+func testRoot(p string) string {
+	if runtime.GOOS == "windows" && strings.HasPrefix(p, "/") {
+		return "C:" + filepath.FromSlash(p)
+	}
+	return p
 }
 
 // aJob is a job that checks out, for root.
 func aJob(name, root string) job {
-	return job{Version: jobVersion, Name: name, Root: root, Schedule: "weekdays 09:00", Prompt: "run the tests",
+	return job{Version: jobVersion, Name: name, Root: testRoot(root), Schedule: "weekdays 09:00", Prompt: "run the tests",
 		Allow: "run", MaxTokens: jobDefaultMaxTokens, TimeoutSec: int64(jobDefaultTimeout / time.Second),
-		Program: "/opt/mochiii/mochiii", Env: []string{"HOME=/home/u", "PATH=/usr/bin:/bin"},
+		Program: testProgram, Env: []string{"HOME=/home/u", "PATH=/usr/bin:/bin"},
 		Created: time.Date(2026, 12, 10, 9, 0, 0, 0, time.UTC)}
 }
 
@@ -68,8 +83,18 @@ func TestAJobIsSavedPrivatelyAndReadBack(t *testing.T) {
 	for path, want := range map[string]os.FileMode{
 		filepath.Join(state, "jobs"): 0o700, dir: 0o700, filepath.Join(dir, "runs"): 0o700, filepath.Join(dir, "job.json"): 0o600,
 	} {
-		if fi, err := os.Stat(path); err != nil || fi.Mode().Perm() != want {
-			t.Errorf("%s: %v (%v), want %v", path, fi.Mode().Perm(), err, want)
+		fi, err := os.Lstat(path)
+		switch {
+		case err != nil:
+			t.Errorf("%s: %v", path, err)
+		case runtime.GOOS == "windows":
+			// A mode there is only the read-only attribute: the owner and the
+			// access control are what keep it private.
+			if !ownedByMe(path, fi) || writableByOthers(path, fi) != "" {
+				t.Errorf("%s: mine %v, others may write: %q", path, ownedByMe(path, fi), writableByOthers(path, fi))
+			}
+		case fi.Mode().Perm() != want:
+			t.Errorf("%s: %v, want %v", path, fi.Mode().Perm(), want)
 		}
 	}
 	if leftovers, _ := filepath.Glob(filepath.Join(dir, ".tmp-*")); len(leftovers) > 0 {
@@ -93,19 +118,21 @@ func TestAJobFileThatIsNotPrivateIsRefused(t *testing.T) {
 	file := filepath.Join(dir, "job.json")
 	data, _ := os.ReadFile(file)
 
-	if err := os.Chmod(file, 0o620); err != nil {
-		t.Fatal(err)
+	for _, who := range othersWhoMayWrite {
+		letOthersWrite(t, file, who)
+		if _, err := loadJob("nightly"); err == nil || !strings.Contains(err.Error(), "written by others") {
+			t.Errorf("a job file %s may write: %v", who, err)
+		}
+		_ = os.Remove(file)
+		if err := writePrivate(file, data); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := loadJob("nightly"); err != nil {
+			t.Fatalf("the job file written again: %v", err)
+		}
 	}
-	if _, err := loadJob("nightly"); err == nil || !strings.Contains(err.Error(), "written by others") {
-		t.Errorf("a group-writable job file: %v", err)
-	}
-	_ = os.Chmod(file, 0o602)
-	if _, err := loadJob("nightly"); err == nil || !strings.Contains(err.Error(), "written by others") {
-		t.Errorf("a world-writable job file: %v", err)
-	}
-	_ = os.Chmod(file, 0o600)
 
-	fileIsMine = func(os.FileInfo) bool { return false }
+	fileIsMine = func(string, os.FileInfo) bool { return false }
 	_, err = loadJob("nightly")
 	fileIsMine = ownedByMe
 	if err == nil || !strings.Contains(err.Error(), "another user") {
@@ -118,6 +145,9 @@ func TestAJobFileThatIsNotPrivateIsRefused(t *testing.T) {
 	}
 	_ = os.Remove(file)
 	if err := os.Symlink(elsewhere, file); err != nil {
+		if runtime.GOOS == "windows" {
+			t.Skipf("NOT RUN, the symlink case: this Windows user may not make one: %v", err)
+		}
 		t.Fatal(err)
 	}
 	if _, err := loadJob("nightly"); err == nil || !strings.Contains(err.Error(), "symlink") {
@@ -178,7 +208,7 @@ func TestAJobIsCheckedLikeTheFirstTime(t *testing.T) {
 //
 // Neuter check: make jobEnvKey accept every key.
 func TestAJobKeepsOnlyItsEnvironment(t *testing.T) {
-	got, err := jobEnv([]string{"HOME=/home/u", "PATH=/usr/bin", "LANG=en_US.UTF-8", "LC_ALL=C", "TZ=Europe/Paris",
+	got, err := jobEnvOn("linux", []string{"HOME=/home/u", "PATH=/usr/bin", "LANG=en_US.UTF-8", "LC_ALL=C", "TZ=Europe/Paris",
 		"XDG_STATE_HOME=/s", "XDG_RUNTIME_DIR=/run/user/1000", "https_proxy=http://p:3128", "TMPDIR=/tmp",
 		"MOCHIII_API_KEY=sk-secret", "MOCHIII_API_BASE=https://x", "OPENAI_API_KEY=sk-other", "AWS_SECRET_ACCESS_KEY=a",
 		"GITHUB_TOKEN=ghp_x", "SSH_AUTH_SOCK=/tmp/agent", "LD_PRELOAD=/evil.so", "LC_=x", "XDG_SESSION_ID=4", "malformed"})
@@ -190,7 +220,7 @@ func TestAJobKeepsOnlyItsEnvironment(t *testing.T) {
 	if !slices.Equal(got, want) {
 		t.Errorf("kept %v\nwant %v", got, want)
 	}
-	if _, err := jobEnv([]string{"PATH=/bin\nExecStart=/evil"}); err == nil {
+	if _, err := jobEnvOn("linux", []string{"PATH=/bin\nExecStart=/evil"}); err == nil {
 		t.Error("a value with a newline was kept")
 	}
 	if err := checkJobEnv([]string{"PATH=/bin", "GITHUB_TOKEN=x"}); err == nil {

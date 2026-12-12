@@ -108,7 +108,7 @@ func backoffFor(attempt int, retryAfter time.Duration) time.Duration {
 	return delay
 }
 
-// streamWithRetry runs streamCompletion, retrying transient failures with
+// streamWithRetryOn runs streamCompletion, retrying transient failures with
 // jittered backoff (Fix 10). It is a drop-in wrapper: same arguments, same
 // return, so the prompt path gains recovery without gaining a second code path
 // through the provider.
@@ -152,7 +152,7 @@ func backoffFor(attempt int, retryAfter time.Duration) time.Duration {
 // retry can only ever repeat the model call that produced a request to act --
 // never the acting. The dangerous case, retrying a call whose side effects
 // already happened, is unreachable by construction rather than by care.
-func streamWithRetry(
+func streamWithRetryOn(
 	ctx context.Context,
 	apiBase, apiKey, model string,
 	messages []chatMessage,

@@ -136,11 +136,47 @@ export const SLASH_CATALOG: SlashDef[] = [
     summary: 'show or set the edit mode (/mode auto|manual|plan)',
   },
   { name: 'cost', kind: 'local', summary: 'what the last turn cost, as the provider billed it' },
-  { name: 'usage', kind: 'local', summary: 'tokens and context used by the last turn' },
+  { name: 'usage', kind: 'local', summary: 'tokens and cost this session, and how full the context is' },
+  {
+    name: 'budget',
+    kind: 'local',
+    summary: 'spending limits for this session and today (/budget more raises one that is near)',
+  },
   { name: 'status', kind: 'local', summary: 'workspace, model, tools, key and daemon in one answer' },
   { name: 'doctor', kind: 'local', summary: 'check the things that commonly stop this working' },
   { name: 'config', kind: 'local', summary: 'open the Mochiii settings page' },
   { name: 'account', kind: 'local', summary: 'provider, key and model in use, and the spend' },
+  // The rules saved for this project (rulesCommands.ts); the daemon keeps them
+  // for both clients. Words as in clients/tui/slash.go.
+  {
+    name: 'remember',
+    kind: 'local',
+    summary: 'keep a fact or an instruction for every later chat in this project (/remember <text>)',
+    needsArgs: true,
+  },
+  { name: 'rules', kind: 'local', summary: 'the rules saved for this project, numbered' },
+  { name: 'forget', kind: 'local', summary: 'remove a saved rule (/forget <number>)', needsArgs: true },
+  // The MOCHIII.md of this project: the daemon keeps the answer about it for both
+  // clients (instructionsCommands.ts, mirrored from clients/tui/instructions.go).
+  {
+    name: 'instructions',
+    kind: 'local',
+    summary: 'this project\'s MOCHIII.md, for everyone who clones it: show, write, draft or import it (/instructions add <text>, draft, view, on, off)',
+  },
+  // Commands of your own, from .md files: the user folder and the project one
+  // (commandsCommand.ts and userCommands.ts, mirrored from clients/tui/usercommands.go).
+  {
+    name: 'commands',
+    kind: 'local',
+    summary: 'your own commands from .md files, and this project\'s: list them, /commands new <name>, share, import',
+  },
+  // Skills: procedures the model follows when a request matches (SKILL.md);
+  // the daemon reads them (skillsCommands.ts, mirrored from clients/tui/skills.go).
+  {
+    name: 'skills',
+    kind: 'local',
+    summary: 'procedures Mochiii follows when a request matches (SKILL.md): list them, /skills <name> <request> runs one, new, import, share',
+  },
 
   // /team is in the catalog to be FOUND, and parsed elsewhere -- see
   // parseTeamCommand below and the mirror in clients/tui/slash.go. Steered
@@ -234,6 +270,16 @@ export const SLASH_CATALOG: SlashDef[] = [
     needsArgs: true,
     summary: 'deeply debug an issue, error, or failing test',
     preamble: 'You are an expert debugger. Investigate the following issue deeply. Run tests, add logging, and examine state until the root cause is found, then propose a fix.\n\n',
+  },
+  // /hunt SENDS A LONG-TASK MODE, as the terminal does: the daemon runs it as
+  // its own long task with a method, a budget and a finish gate
+  // (daemon/taskmodes.go), and the panel shows its segments (huntTask.ts).
+  {
+    name: 'hunt',
+    kind: 'steered',
+    needsArgs: true,
+    summary: 'hunt for real bugs, each proved by a failing run: a long task',
+    mode: 'hunt',
   },
   {
     name: 'explore',

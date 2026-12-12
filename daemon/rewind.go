@@ -89,9 +89,11 @@ func (s *Server) handleRewind(ctx context.Context, req *protocol.RewindRequest) 
 		return protocol.HistoryResponse{}, err
 	}
 	rev := s.chatRevisionLocked(ctx, sc)
+	folded := s.foldedFor(sc, rows) // what folds took from the chat, when kept (foldkeep.go)
 	if req.List {
+		qs := append(rewindQuestions(rows), foldedQuestions(folded)...)
 		return protocol.HistoryResponse{ChatRevision: rev,
-			HistoryExtras: protocol.HistoryExtras{Rewind: &protocol.RewindResult{Questions: rewindQuestions(rows)}}}, nil
+			HistoryExtras: protocol.HistoryExtras{Rewind: &protocol.RewindResult{Questions: qs}}}, nil
 	}
 	if req.Drop < 1 || (!req.Chat && !req.Files) {
 		return protocol.HistoryResponse{}, errors.New("a rewind names a question and what to put back")
@@ -100,13 +102,17 @@ func (s *Server) handleRewind(ctx context.Context, req *protocol.RewindRequest) 
 		return protocol.HistoryResponse{}, errRewindMoved
 	}
 	cut := rewindCut(rows, req.Drop)
-	if cut < 0 || rows[cut].Content != req.Question {
+	back, intoFolded, ok := rewindIntoFolded(rows, folded, cut, req)
+	if !ok {
 		return protocol.HistoryResponse{}, errRewindMoved
 	}
 	// Changes made after the exchange before it was stored are this question's
 	// and the ones after it. The first question has none before it.
 	var since time.Time
-	if cut > 0 {
+	switch {
+	case intoFolded && len(back) > 0:
+		since, _ = time.Parse(time.RFC3339Nano, back[len(back)-1].CreatedAt)
+	case !intoFolded && cut > 0:
 		since, _ = time.Parse(time.RFC3339Nano, rows[cut-1].CreatedAt)
 	}
 
@@ -122,7 +128,18 @@ func (s *Server) handleRewind(ctx context.Context, req *protocol.RewindRequest) 
 			return protocol.HistoryResponse{ChatRevision: rev, HistoryExtras: protocol.HistoryExtras{Rewind: result}}, nil
 		}
 	}
-	if req.Chat {
+	if req.Chat && intoFolded {
+		// Back past a fold: the chat becomes the kept messages before the
+		// question, word for word, and the summary goes. Nothing is folded now.
+		if err := s.memory.ReplaceWorkspace(ctx, sc, back); err != nil {
+			return protocol.HistoryResponse{}, err
+		}
+		result.Removed = len(rows) - 2 + len(folded) - len(back)
+		if note := dropFolded(sc); note != "" {
+			s.logger.Print("rewind" + note)
+		}
+		s.chatReplacedLocked(ctx, sc)
+	} else if req.Chat {
 		n, err := s.memory.truncateFrom(ctx, sc, rows[cut].ID)
 		if err != nil {
 			return protocol.HistoryResponse{}, err
@@ -353,4 +370,28 @@ func unmove(workspace string, r moveRecord) string {
 	}
 	_ = os.Remove(filepath.Join(from.root, ".mochiii", movesDirName, r.ID+".json"))
 	return ""
+}
+
+// rewindIntoFolded finds the chosen question when it is one a fold took away
+// (foldkeep.go), and the chat a rewind to before it leaves: back, the kept
+// messages before it. The first question after the summary counts too -- the
+// chat before it is every kept message, without the summary. intoFolded is
+// false for a question in the chat as it is, which rewinds as it always has.
+// ok is false when the question is not where the client saw it.
+func rewindIntoFolded(rows []storedRow, folded []storedTurn, cut int, req *protocol.RewindRequest) (back []storedTurn, intoFolded, ok bool) {
+	switch {
+	case cut >= 0 && rows[cut].Content != req.Question:
+		return nil, false, false
+	case cut >= 0 && (folded == nil || cut != 2):
+		return nil, false, true
+	case cut == 2:
+		return folded, true, true
+	case folded == nil:
+		return nil, false, false
+	}
+	fc := foldedCut(folded, req.Drop-len(rewindQuestions(rows)))
+	if fc < 0 || folded[fc].Content != req.Question {
+		return nil, false, false
+	}
+	return folded[:fc], true, true
 }

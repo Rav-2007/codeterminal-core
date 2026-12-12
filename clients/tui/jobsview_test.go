@@ -30,18 +30,18 @@ func twoHoursAgo(now time.Time) time.Time { return now.Add(-2*time.Hour - time.M
 func TestAJobsNewRunIsSaidOnceAtLaunch(t *testing.T) {
 	jobsTestHome(t)
 	now := time.Now()
-	saveTestJob(t, "nightly", "/srv/api")
+	saveTestJob(t, "nightly", testRoot("/srv/api"))
 	writeTestRun(t, "nightly", twoHoursAgo(now), runDone, aDoneResult("All green."))
 
 	want := "◷ Job nightly ran 2h ago: done · 41k tokens · $0.02\n  /jobs nightly shows its answer"
-	if got := jobRunsNote("/srv/api", now); got != want {
+	if got := jobRunsNote(testRoot("/srv/api"), now); got != want {
 		t.Errorf("the launch line:\n got %q\nwant %q", got, want)
 	}
-	if got := jobRunsNote("/srv/api", now); got != "" {
+	if got := jobRunsNote(testRoot("/srv/api"), now); got != "" {
 		t.Errorf("a second launch said it again: %q", got)
 	}
 	writeTestRun(t, "nightly", now.Add(-31*time.Minute), runDone, aDoneResult("Still green."))
-	if got := jobRunsNote("/srv/api", now); !strings.HasPrefix(got, "◷ Job nightly ran 30m ago: done") || strings.Count(got, "◷") != 1 {
+	if got := jobRunsNote(testRoot("/srv/api"), now); !strings.HasPrefix(got, "◷ Job nightly ran 30m ago: done") || strings.Count(got, "◷") != 1 {
 		t.Errorf("the next run: %q", got)
 	}
 }
@@ -51,15 +51,15 @@ func TestAJobsNewRunIsSaidOnceAtLaunch(t *testing.T) {
 func TestOnlyThisProjectsJobRunsAreSaid(t *testing.T) {
 	jobsTestHome(t)
 	now := time.Now()
-	saveTestJob(t, "api-tests", "/srv/api")
-	saveTestJob(t, "web-tests", "/srv/web")
+	saveTestJob(t, "api-tests", testRoot("/srv/api"))
+	saveTestJob(t, "web-tests", testRoot("/srv/web"))
 	writeTestRun(t, "api-tests", twoHoursAgo(now), runDone, aDoneResult("ok"))
 	writeTestRun(t, "web-tests", twoHoursAgo(now), runDone, aDoneResult("ok"))
 
-	if got := jobRunsNote("/srv/api", now); !strings.Contains(got, "api-tests") || strings.Contains(got, "web-tests") {
+	if got := jobRunsNote(testRoot("/srv/api"), now); !strings.Contains(got, "api-tests") || strings.Contains(got, "web-tests") {
 		t.Errorf("in /srv/api: %q", got)
 	}
-	if got := jobRunsNote("/srv/web", now); !strings.Contains(got, "web-tests") || strings.Contains(got, "api-tests") {
+	if got := jobRunsNote(testRoot("/srv/web"), now); !strings.Contains(got, "web-tests") || strings.Contains(got, "api-tests") {
 		t.Errorf("in /srv/web, after a launch in /srv/api: %q", got)
 	}
 	if got := jobRunsNote("", now); got != "" {
@@ -72,16 +72,16 @@ func TestAtMostThreeJobRunsAreSaid(t *testing.T) {
 	jobsTestHome(t)
 	now := time.Now()
 	for i, name := range []string{"j1", "j2", "j3", "j4", "j5"} {
-		saveTestJob(t, name, "/srv/api")
+		saveTestJob(t, name, testRoot("/srv/api"))
 		writeTestRun(t, name, now.Add(-time.Duration(10-i)*time.Hour), runDone, aDoneResult("ok"))
 	}
-	got := jobRunsNote("/srv/api", now)
+	got := jobRunsNote(testRoot("/srv/api"), now)
 	lines := strings.Split(got, "\n")
 	if len(lines) != 7 || !strings.HasPrefix(lines[0], "◷ Job j5 ") || !strings.HasPrefix(lines[2], "◷ Job j4 ") ||
 		!strings.HasPrefix(lines[4], "◷ Job j3 ") || lines[6] != "◷ and 2 more: /jobs" {
 		t.Errorf("the launch lines:\n%s", got)
 	}
-	if again := jobRunsNote("/srv/api", now); again != "" {
+	if again := jobRunsNote(testRoot("/srv/api"), now); again != "" {
 		t.Errorf("the two not shown were said at the next launch: %q", again)
 	}
 }
@@ -91,13 +91,13 @@ func TestAtMostThreeJobRunsAreSaid(t *testing.T) {
 func TestOldAndRunningRunsAreNotSaid(t *testing.T) {
 	jobsTestHome(t)
 	now := time.Now()
-	saveTestJob(t, "weekly", "/srv/api")
+	saveTestJob(t, "weekly", testRoot("/srv/api"))
 	writeTestRun(t, "weekly", now.Add(-8*24*time.Hour), runDone, aDoneResult("ok"))
-	if got := jobRunsNote("/srv/api", now); got != "" {
+	if got := jobRunsNote(testRoot("/srv/api"), now); got != "" {
 		t.Errorf("a run 8 days old: %q", got)
 	}
 
-	saveTestJob(t, "nightly", "/srv/api")
+	saveTestJob(t, "nightly", testRoot("/srv/api"))
 	dir, _ := jobDir("nightly")
 	lock, ok, err := takeJobLock(filepath.Join(dir, "lock"))
 	if err != nil || !ok {
@@ -109,7 +109,7 @@ func TestOldAndRunningRunsAreNotSaid(t *testing.T) {
 	if err := writeRun("nightly", running); err != nil {
 		t.Fatal(err)
 	}
-	if got := jobRunsNote("/srv/api", now); got != "" {
+	if got := jobRunsNote(testRoot("/srv/api"), now); got != "" {
 		t.Errorf("a run still going: %q", got)
 	}
 	ended := now.Add(-time.Minute)
@@ -118,7 +118,7 @@ func TestOldAndRunningRunsAreNotSaid(t *testing.T) {
 		t.Fatal(err)
 	}
 	lock.release()
-	if got := jobRunsNote("/srv/api", now); !strings.HasPrefix(got, "◷ Job nightly ran 1m ago: done") {
+	if got := jobRunsNote(testRoot("/srv/api"), now); !strings.HasPrefix(got, "◷ Job nightly ran 1m ago: done") {
 		t.Errorf("the run once it ended: %q", got)
 	}
 }
@@ -131,7 +131,7 @@ func TestOldAndRunningRunsAreNotSaid(t *testing.T) {
 func TestASkipNeverHidesTheRunItWaitedOn(t *testing.T) {
 	jobsTestHome(t)
 	now := time.Now()
-	saveTestJob(t, "hourly", "/srv/api")
+	saveTestJob(t, "hourly", testRoot("/srv/api"))
 	writeTestRun(t, "hourly", now.Add(-3*time.Hour), runSkipped, nil)
 	if r, ok, err := latestRun("hourly"); err != nil || !ok || r.State != runSkipped {
 		t.Errorf("with only a skip: %+v %v %v", r, ok, err)
@@ -140,10 +140,10 @@ func TestASkipNeverHidesTheRunItWaitedOn(t *testing.T) {
 	for _, at := range []time.Duration{-90 * time.Minute, -30 * time.Minute} {
 		writeTestRun(t, "hourly", now.Add(at), runSkipped, nil)
 	}
-	if got := jobRunsNote("/srv/api", now); !strings.HasPrefix(got, "◷ Job hourly ran 2h ago: done") {
+	if got := jobRunsNote(testRoot("/srv/api"), now); !strings.HasPrefix(got, "◷ Job hourly ran 2h ago: done") {
 		t.Errorf("the launch said %q", got)
 	}
-	if got := jobRunsNote("/srv/api", now); got != "" {
+	if got := jobRunsNote(testRoot("/srv/api"), now); got != "" {
 		t.Errorf("the second launch said %q", got)
 	}
 	got := jobShowText("hourly", false, now)
@@ -208,13 +208,13 @@ func TestTheLaunchNotesThisProjectsJobRuns(t *testing.T) {
 	now := time.Now()
 	saveTestJob(t, "nightly", "/workspace")
 	writeTestRun(t, "nightly", twoHoursAgo(now), runDone, aDoneResult("ok"))
-	m := newTestModel()
+	m := newTestModelWithRoot(testRoot("/workspace"))
 	before := len(m.turns)
 	m.noteAtLaunch(nil, now)
 	if len(m.turns) != before+1 || m.turns[before].role != roleSystem || !strings.HasPrefix(m.turns[before].text, "◷ Job nightly ran 2h ago") {
 		t.Fatalf("the launch added %d turn(s): %+v", len(m.turns)-before, m.turns[before:])
 	}
-	m = newTestModel()
+	m = newTestModelWithRoot(testRoot("/workspace"))
 	m.noteAtLaunch(nil, now)
 	if len(m.turns) != before {
 		t.Error("the second launch said it again")
@@ -225,7 +225,7 @@ func TestTheLaunchNotesThisProjectsJobRuns(t *testing.T) {
 // said locally and never sent to the model.
 func TestJobsInTheChat(t *testing.T) {
 	jobsTestHome(t)
-	m := enterLine(newTestModel(), "/jobs")
+	m := enterLine(newTestModelWithRoot(testRoot("/workspace")), "/jobs")
 	last := m.turns[len(m.turns)-1]
 	if !strings.HasPrefix(last.text, "This project has no scheduled jobs.") || !last.local {
 		t.Errorf("/jobs with none: %+v", last)
@@ -233,7 +233,7 @@ func TestJobsInTheChat(t *testing.T) {
 
 	now := time.Now()
 	saveTestJob(t, "nightly", "/workspace")
-	saveTestJob(t, "other", "/srv/web")
+	saveTestJob(t, "other", testRoot("/srv/web"))
 	res := aDoneResult("Two tests fail.\x1b]0;pwned\x07")
 	res.Edits = []headlessEdit{{File: "a.txt", Diff: "- helo\n+ hello"}}
 	writeTestRun(t, "nightly", twoHoursAgo(now), runDone, res)

@@ -260,7 +260,7 @@ dashboard, no messaging channels.
 ## H. Background work — Partial
 
 - **Scheduled jobs** (2026-12-10, [`SCHEDULER.md`](SCHEDULER.md)): `mochiii jobs add` makes a headless question
-  that the system's own timer runs (systemd on Linux, launchd on macOS; Windows next), capped, and recorded run by run (`clients/tui/jobsrun.go`). Only a person at a terminal adds one.
+  that the system's own timer runs (systemd on Linux, launchd on macOS, Task Scheduler on Windows), capped, and recorded run by run (`clients/tui/jobsrun.go`). Only a person at a terminal adds one.
 - Otherwise every model call starts from a client's request; the fold's look-ahead summary is made after a turn's connection closes (`daemon/fold.go`). There is no webhook or event trigger.
 - `crontab`, `at`, `systemctl`, `systemd-run`, `launchctl` and `schtasks` cannot be added to
   `sandbox_exec`'s programs (`deniedExtraPrograms`, `daemon/mcpconfig.go`); `run_command`
