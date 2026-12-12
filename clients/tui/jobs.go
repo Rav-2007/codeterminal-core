@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"slices"
 	"strings"
 	"time"
@@ -17,10 +18,10 @@ import (
 // SCHEDULED JOBS (2026-12-10; docs/SCHEDULER.md, roadmap P2 "Scheduler").
 //
 // A job is a headless run (headless.go) that the operating system's own timer
-// starts: a systemd user timer on Linux, a launchd agent on macOS
-// (jobtimer_*.go). `mochiii jobs add` makes one at a terminal (jobscli.go),
-// the timer runs `mochiii jobs run <name> --timer` (jobsrun.go), and every run
-// leaves a record that the chat's launch line and /jobs read (jobsview.go).
+// starts: a systemd user timer on Linux, a launchd agent on macOS, a Task
+// Scheduler task on Windows (jobtimer_*.go). `mochiii jobs add` makes one
+// (jobscli.go), the timer runs `mochiii jobs run <name> --timer` (jobsrun.go),
+// and each run leaves a record the launch line and /jobs read (jobsview.go).
 //
 // ONLY A PERSON AT A TERMINAL CREATES A JOB. No tool, MCP surface or daemon
 // request reaches this code; `add` needs a terminal and a typed y; jobs live
@@ -153,19 +154,19 @@ var jobEnvKeys = []string{"HOME", "PATH", "LANG", "LANGUAGE", "TZ", "TMPDIR",
 	"XDG_CONFIG_HOME", "XDG_STATE_HOME", "XDG_DATA_HOME", "XDG_CACHE_HOME", "XDG_RUNTIME_DIR",
 	"http_proxy", "https_proxy", "no_proxy", "all_proxy", "HTTP_PROXY", "HTTPS_PROXY", "NO_PROXY", "ALL_PROXY"}
 
-// jobEnvKey reports whether a variable is one a job keeps.
-func jobEnvKey(k string) bool {
-	return slices.Contains(jobEnvKeys, k) || (strings.HasPrefix(k, "LC_") && len(k) > 3)
-}
+// jobEnvKey reports whether a variable is one a job keeps here (jobenv.go).
+func jobEnvKey(k string) bool { return jobEnvKeyOn(runtime.GOOS, k) }
 
 // jobEnv is the part of environ a job keeps, sorted. A value with a control
 // character in it is refused rather than dropped: the job would run with a
-// different environment from the one shown.
-func jobEnv(environ []string) ([]string, error) {
+// different environment from the one shown. jobEnvOn is the same on goos.
+func jobEnv(environ []string) ([]string, error) { return jobEnvOn(runtime.GOOS, environ) }
+
+func jobEnvOn(goos string, environ []string) ([]string, error) {
 	var out []string
 	for _, kv := range environ {
 		k, v, ok := strings.Cut(kv, "=")
-		if !ok || !jobEnvKey(k) {
+		if !ok || !jobEnvKeyOn(goos, k) {
 			continue
 		}
 		if strings.IndexFunc(v, unicode.IsControl) >= 0 {
@@ -240,10 +241,10 @@ func checkPrivate(path string, dir bool) error {
 		return fmt.Errorf("%s is not a folder", path)
 	case !dir && !fi.Mode().IsRegular():
 		return fmt.Errorf("%s is not a regular file", path)
-	case !fileIsMine(fi):
+	case !fileIsMine(path, fi):
 		return fmt.Errorf("%s belongs to another user", path)
-	case fi.Mode().Perm()&0o022 != 0:
-		return fmt.Errorf("%s may be written by others (%v)", path, fi.Mode().Perm())
+	case writableByOthers(path, fi) != "":
+		return fmt.Errorf("%s may be written by others (%s)", path, writableByOthers(path, fi))
 	}
 	return nil
 }

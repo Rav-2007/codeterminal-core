@@ -80,6 +80,7 @@ seconds. With no key in either place, the run stops before it sends anything: `s
   "tools": [{"tool": "sandbox_exec", "target": "go test ./pkg/a", "outcome": "ok"}],
   "usage": {"calls": 6, "prompt_tokens": 41200, "completion_tokens": 900, "cost_usd": 0.021, "cost_missing": false},
   "model": "the model that answered",
+  "fallback": "answered by … (set only when the backup provider answered: PROVIDER_FALLBACK.md)",
   "instructions": {"file": "MOCHIII.md", "used": false},
   "task": {"mode": "fix", "state": "finished", "last_check": "go test ./pkg/a", "last_check_passed": true},
   "duration_ms": 48000,

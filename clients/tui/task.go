@@ -363,3 +363,23 @@ func (m chatModel) taskStatusText() string {
 	b.WriteString("\n\n/task <goal> · /task resume [note] · /task review · /task skill · /task discard · /task budget 45m $1 200")
 	return b.String()
 }
+
+// taskArgsAreAGoal says whether handleTaskCommand reads args as a new task's
+// goal (its default case) rather than as a sub-command: what a picture can go
+// with (images.go, imageCommandHead). It follows handleTaskCommand's switch;
+// TestTaskArgsAreAGoalFollowsTheCommand holds the two together.
+func taskArgsAreAGoal(args string) bool {
+	args = strings.TrimSpace(args)
+	sub, rest, _ := strings.Cut(args, " ")
+	rest = strings.TrimSpace(rest)
+	idOrNothing := rest == "" || taskIDShape.MatchString(rest)
+	switch word := strings.ToLower(sub); {
+	case word == "" || ((word == "show" || word == "status") && rest == ""):
+	case word == "resume":
+	case (word == "review" || word == "discard" || word == "skill") && idOrNothing:
+	case word == "budget" && (rest == "" || looksLikeTaskBudget(rest) || triesTaskBudget(rest)):
+	default:
+		return true
+	}
+	return false
+}

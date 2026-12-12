@@ -171,8 +171,8 @@ func (s *Server) runOrchestrated(
 		// floor. Tests failed and nobody was told. A specialist whose whole job
 		// is to report cannot have its report discarded by the plumbing.
 		streams := i >= answerAt
-		phaseMessages := buildPhaseMessages(baseSystem, history, userPrompt, role, outcomes,
-			s.cfg.MCP.Budget.resolvedMaxToolResultBytes(), repoMapFor(ctx, role, &turnMap))
+		phaseMessages := withQuestionImages(buildPhaseMessages(baseSystem, history, userPrompt, role, outcomes,
+			s.cfg.MCP.Budget.resolvedMaxToolResultBytes(), repoMapFor(ctx, role, &turnMap)), questionImages(messages)) // the question's pictures, every phase (images.go)
 
 		// A non-answer phase's tokens are captured, not streamed. The captured
 		// text becomes the next phase's context.

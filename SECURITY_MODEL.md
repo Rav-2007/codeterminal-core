@@ -1604,3 +1604,17 @@ A fold or `/compact` used to delete from the chat store the messages its summary
 | A file grown or planted larger | at most 8 MB compressed when written; read through a 64 MB unpacked bound, at most 1,000 rows, each `user` or `assistant`; anything else is ignored with a log line |
 | How long | removed with the chat (ctrl+n, `/clear`, resuming another, rewinding into it); swept after 30 days unused |
 
+## Text drawn in the terminal
+
+Everything the terminal shows that it did not write itself (answers, reasoning,
+tool arguments on the approval panel, proposed edits, errors, history) passes
+through one filter, `clients/tui/sanitize.go`, before it reaches the screen. It is
+an allowlist: colour and weight (SGR) survive; every other escape sequence, C0 and
+C1 control, and the SGR forms that blink or hide text are removed.
+
+Since 2026-12-11 the nine Unicode bidi embeddings, overrides and isolates
+(U+202A–U+202E, U+2066–U+2069) are removed too. A bidi-aware terminal such as
+GNOME Terminal applies them, so a tool argument could otherwise show one command on
+the approval panel and run another ("Trojan Source"). Right-to-left text and the
+direction marks it uses (U+200E, U+200F, U+061C) are kept: a mark cannot turn a run
+of left-to-right text around.

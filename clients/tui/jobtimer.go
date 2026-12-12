@@ -11,8 +11,8 @@ import (
 
 // THE OPERATING SYSTEM'S TIMER STARTS A JOB (docs/SCHEDULER.md): systemd's
 // user timers on Linux (jobtimer_linux.go), launchd's agents on macOS
-// (jobtimer_darwin.go). Windows' Task Scheduler is next (jobtimer_other.go
-// refuses before anything is written). Mochiii runs no scheduler of its own:
+// (jobtimer_darwin.go), Task Scheduler on Windows (jobtimer_windows.go); other
+// systems refuse before anything is written. Mochiii runs no scheduler of its own:
 // the system's survives a reboot, catches a run missed while the computer was
 // asleep, and shows up in the tools people already use to see what runs.
 //
@@ -22,7 +22,7 @@ import (
 // errJobsNotHere is what `mochiii jobs` and /jobs say on a system without
 // jobs (jobsOnThisSystem false, jobtimer_other.go), before anything is read
 // or written.
-var errJobsNotHere = errors.New("scheduled jobs run on Linux (systemd) and macOS (launchd); Windows is next")
+var errJobsNotHere = errors.New("scheduled jobs run on Linux (systemd), macOS (launchd) and Windows (Task Scheduler)")
 
 // jobTimer installs, removes and finds the timer that starts a job.
 type jobTimer interface {
@@ -41,7 +41,7 @@ type jobTimer interface {
 }
 
 // commandRunner runs a program and returns what it printed. The timers run
-// systemctl and launchctl through one, so tests never touch the real system.
+// systemctl, launchctl and schtasks through one, so tests never touch the real system.
 type commandRunner func(name string, args ...string) ([]byte, error)
 
 // runCommand is the real commandRunner.
@@ -74,7 +74,7 @@ func commandProblem(out []byte, err error) string {
 	return "it failed"
 }
 
-// noControl refuses text a unit file or a plist cannot carry on one line.
+// noControl refuses text a unit file, a plist or a task file cannot carry on one line.
 func noControl(what, s string) error {
 	if strings.IndexFunc(s, unicode.IsControl) >= 0 {
 		return fmt.Errorf("%s has a control character in it, which a timer cannot carry", what)
