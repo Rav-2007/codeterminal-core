@@ -546,3 +546,31 @@ later round may pre-register GapFill against FRESH outside questions.
 
 Question 37's correction is in the SHIPPED row (35 on this laptop). The old
 number is printed beside it on every run, and no floor moves for it.
+
+### 2026-12-12 — edit-shaped retrieval rebuilt on today's code (roadmap B2): DELIVERED 4/12, H6 is real
+
+`TestMutationEditRetrievalEval` (`daemon/mutation_eval_test.go`) replaces the historical-tree edit eval for this question. It indexes a checkout of HEAD (14,501 chunks), puts one realistic one-line bug in, re-indexes that file as the daemon does, and asks with the raw `go test` output. The 12 cases and the reading rule were committed before the first run (54ae0f0). This is that run, at 54ae0f0: k=10, candidate pool 60.
+
+| case | delivered | file delivered | prod rank | full rank | semantic rank |
+|---|---|---|---|---|---|
+| utf8-cut-splits-rune | no | no | – | 2146 | 3103 |
+| vision-refusal-400-missed | no | no | – | 149 | 146 |
+| capfield-keeps-newline | no | no | – | 3287 | 2318 |
+| bidi-pdi-passes | yes | yes | 10 | 10 | 250 |
+| frac-upside-down | no | yes | – | 39 | 2976 |
+| merge-misses-touching-spans | no | no | – | 56 | 60 |
+| instructions-name-case-sensitive | no | no | – | 981 | 941 |
+| refused-key-no-fallback | no | yes | – | 175 | 138 |
+| zdr-backup-rule-inverted | yes | yes | 3 | 3 | 1623 |
+| peer-uid-check-only-root | yes | yes | 2 | 2 | 7 |
+| credential-flag-case | yes | yes | 5 | 5 | 120 |
+| nvidia-key-unscrubbed | no | no | – | 632 | 229 |
+
+**The rule decided: 8 or fewer, so the misses are classified.**
+- Seven of the eight misses are **outside the candidate pool**: semantic ranks 138 to 3,103. Only `merge-misses-touching-spans` was fetched (semantic rank 60), and it was reranked out (full rank 56).
+- So H6 is real on today's code. The raw failure text is not similar to the code that has to change.
+- Three of the four hits came through the lexical tier, not similarity: semantic ranks 120, 250 and 1623 against production ranks 5, 10 and 3.
+
+**Why, read from the cases rather than guessed.** Only 1 of the 8 failing tests calls the broken function directly (`refusesImages`). In the other seven the bug is one or two calls below what the test calls, mostly in the same file: `clipUTF8` under `renderToolResult`, `capField` under `flattenContent`, `spliceChunk` under `mergeAdjacentChunks`, `texFrac` under the markdown renderer, `valueNamesInstructions` under the auto-approve rule, `fallbackWorthy` under the fallback router, and the `scrubPatterns` table under the scrubber. The failure names the test and what it expected. Nothing in it resembles the helper.
+
+**What this does not say.** In agent mode the model can open the test and follow its calls with its own tools, so this measures the first context it is given, not whether it finds the bug. The next lever is structural, not similarity: from the failing test's resolved lines, follow its calls to their definitions and their same-file callees. That is a separate change, to be pre-registered against this eval with the locate eval's DELIVERED floor as the guard.
