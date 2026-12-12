@@ -191,3 +191,36 @@ export async function runGitDiff(workspace: string, args: string): Promise<strin
     return `git diff failed: ${(err as Error).message}`;
   }
 }
+
+// runGitCheckIgnore is the first of paths (relative to workspace) that git
+// ignores, with the .gitignore line that does it, '' for none, no git or no
+// repository. /commands uses it to say when a project's command would not be
+// committed (clients/tui/usercommands.go ignoredCommandFiles). Same hardening
+// as every call here; the paths go NUL-separated on stdin (-z --stdin), so
+// nothing is quoted and none can be read as an option.
+export async function runGitCheckIgnore(workspace: string, paths: string[]): Promise<string> {
+  if (!workspace || paths.length === 0) {
+    return '';
+  }
+  const git = lookPathForTest(process.platform === 'win32' ? 'git.exe' : 'git');
+  if (!git) {
+    return '';
+  }
+  const out = await new Promise<string>((resolve) => {
+    const child = execFile(
+      git,
+      safeGitArgs(workspace, ['check-ignore', '-v', '-z', '--stdin']),
+      { cwd: undefined, env: withoutCredentials(process.env), timeout: 15000, maxBuffer: 1024 * 1024 },
+      // exit 1 is "nothing is ignored": an error here, and '' either way.
+      (err, stdout) => resolve(err ? '' : String(stdout)),
+    );
+    child.stdin?.on('error', () => undefined);
+    child.stdin?.end(paths.map((p) => p + '\0').join(''));
+  });
+  // source NUL line NUL pattern NUL path NUL, for each ignored path.
+  const f = out.split('\0');
+  if (out.trim() === '' || f.length < 4) {
+    return '';
+  }
+  return `${f[3].split('\\').join('/')} (${f[0]}:${f[1]}:${f[2]})`;
+}

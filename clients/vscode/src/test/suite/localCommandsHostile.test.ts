@@ -7,7 +7,8 @@ import * as path from 'path';
 import { GitHubRequest, GroundingInfo, RulesRequest, Turn } from '../../daemonClient';
 import { DAEMON_BIN_ENV } from '../../daemonBinary';
 import { LocalCommandHost, UNKNOWN_LOCAL_COMMAND, runLocalCommand } from '../../localCommands';
-import { SLASH_CATALOG, formatInitChecklist } from '../../slashCommands';
+import { SLASH_CATALOG, formatInitChecklist, lookupSlash } from '../../slashCommands';
+import { readUserCommands } from '../../userCommands';
 import { UsageTotals } from '../../spendCommands';
 
 // THE RULE, ENFORCED IN THIS CLIENT TOO -- not five fixes, one invariant.
@@ -335,6 +336,12 @@ function fakeHost(root: string, extensionPath: string): LocalCommandHost & FakeS
     startInstructionsDraft: () => undefined,
     openInstructionsFile: async () => undefined,
     openUntitled: async () => undefined,
+    // /commands: the two folders read for real -- the hostile project's, and a
+    // home that is not the real one. Reading a command runs nothing; a
+    // command's text only ever becomes a question.
+    homeDir: path.join(extensionPath, 'home'),
+    userCommands: () => ({ set: readUserCommands(root, path.join(extensionPath, 'home'), (n) => !!lookupSlash(n)), trusted: true }),
+    isBuiltin: (name: string) => !!lookupSlash(name),
     // Records the page instead of opening it. The real one posts a message to
     // the webview; nothing it reaches takes a path or starts a program.
     pagesOpened: [] as string[],

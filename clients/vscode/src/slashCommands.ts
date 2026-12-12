@@ -163,6 +163,13 @@ export const SLASH_CATALOG: SlashDef[] = [
     kind: 'local',
     summary: 'this project\'s MOCHIII.md, for everyone who clones it: show, write, draft or import it (/instructions add <text>, draft, view, on, off)',
   },
+  // Commands of your own, from .md files: the user folder and the project one
+  // (commandsCommand.ts and userCommands.ts, mirrored from clients/tui/usercommands.go).
+  {
+    name: 'commands',
+    kind: 'local',
+    summary: 'your own commands from .md files, and this project\'s: list them, /commands new <name>, share, import',
+  },
 
   // /team is in the catalog to be FOUND, and parsed elsewhere -- see
   // parseTeamCommand below and the mirror in clients/tui/slash.go. Steered

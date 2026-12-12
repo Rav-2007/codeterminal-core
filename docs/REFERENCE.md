@@ -637,7 +637,7 @@ commands send a mode the daemon enforces ([Long tasks](#long-tasks)).
 /rules                 # (TUI) the saved rules, numbered, and the file they are kept in
 /forget 2              # (TUI) remove rule 2
 /instructions          # this project's MOCHIII.md, or a way to write one
-/commands              # (TUI) your own commands from .md files, and this project's
+/commands              # your own commands from .md files, and this project's
 /github                # (TUI) Mochiii's GitHub account and this project's repository; /github connect
 /issue 104             # (TUI) an issue and its comments, attached to your next question
 /pr 31 log             # (TUI) why a pull request's CI failed, attached to your next question
@@ -1658,16 +1658,16 @@ box from the project's `CLAUDE.md`, `AGENTS.md`, `.cursorrules` or
   no command and reaches no network.
 
 A trusted `MOCHIII.md` applies to the VS Code panel's turns too, because the
-daemon adds it; asking, the change line and `/instructions` are in the terminal
-only for now.
+daemon adds it; the panel asks the same question in a dialog, says a change
+once, and has `/instructions`.
 
 ### Your own commands
 
-A command is a Markdown file whose body is the prompt it sends. A project's
-live in `.mochiii/commands/`, and yours in `~/.mochiii/commands/` (every
-project). The file's name is the command's: `fix-lint.md` is `/fix-lint`, and a
-folder is a prefix (`db/migrate.md` is `/db:migrate`). Names use `a-z`, `0-9`,
-`-` and `_`.
+A command is a Markdown file whose body is the prompt it sends, in the terminal
+and the VS Code panel alike. A project's live in `.mochiii/commands/`, and yours
+in `~/.mochiii/commands/` (every project). The file's name is the command's:
+`fix-lint.md` is `/fix-lint`, and a folder is a prefix (`db/migrate.md` is
+`/db:migrate`). Names use `a-z`, `0-9`, `-` and `_`.
 
 ```text
 ---
