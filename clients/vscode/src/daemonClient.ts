@@ -264,6 +264,8 @@ export interface PromptRequest {
   /** A daemon long task to act on (protocol.PromptRequest.Task) and what to do with it. */
   task?: string;
   task_action?: string;
+  /** The skill the user ran for this question (protocol.PromptExtras.Skill, /skills <name> <request>). */
+  skill?: string;
 }
 
 // WorkingCopyInfo mirrors protocol.WorkingCopyInfo: the agent's last check of its changes in the turn's
@@ -1209,6 +1211,8 @@ export async function streamPrompt(
     // A daemon long task to resume (/hunt's Resume): its id and the action.
     task?: string;
     taskAction?: string;
+    // The skill /skills <name> <request> ran (protocol.PromptExtras.Skill).
+    skill?: string;
   }
 ): Promise<void> {
   // The capability is derived from the handler, not passed in: a caller that
@@ -1463,6 +1467,9 @@ export async function streamPrompt(
   if (opts?.task) {
     req.task = opts.task;
     req.task_action = opts.taskAction || undefined;
+  }
+  if (opts?.skill) {
+    req.skill = opts.skill;
   }
   writeLine(socket, req);
   armSilence();
@@ -2323,8 +2330,42 @@ export interface InstructionsState {
 
 /** protocol.InstructionsRequest's action and text. */
 export interface InstructionsRequest {
-  action: 'state' | 'trust' | 'distrust' | 'seen' | 'write' | 'append' | 'view' | 'import';
+  action: 'state' | 'trust' | 'distrust' | 'seen' | 'write' | 'append' | 'view' | 'import' | 'skills' | 'skill_fetch';
   text?: string;
+}
+
+/** protocol.FeatureSkills: the daemon reads skills, lists and fetches them, and takes a skill with a question. */
+export const FEATURE_SKILLS = 'skills';
+
+/** protocol.SkillInfo: one skill as /skills shows it. */
+export interface SkillInfo {
+  name: string;
+  /** "yours" (~/.mochiii/skills) or "project". */
+  source: string;
+  description?: string;
+  allowed_tools?: string[];
+  notes?: string[];
+  in_use?: boolean;
+  truncated?: boolean;
+  /** The files run_skill_script can run, as the daemon decides it. */
+  scripts?: string[];
+  /** Why a folder is not used at all. */
+  problem?: string;
+}
+
+/** protocol.SkillFile: one fetched file; data is Go's []byte, so base64. */
+export interface SkillFile {
+  path: string;
+  data?: string;
+}
+
+/** protocol.SkillFetch: a skill fetched for /skills add, read by the daemon's parser. */
+export interface SkillFetch {
+  from: string;
+  info: SkillInfo;
+  files?: SkillFile[];
+  skipped?: string[];
+  folders?: string[];
 }
 
 /** protocol.InstructionsResponse. */
@@ -2334,7 +2375,23 @@ export interface InstructionsResponse extends InstructionsState {
   source?: string;
   importable?: string;
   backup_dir?: string;
+  /** Answers 'skills'. */
+  skill_list?: SkillInfo[];
+  /** Answers 'skill_fetch'. */
+  fetched?: SkillFetch;
   error?: string;
+}
+
+// daemonHasFeature reports whether the daemon answering here offers feature in
+// its handshake (FEATURE_SKILLS, say); false when there is none to ask.
+export async function daemonHasFeature(clientName: string, feature: string): Promise<boolean> {
+  try {
+    const { socket, handshake } = await connectToDaemon(clientName);
+    socket.destroy();
+    return (handshake.features ?? []).includes(feature);
+  } catch {
+    return false;
+  }
 }
 
 // The terminal's errDaemonPredatesInstructions, with this client's way to restart.

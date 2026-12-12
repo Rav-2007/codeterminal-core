@@ -120,3 +120,15 @@ export async function askInstructions(
   if (again === NOT_HERE) return 'distrust';
   return 'cancel';
 }
+
+const ADD = 'Add';
+const NOT_NOW = 'Not now';
+
+/**
+ * askSkillAdd asks whether to add a fetched skill (/skills add), in a
+ * notification that stays while its review is read: true only for Add;
+ * closing it adds nothing (the terminal's y / n).
+ */
+export async function askSkillAdd(question: string, asker: InstructionsAsker = current): Promise<boolean> {
+  return (await asker.notify(question, [ADD, NOT_NOW])) === ADD;
+}

@@ -51,6 +51,8 @@ import {
   sendRules,
   sendBudget,
   sendInstructions,
+  daemonHasFeature,
+  FEATURE_SKILLS,
   InstructionsState,
   INSTRUCTIONS_DRAFT_MODE,
   INSTRUCTIONS_FILE,
@@ -64,7 +66,7 @@ import { ChatLocation, chatElsewhereHtml, chatElsewhereOptions } from './chatEls
 import { activeWorkingFolder } from './workingFolder';
 import { autoAskLine, autoAsks, editAsks } from './autoAccess';
 import { askAutoConsent, autoAccepted, autoNeedsConsent } from './autoConsent';
-import { askInstructions, listProjectCommands } from './instructionsGate';
+import { askInstructions, askSkillAdd, listProjectCommands } from './instructionsGate';
 import { plainText } from './plainText';
 import {
   EMPTY_SET,
@@ -457,7 +459,13 @@ export class ChatPanel {
   private stopsInChat = 0;
   // The daemon's spending warning from a turn, shown once it has finished.
   private spendNotice = '';
-  private taskPlanMode: { kind?: string; mode?: string; autoApply: boolean } = { autoApply: false };
+  private taskPlanMode: { kind?: string; mode?: string; autoApply: boolean; skill?: string } = { autoApply: false };
+  // THE SKILL /skills <name> <request> RAN (skillsCommands.ts): set just before
+  // that question starts, taken by its task (taskPlanMode.skill) so each of its
+  // segments carries it, and cleared by the next prompt typed. lastPrompt is
+  // that prompt's Auto and mode, which the skill's question goes with.
+  private turnSkill: string | undefined;
+  private lastPrompt: { autoApply: boolean; mode?: string } = { autoApply: false };
   private segmentSaved: string[] = [];
   private segmentNotSaved: { file: string; why: string }[] = [];
   private segmentRunning = false;
@@ -1296,6 +1304,8 @@ export class ChatPanel {
     if (this.inFlight || this.autoApplyRunInFlight) {
       return; // a turn is already in flight, or a previous run's auto-apply loop hasn't finished yet
     }
+    this.turnSkill = undefined;
+    this.lastPrompt = { autoApply, mode };
 
     const model = parseModelCommand(text);
     if (model.ok) {
@@ -1651,6 +1661,17 @@ export class ChatPanel {
         return { set: this.userCmds, trusted: this.projectCommandsTrusted() };
       },
       isBuiltin: (name: string) => isBuiltinCommand(name),
+      skillsSupported: () => daemonHasFeature(CLIENT_NAME, FEATURE_SKILLS),
+      startSkillTurn: (skill: string, request: string, shown: string) => {
+        this.turnSkill = skill;
+        this.startModelTurn(shown, request, undefined, this.lastPrompt.autoApply, this.lastPrompt.mode);
+      },
+      askSkillAdd: async (review: string, question: string) => {
+        // The review stays open to read while the question waits beside it.
+        const doc = await vscode.workspace.openTextDocument({ content: review + '\n', language: 'markdown' });
+        await vscode.window.showTextDocument(doc, { preview: true });
+        return askSkillAdd(question);
+      },
       chatUsage: this.chatUsage,
       sessionUsage,
       budget: (action) => sendBudget(CLIENT_NAME, CLIENT_SESSION, action),
@@ -1837,8 +1858,9 @@ export class ChatPanel {
     const reply = await runLocalCommand(this.localHost(), name, args);
     if (reply !== '') {
       this.replyLocal(reply);
-    } else if (!this.inFlight) {
-      // A command that started a turn (/instructions draft) leaves the composer to it.
+    } else if (!this.inFlight && !this.instrAsking && !this.consentOpen) {
+      // A command that started a turn (/instructions draft, /skills <name>) leaves
+      // the composer to it, also while that turn waits for a question's answer.
       // The webview locked the composer when the command was sent; a command
       // that answers with no reply (a successful /compact) must still unlock it.
       this.postSafe({ type: 'done' });
@@ -2445,6 +2467,7 @@ export class ChatPanel {
         session: CLIENT_SESSION,
         task: resumeDaemonTask,
         taskAction: resumeDaemonTask ? 'resume' : undefined,
+        skill: this.taskPlanMode.skill,
       }
     );
   }
@@ -2490,7 +2513,8 @@ export class ChatPanel {
     this.pauseShown = false;
     this.daemonTask = undefined;
     this.taskHistory = history;
-    this.taskPlanMode = { kind, mode, autoApply };
+    this.taskPlanMode = { kind, mode, autoApply, skill: this.turnSkill };
+    this.turnSkill = undefined;
     // The live line counts this task's tokens: the run's session total, less
     // what it held when the task began. Until that is known the line waits
     // for the segment's own count.
