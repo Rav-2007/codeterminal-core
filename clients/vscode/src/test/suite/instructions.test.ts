@@ -10,6 +10,7 @@ import { ChatPanel } from '../../chatPanel';
 import { probeDaemon, sendInstructions, setWorkspaceRoot } from '../../daemonClient';
 import { CREDENTIALS_FROM_STDIN_FLAG, credentialsLine, withoutCredentials } from '../../daemonCredentials';
 import { InstructionsAsker, listProjectCommands, useInstructionsAsker } from '../../instructionsGate';
+import { activeWorkingFolder, setActiveWorkingFolder } from '../../workingFolder';
 import { INSTRUCTIONS_TEMPLATE, noInstructionsText } from '../../instructionsCommands';
 
 // THE QUESTION ABOUT A PROJECT'S MOCHIII.md, AND /instructions, IN VS CODE
@@ -105,6 +106,7 @@ suite('E2E MOCHIII.md and /instructions (real daemon, fake model)', function () 
   let panel: any;
   let posts: any[];
   let restoreWebview: () => void;
+  let prevFolder = '';
 
   // withFile: each test says whether the project starts with a MOCHIII.md.
   let withFile = true;
@@ -128,6 +130,10 @@ suite('E2E MOCHIII.md and /instructions (real daemon, fake model)', function () 
       fs.writeFileSync(path.join(workspace, 'MOCHIII.md'), '# Instructions\n\n' + MARKER + '\n');
     }
     setWorkspaceRoot(workspace);
+    // The panel works in the folder the daemon does, as in a real window: the
+    // file /instructions write opens, and the commands it counts, are there.
+    prevFolder = activeWorkingFolder();
+    setActiveWorkingFolder(workspace);
     const config = path.join(path.dirname(daemonBin), 'models.json');
     const args = ['--workspace', workspace, CREDENTIALS_FROM_STDIN_FLAG, '-log-file', path.join(workspace, 'daemon.log')];
     if (!fs.existsSync(config)) {
@@ -180,6 +186,7 @@ suite('E2E MOCHIII.md and /instructions (real daemon, fake model)', function () 
     daemon?.kill('SIGTERM');
     await model.stop();
     setWorkspaceRoot('');
+    setActiveWorkingFolder(prevFolder);
     if (prevRuntime === undefined) {
       delete process.env.XDG_RUNTIME_DIR;
     } else {

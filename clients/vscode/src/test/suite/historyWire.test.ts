@@ -98,7 +98,9 @@ suite('/compact', () => {
     const panel = read('src/chatPanel.ts');
     const handler = /private async handleLocalSlash[\s\S]*?\n {2}\}\n/.exec(panel);
     assert.ok(handler, 'handleLocalSlash moved; update this test');
-    assert.match(handler[0], /\} else \{[\s\S]*?type: 'done'/);
+    // "else if (!this.inFlight)": a command that started a turn (/instructions
+    // draft) leaves the composer to that turn, which unlocks it when it ends.
+    assert.match(handler[0], /\} else (if \(!this\.inFlight\) )?\{[\s\S]*?type: 'done'/);
   });
 
   test('its progress line goes above the reply bubble, not under it', () => {

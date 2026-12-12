@@ -187,6 +187,9 @@ suite('Auto: who answers, and when', () => {
     const sent: unknown[][] = [];
     const real = panel.startModelTurn.bind(panel);
     panel.needsApiKey = false;
+    // The question about this project's MOCHIII.md comes before the warning
+    // (instructionsGate.ts, tested in instructions.test.ts); it is not this test's.
+    panel.instructionsPending = () => false;
     let first = true;
     panel.startModelTurn = (...args: unknown[]) => {
       if (first) { first = false; return real(...args); }
