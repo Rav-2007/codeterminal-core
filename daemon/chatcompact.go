@@ -114,6 +114,7 @@ func (s *Server) compactChat(ctx context.Context, archive *chatArchive, spec, ti
 	if err := s.memory.ReplaceWorkspace(ctx, archive.scope, compacted); err != nil {
 		return protocol.HistoryEntry{}, nil, 0, "", fmt.Errorf("replacing the chat with its summary: %w", err)
 	}
+	s.keepFoldedRows(archive.scope, turns[min(summaryLead(turns), cut):cut], turns[cut]) // for /rewind (foldkeep.go)
 	archive.clearLink()
 	rev := s.chatReplacedLocked(ctx, archive.scope)
 
