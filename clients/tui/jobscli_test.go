@@ -68,7 +68,7 @@ func newCLITest(t *testing.T, input string, terminal bool) *cliTest {
 	now := time.Date(2026, 12, 10, 8, 0, 0, 0, time.Local)
 	c.env = jobsEnv{in: strings.NewReader(input), out: c.out, err: c.err, terminal: terminal, timer: c.timer,
 		now:     func() time.Time { return now },
-		program: func() (string, error) { return "/opt/mochiii/mochiii", nil },
+		program: func() (string, error) { return testProgram, nil },
 		environ: func() []string {
 			return []string{"HOME=" + home, "PATH=/usr/bin:/bin", "MOCHIII_API_KEY=sk-in-the-shell", "LANG=C.UTF-8"}
 		},
@@ -103,7 +103,7 @@ func TestAddingAJobShowsItAndAsksFirst(t *testing.T) {
 		t.Fatalf("exit %d\n%s%s", code, c.out, c.err)
 	}
 	for _, want := range []string{
-		"A job for ~/work/api:",
+		"A job for " + filepath.FromSlash("~/work/api") + ":",
 		"morning-tests  weekdays at 09:00 (next: Thu 10 Dec 09:00)",
 		`asks           "Run the tests; say which fail."`,
 		"may            read and search the project, propose changes, run its build and tests in a private copy, sandboxed",
@@ -121,7 +121,7 @@ func TestAddingAJobShowsItAndAsksFirst(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if j.Root != c.root || j.Program != "/opt/mochiii/mochiii" || j.Schedule != "weekdays 09:00" || j.MaxTokens != jobDefaultMaxTokens {
+	if j.Root != c.root || j.Program != testProgram || j.Schedule != "weekdays 09:00" || j.MaxTokens != jobDefaultMaxTokens {
 		t.Errorf("the job: %+v", j)
 	}
 	if slices.ContainsFunc(j.Env, func(kv string) bool { return strings.HasPrefix(kv, "MOCHIII_") }) {
@@ -260,7 +260,7 @@ func TestRemovingAJobTakesItsTimerFirst(t *testing.T) {
 	if !slices.Equal(c.timer.removes, []string{"nightly"}) || !slices.Equal(c.timer.folderAtRemove, []bool{true}) {
 		t.Errorf("the timer was removed %v, with the folder there: %v", c.timer.removes, c.timer.folderAtRemove)
 	}
-	if !strings.Contains(yes.out.String(), "Remove the job nightly (weekdays at 09:00, in ~/work/api) and its 0 run records? [y/N]") {
+	if !strings.Contains(yes.out.String(), "Remove the job nightly (weekdays at 09:00, in "+filepath.FromSlash("~/work/api")+") and its 0 run records? [y/N]") {
 		t.Errorf("the question: %s", yes.out)
 	}
 	if code := yes.jobs("remove", "nightly"); code != exitError {
@@ -283,8 +283,8 @@ func TestListAndShowSayWhatRan(t *testing.T) {
 	if code := list.jobs(); code != exitDone {
 		t.Fatal(list.err)
 	}
-	for _, want := range []string{"nightly  ~/work/api", "weekdays at 09:00 · next Thu 10 Dec 09:00",
-		"last run 1h ago: done · 41k tokens · $0.02", "the program this job starts is gone (/opt/mochiii/mochiii)"} {
+	for _, want := range []string{"nightly  " + filepath.FromSlash("~/work/api"), "weekdays at 09:00 · next Thu 10 Dec 09:00",
+		"last run 1h ago: done · 41k tokens · $0.02", "the program this job starts is gone (" + testProgram + ")"} {
 		if !strings.Contains(list.out.String(), want) {
 			t.Errorf("the list lacks %q:\n%s", want, list.out)
 		}
