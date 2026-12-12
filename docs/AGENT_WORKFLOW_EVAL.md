@@ -1925,3 +1925,81 @@ ordinary turn, and its task 1s had no earlier task to recall.
 has read all of it and said yes, as E3 already does: `/skills add`'s review, and nothing is
 written on no. Round 9 used its drafts unread, as its rules required, and that arm passed 5 fewer.
 Nothing changes in the code.
+
+## Rounds 5 and 6b — run on 2026-12-12 (rules written before any run)
+
+The owner asked for Rounds 5 and 6 to run, on DeepSeek V4 Pro through a paid OpenRouter key
+the owner funds and connects (`deepseek/deepseek-v4-pro`, the shipped default tier), and
+for Round 6 to be planned again, as Round 6b below.
+
+**The harness for both rounds is `main` at `2c2094a`, frozen as a copy before the first
+trial** (`git archive`, so nothing edited afterwards can reach a trial). A trial run on any
+other tree is VOID.
+
+**Spend.** The key's remaining limit is read before anything is spent. A pilot, one trial
+per arm on one task, measures $ per trial, and the owner approves each round's hard cap
+from it before the round starts. Round 5 is expected near $1–3, and Round 6b near $20–40.
+
+### Round 5 — amendments before the run
+
+Round 5's rules above stand: the arms, the tasks, the rules, the defects, and VOID. These
+are the changes:
+
+- **The model** is `deepseek/deepseek-v4-pro`, on the default tier's configuration.
+- **The arms take turns on each task**, as in Rounds 7–9, instead of running one arm at a
+  time. Trial 1 of a task runs B-shadow first and trial 2 runs B-on first, so both arms meet
+  the provider at the same hour.
+- **Modes**, as in Round 4: `multi_bug_hunt` and `regression_from_history` in `debug`;
+  `shared_root_cause` and `bug_hunt_medium` in `fix`; `cross_package_refactor` in
+  `refactor`; `feature_many_edits` in `task`; and `needs_iteration`, `fix_failing_test` and
+  `edge_case_bug` from the base set in `fix`.
+- **A trial the provider ended** (`TRANSPORT`) is run again, up to 3 tries in all, and an
+  arm with more than 2 lost trials after that is INCOMPLETE.
+
+### Round 6b — real repositories, October's agent against today's (rules written 2026-12-12, before any run)
+
+**Why it replaces Round 6.** Round 6 was to decide whether the one-view changes ship. They
+shipped without it (#69 and #70, 2026-10-27), so its rule for B decides nothing now. What is
+still unmeasured is whether the agent got better on real projects, and that is the owner's
+question.
+
+**The arms.** One model and one key. The arms take turns on each task (`run_round.sh`).
+
+- **A, October:** `main` at `5601b45`, the commit one view merged onto, plus the eval and
+  what it measures with. `realrepo_eval_test.go`, `turnevidence.go` and `shellline.go` come
+  from `2c2094a`. None of these files has changed since Round 6 was registered (`c871ba5`).
+  `tasksuccess_eval_test.go` comes from `c871ba5`, because today's copy needs Round 9's code,
+  which `5601b45` does not have. The seven declarations the real-repo eval borrows from it
+  (`Ask`, `applyProposals`, `approveAll`, `copyTree`, `envInt`, `lastRunes`, `toolNames`) are
+  byte-identical in both copies, so A and B are
+  measured by the same definitions. `baseline_tree.sh` refuses today's copy for this reason.
+- **B, today:** `main` at `2c2094a`, on the shipped budget. As in Round 6, "continue" is said
+  up to 2 times after a turn that stopped on its budget, in A and B alike.
+- **D, today through `/fix`:** B's code as a long task (`REALREPO_MODE=fix`), with no
+  "continue".
+- **C** is not run. It existed to settle a 40-call budget for the one-view branch, which
+  shipped.
+
+**Tasks and tries.** Round 6's 20 tasks (8 of 2026-10-26 and 12 merged after 2026-06-01, 5
+per language), rebuilt on 2026-12-12 from the same commits. Each must pass
+`build_tasks.py --validate` again before the pilot: it fails as given and passes with the
+real fix. 3 tries per task per arm, so 60 trials per arm.
+
+**Measured, per arm:** as Round 6. These are the pass rate (graded by the fix's own hidden
+tests), tested on the final version, unsupported claims, changed existing tests, changed
+outside review, $ and tokens per solved task, minutes per trial, and provider-ended trials
+(reported apart).
+
+**Rules.**
+
+- **Today's agent is better on real projects** if B passes **at least 6 more** of its 60
+  trials than A, with no more unsupported claims. Six trials is about one standard deviation
+  of the difference between two arms of 60 near a 50% pass rate. A smaller lead is reported
+  as "no measured difference".
+- **Today's agent is worse** if B passes at least 6 fewer than A. That is diagnosed from the
+  trials' logs before anything else is recommended.
+- **D becomes the documented way to fix a bug** (README and `/help`) if it passes at least
+  two more trials than B, at no more than 1.5 times B's $ per solved task, as in Round 6.
+- **Defects** are Round 6's four, fixed before any recommendation whatever the totals.
+- **VOID:** a trial the harness itself broke, or one run on a tree other than the two
+  recorded here.
