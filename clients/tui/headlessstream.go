@@ -16,6 +16,8 @@ import (
 //	{"type":"tool","tool":"…","target":"…","phase":"running|succeeded|failed|denied"}
 //	{"type":"denied","tool":"…","needs":"--allow run"}
 //	{"type":"task","task":{…}}                 a long task's status
+//	{"type":"notice","component":"…","detail":"…"}  how the question was answered, e.g. a
+//	                                           picture read as text for a model that cannot see
 //	{"type":"result",…}                        the --output json object; always the last line
 //
 // Nothing else is written to stdout, and nothing is narrated on stderr. Within
@@ -31,6 +33,9 @@ type streamEvent struct {
 	Phase  string               `json:"phase,omitempty"`
 	Needs  string               `json:"needs,omitempty"`
 	Task   *protocol.TaskStatus `json:"task,omitempty"`
+	// Component and Detail are a notice's (headlessNotices).
+	Component string `json:"component,omitempty"`
+	Detail    string `json:"detail,omitempty"`
 }
 
 // streamResult is the last line: the json output with its type.
@@ -70,6 +75,10 @@ func (s streamWriter) denied(tool, needs string) {
 }
 
 func (s streamWriter) task(st *protocol.TaskStatus) { s.line(streamEvent{Type: "task", Task: st}) }
+
+func (s streamWriter) notice(n headlessNoticeOut) {
+	s.line(streamEvent{Type: "notice", Component: n.Component, Detail: n.Detail})
+}
 
 func (s streamWriter) result(res headlessResult) {
 	s.line(streamResult{Type: "result", headlessResult: res})

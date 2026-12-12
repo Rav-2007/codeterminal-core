@@ -191,3 +191,13 @@ A run uses the background service already serving the folder. If there is
 none, it starts one, and stops it when the run ends, so a CI job or a scheduled
 run ([`mochiii jobs`](SCHEDULER.md)) leaves nothing behind. `--keep-daemon` leaves it running, for a script that
 asks several questions in a row.
+
+## Notices (2026-12-12)
+
+Some answers are given in a way the person should know about. The first such case is a picture sent to a model that can't see pictures: its text is read by OCR on this machine and sent instead ([IMAGES.md](IMAGES.md)). A headless run says so in each output:
+
+- **text:** one line on stderr: `note: this model can't see pictures, so the text in shot.png was read on this machine (OCR) and sent instead: …`
+- **`--output json`:** a `notices` array, `[{"component": "picture_read_as_text", "detail": "…"}]`. The key is absent when there are none, so a run without a notice gives the same JSON as before.
+- **`--output stream-json`:** a line `{"type":"notice","component":"picture_read_as_text","detail":"…"}`, sent when it happens.
+
+The daemon's other notices (memory off, an index out of date, and so on) are not passed on, as before.
