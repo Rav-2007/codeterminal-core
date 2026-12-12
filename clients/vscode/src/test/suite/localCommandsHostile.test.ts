@@ -325,6 +325,16 @@ function fakeHost(root: string, extensionPath: string): LocalCommandHost & FakeS
       host.rulesAsked.push(req);
       return { rules: ['a rule'] };
     },
+    // /instructions: the daemon's answer, recorded rather than asked. The words
+    // go to the daemon; nothing here takes a path or starts a program.
+    instructionsAsked: [] as string[],
+    instructions: async (req: { action: string }) => {
+      host.instructionsAsked.push(req.action);
+      return { exists: true, bytes: 10, lines: 1, decided: true, trusted: true, preview: 'a line' };
+    },
+    startInstructionsDraft: () => undefined,
+    openInstructionsFile: async () => undefined,
+    openUntitled: async () => undefined,
     // Records the page instead of opening it. The real one posts a message to
     // the webview; nothing it reaches takes a path or starts a program.
     pagesOpened: [] as string[],

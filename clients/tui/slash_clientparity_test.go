@@ -339,9 +339,6 @@ var notYetPorted = map[string]string{
 	// to save through until /history itself is ported, and goes with it.
 	"save":   "the short form of /history save; ported together with /history",
 	"resume": "the short form of /history resume (2026-10-05); ported together with /history",
-	// MOCHIII.md (2026-12-01): the daemon uses a file the user trusted for every
-	// client's turns; asking, showing a change and /instructions are terminal-first.
-	"instructions": "a trusted MOCHIII.md reaches every client's turns; asking whether to use it, the change notice and /instructions come to VS Code next",
 	// Your own commands from .md files (2026-12-01): read and run by the
 	// terminal client; the extension reads them after its 0.2.0 overhaul.
 	"commands": "user commands from .md files are read by the terminal client; the extension gets them next",

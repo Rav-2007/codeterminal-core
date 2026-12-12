@@ -139,7 +139,7 @@ function customizePage(): string {
       <div class="soon-card">
         <h3>Skills</h3>
         <p>A skill is a set of instructions Mochiii opens only when a task needs it — how your team writes migrations, how to cut a release — without filling every question with it.</p>
-        <p>Yours live in <code>~/.mochiii/skills/&lt;name&gt;/SKILL.md</code>, a repository’s in <code>.mochiii/skills/</code>; a repository’s are used once you say yes to it in the terminal. Questions here use them already. In the terminal, <code>/skills</code> lists, writes and imports them; a manager here is coming.</p>
+        <p>Yours live in <code>~/.mochiii/skills/&lt;name&gt;/SKILL.md</code>, a repository’s in <code>.mochiii/skills/</code>; a repository’s are used once you say yes to it (asked before the first question in it). Questions here use them already. In the terminal, <code>/skills</code> lists, writes and imports them; a manager here is coming.</p>
       </div>
     </div>
   </section>`;

@@ -636,7 +636,7 @@ commands send a mode the daemon enforces ([Long tasks](#long-tasks)).
 /remember tests here are run with make check   # (TUI) keep a rule for this project
 /rules                 # (TUI) the saved rules, numbered, and the file they are kept in
 /forget 2              # (TUI) remove rule 2
-/instructions          # (TUI) this project's MOCHIII.md, or a way to write one
+/instructions          # this project's MOCHIII.md, or a way to write one
 /commands              # (TUI) your own commands from .md files, and this project's
 /github                # (TUI) Mochiii's GitHub account and this project's repository; /github connect
 /issue 104             # (TUI) an issue and its comments, attached to your next question
@@ -1631,12 +1631,12 @@ With no `MOCHIII.md`, `/instructions` opens a panel: **w** writes it in a box
 box from the project's `CLAUDE.md`, `AGENTS.md`, `.cursorrules` or
 `.github/copilot-instructions.md` when there is one.
 
-- **Asked once per project, at the first question.** A repository you clone can
-  bring a `MOCHIII.md` with it, so the file is not used until you say so: the
-  first question waits for `y` (use it from now on), `v` (show it first) or `n`
-  (not here). The answer is kept outside the project, in your state folder, where
-  a repository cannot answer it in advance. A file you write or draft through
-  `/instructions` is in use at once.
+- **Asked once per project, at the first question.** A cloned repository can
+  bring a `MOCHIII.md`, so it is not used until you say so: the first question
+  waits for `y` (use it), `v` (show it first) or `n` (not here); VS Code asks in
+  a dialog. The answer is kept outside the project, in your state folder, where a
+  repository cannot answer it in advance, and holds for both clients. A file you
+  write or draft through `/instructions` is in use at once.
 - **A change is said once.** After a yes, a change made outside Mochiii (a pull,
   an editor) is used, and the next question says so: `MOCHIII.md changed since
   you last saw it (+12 lines) — /instructions to read it`.
