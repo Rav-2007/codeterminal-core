@@ -115,8 +115,11 @@ func TestAModelThatCannotSeeGetsThePicturesText(t *testing.T) {
 func TestWithoutOCRTheQuestionStopsAsBefore(t *testing.T) {
 	bodies := blindProvider(t)
 	standInOCR(t, nil, errors.New("no ONNX Runtime"))
-	_, err := openCompletion(context.Background(), "https://blind.example/v1", "k", "blind-"+t.Name(),
+	resp, err := openCompletion(context.Background(), "https://blind.example/v1", "k", "blind-"+t.Name(),
 		pictureQuestion("a.png"), nil, providerRouting{}, func(err error) error { return err })
+	if resp != nil {
+		_ = resp.Body.Close()
+	}
 	var me *ModelError
 	if !errors.As(err, &me) || me.Class != ClassNoVision {
 		t.Fatalf("%v, want the no-vision refusal", err)
