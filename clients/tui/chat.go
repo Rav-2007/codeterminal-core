@@ -190,11 +190,11 @@ type chatModel struct {
 	// pendingPrompt holds a question that was typed before a key existed, so the
 	// user types it once. Empty except while the key prompt is open on its behalf.
 	pendingPrompt string
-	// connectBase is the provider address the key being typed is FOR, when
-	// /connect named one (/connect nvidia, /connect <url>). Empty leaves it to
-	// the daemon, which tells from the key. Set only while the key prompt is
-	// open; see connect.go.
-	connectBase string
+	// connectBase is the provider address the key being typed is FOR, when /connect named
+	// one (/connect nvidia, /connect <url>); empty leaves it to the daemon, which tells from
+	// the key. Set only while the key prompt is open; see connect.go.
+	connectBase   string
+	connectBackup bool // the key being typed is the BACKUP key (connectbackup.go)
 	// pendingMCPAdd is a "/mcp-server add" the daemon answered with what the
 	// server could do, waiting for the user to type the server's name. Nil
 	// except between that answer and the next line entered (mcpserver.go).
@@ -958,7 +958,7 @@ func (m chatModel) handleDegraded(msg degradedMsg) (tea.Model, tea.Cmd) {
 	// found out, if ever, by asking /context afterwards. It is the one notice the
 	// person typed themselves into being, and the VS Code client shows it at once.
 	for _, d := range m.lastDegraded {
-		if d.Component == protocol.DegradedWorkingCopy || d.Component == protocol.DegradedPipelineShape {
+		if d.Component == protocol.DegradedWorkingCopy || d.Component == protocol.DegradedPipelineShape || d.Component == protocol.DegradedProviderFallback {
 			m.appendTurn(turn{role: roleSystem, text: d.Detail})
 			m.refreshViewport()
 		}
@@ -1727,12 +1727,12 @@ func (m chatModel) handleLocalSlash(name, args string) (tea.Model, tea.Cmd) {
 				ProtocolVersion: protocol.ProtocolVersion, Connect: true, Forget: true,
 			})
 		default:
-			if base, ok := connectBaseArg(arg); ok {
-				return m.beginConnectTo(base)
+			if base, ok := connectBaseArg(arg); ok || connectBackupArg(arg) {
+				return m.connectArg(arg, base) // connectbackup.go
 			}
 			reply = "/connect takes no key as an argument: one typed on the command line would be left in " +
 				"this transcript and sent with your next prompt. Run /connect on its own and paste it at " +
-				"the masked prompt. The only arguments are `show`, `forget`, and where the key is for: " +
+				"the masked prompt. The only arguments are `show`, `forget`, `backup`, and where the key is for: " +
 				connectBaseExample + ". Provider names: " + connectProviderNames() + "."
 		}
 	case "compact":

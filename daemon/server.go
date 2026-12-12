@@ -458,7 +458,7 @@ func (s *Server) serveConn(conn net.Conn) {
 	// (chatscope.go). Set on ctx here, before anything reads a chat, so the
 	// handshake's own hydration below and every request after it see it.
 	surface := surfaceOf(hsReq.ClientName)
-	ctx = withConnFlags(withWindow(withSurface(ctx, surface), windowFor(surface, hsReq.WindowID)), hsReq) // headless.go
+	ctx = s.withFallback(withConnFlags(withWindow(withSurface(ctx, surface), windowFor(surface, hsReq.WindowID)), hsReq)) // headless.go, fallback.go
 	s.noteWindowAndSweep(ctx)
 
 	persisted, chatRev := s.loadPersistedHistoryAt(ctx)
@@ -986,7 +986,7 @@ func (s *Server) serveConn(conn net.Conn) {
 	// (turnwriter.go): a client that hung up while the model was still thinking
 	// used to be noticed only at the first answer token, after every thinking
 	// token had been generated and billed.
-	ctx, tw := newTurnWriter(ctx, enc)
+	ctx, tw := newFallbackTurnWriter(ctx, enc) // fallback.go: the answer says when the backup gave it
 	defer tw.done()
 
 	// No tools on this path. Agent mode has its own entry point; passing nil

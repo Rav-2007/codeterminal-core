@@ -601,7 +601,7 @@ commands send a mode the daemon enforces ([Long tasks](#long-tasks)).
 /agent check           # TUI: check again what the model in use can do
 /web on                # TUI: let those tools reach the internet (off until turned on)
 /connect show          # which key is in force (masked — never the key itself)
-/connect forget        # remove the stored key
+/connect forget        # remove the stored key · /connect backup <provider>: a second key, asked only when the first can't answer (show, forget; PROVIDER_FALLBACK.md)
 
 /mcp                   # (TUI) a panel of your MCP servers: paste JSON to add, fix, pause, remove
 /mcp-server            # the tools the running daemon offers, and its MCP servers

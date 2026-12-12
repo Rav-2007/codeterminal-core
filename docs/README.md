@@ -1,6 +1,6 @@
 # Documentation index
 
-**105 documents: 94 in `docs/`, 3 in `docs/ARCHIVE/`, and 8 at the repository root.**
+**106 documents: 95 in `docs/`, 3 in `docs/ARCHIVE/`, and 8 at the repository root.**
 
 **This page says which four documents you need first, and then lists every
 other one.**
@@ -163,6 +163,7 @@ on every push**. Editing a status cell in one of them changes what CI asserts.
 | [`MENTIONS.md`](MENTIONS.md) | Attaching files with `@` in the terminal: the list of project files, what the daemon reads and refuses, the bounds, and the line under the question. **Approved 2026-11-27; built 2026-12-11.** |
 | [`REWIND.md`](REWIND.md) | Rewind in the terminal (terminal plan PR 6): `/rewind` or esc esc goes back to before an earlier question, the conversation, the files its answers changed, or both; `/undo` puts back the last answer's files. Named by place from the end, checked against the chat's revision; a file changed since is never overwritten. **Built 2026-12-11.** |
 | [`IMAGES.md`](IMAGES.md) | Images with a question in the terminal: a dragged or pasted path, `@shot.png`, or ctrl+v; what the daemon checks before decoding, the scaling that drops EXIF, one request shape for every provider, and a model that can't see. **Approved 2026-11-27; built 2026-12-11.** |
+| [`PROVIDER_FALLBACK.md`](PROVIDER_FALLBACK.md) | A backup provider (roadmap C1): a second key from `/connect backup`, or else a model server on this computer, asked only when the provider in use can't answer; the answer says so, and Mochiii goes back by itself. **Decided by the owner and built 2026-12-12.** |
 
 ---
 ## Releases

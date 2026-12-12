@@ -1759,6 +1759,11 @@ type ConnectRequest struct {
 	// ClearModel goes back to the model in force before any was chosen.
 	ChooseModel string `json:"choose_model,omitempty"`
 	ClearModel  bool   `json:"clear_model,omitempty"`
+
+	// Backup makes the request about the BACKUP key instead (fallback.go in
+	// the daemon; docs/PROVIDER_FALLBACK.md): connect, Show and Forget act on it,
+	// and the key in use is never touched.
+	Backup bool `json:"backup,omitempty"`
 }
 
 // ConnectOutcome is what actually happened, as a value a client can branch on
@@ -1795,6 +1800,9 @@ const (
 // masked by the daemon rather than the client so no client can be the one that
 // gets it wrong.
 type ConnectResponse struct {
+	// Backup is set when the answer is about the backup key (ConnectRequest.Backup).
+	Backup bool `json:"backup,omitempty"`
+
 	ProtocolVersion int            `json:"protocol_version"`
 	Ok              bool           `json:"ok"`
 	Outcome         ConnectOutcome `json:"outcome"`
