@@ -236,7 +236,7 @@ func TestTheCopyNeverReadsThroughALink(t *testing.T) {
 	if err := os.Symlink(secret, filepath.Join(real, "a.txt")); err != nil {
 		t.Fatal(err)
 	}
-	snap, why := snapshotProject(real, states, complete, chatScope{}, "git checkout -- a.txt")
+	snap, why := snapshotOutside(real, states, complete, chatScope{}, "git checkout -- a.txt")
 	if snap == nil {
 		t.Fatalf("no copy: %s", why)
 	}

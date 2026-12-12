@@ -89,9 +89,9 @@ func keepsOutside(command string) bool {
 	return k == lineGitWrite || k == lineInstall
 }
 
-// snapshotProject copies the files of states aside. It returns nil, and why,
+// snapshotOutside copies the files of states aside. It returns nil, and why,
 // when it does not.
-func snapshotProject(root string, states map[string]stagedState, complete bool, sc chatScope, command string) (*outsideSnapshot, string) {
+func snapshotOutside(root string, states map[string]stagedState, complete bool, sc chatScope, command string) (*outsideSnapshot, string) {
 	if root == "" {
 		return nil, "the project folder could not be found"
 	}
@@ -342,7 +342,7 @@ func (s *Server) snapshotFor(ctx context.Context, root string, before map[string
 	if !keepsOutside(command) {
 		return nil, ""
 	}
-	return snapshotProject(root, before, complete, s.scope(ctx), command)
+	return snapshotOutside(root, before, complete, s.scope(ctx), command)
 }
 
 // afterOutside names what a command changed in the real project
