@@ -179,7 +179,8 @@ type resetOkMsg struct{ rev string }
 // startStream), in its own goroutine, returning a Cmd that reports only
 // failure via resetErrMsg.
 func startReset(ctx context.Context, clientName string, ch chan tea.Msg) tea.Cmd {
-	unpinRewind() // the chat these backups were kept for is going (rewind.go)
+	unpinRewind()       // the chat these backups were kept for is going (rewind.go)
+	renewConversation() // and a server kept running for it stays with it (conversation.go)
 	return func() tea.Msg {
 		go resetHistoryOnDaemon(ctx, clientName, ch)
 		return <-ch
@@ -484,6 +485,7 @@ func streamPromptWith(ctx context.Context, clientName, workspace, prompt, prompt
 		TaskBudget:      task.budget,
 		ChatRevision:    chatRev,
 		Session:         clientSession,
+		Conversation:    conversationID(), // conversation.go
 		Trace:           task.trace.ID(),
 		PromptExtras:    protocol.PromptExtras{Skill: task.skill},
 	}); err != nil {

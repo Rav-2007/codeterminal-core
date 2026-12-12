@@ -62,6 +62,8 @@ type serverExtras struct {
 	mcpFromCLI bool
 	// mcpStates is what happened the last time each server was started.
 	mcpStates mcpStateBook
+	// mcpKeep is the servers kept running between a chat's messages (mcpkeep.go).
+	mcpKeep mcpKeeper
 	// mcpAuth is the remote-server sign-ins in progress (mcpoauth.go).
 	mcpAuth mcpAuthFlows
 

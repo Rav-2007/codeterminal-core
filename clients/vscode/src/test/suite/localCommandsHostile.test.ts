@@ -213,6 +213,7 @@ interface FakeState {
   clipboard: string;
   exported: { text: string; suggestedName: string } | undefined;
   pagesOpened: string[];
+  mcpRequests: unknown[];
   githubAsked: GitHubRequest[];
   rulesAsked: RulesRequest[];
   budgetAsked: string[];
@@ -358,6 +359,12 @@ function fakeHost(root: string, extensionPath: string): LocalCommandHost & FakeS
     openPage: async (page: string, search?: string) => {
       host.pagesOpened.push(page + (search ? ':' + search : ''));
       return true;
+    },
+    // Records the request; answers as the daemon does when it keeps a server.
+    mcpRequests: [] as unknown[],
+    mcp: async (req: unknown) => {
+      host.mcpRequests.push(req);
+      return { protocol_version: 1, ok: true, agent_mode: true, detail: 'kept.' };
     },
   };
   return host;

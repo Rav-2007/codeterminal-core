@@ -20,6 +20,13 @@ import { SpendMeter, SpendStatus, TurnUsage } from './daemonClient';
 // CLIENT_SESSION names this run. Random, so it identifies nothing but itself.
 export const CLIENT_SESSION = randomBytes(12).toString('hex');
 
+// newConversationId names one chat of this run (protocol Conversation): made
+// anew for a new chat and an opened one, so a server kept running between
+// messages (/mcp-server keep) stays with the chat that started it.
+export function newConversationId(): string {
+  return randomBytes(12).toString('hex');
+}
+
 // UsageTotals adds up turns' bills, as the provider sent them.
 export class UsageTotals {
   turns = 0;

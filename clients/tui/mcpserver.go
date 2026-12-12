@@ -52,6 +52,7 @@ const mcpServerUsage = "/mcp-server                                   the tools 
 	"/mcp-server remove <name>                     remove one you added\n" +
 	"/mcp-server disable <name>                    pause one you added, keeping it for later\n" +
 	"/mcp-server enable <name>                     resume a paused one\n" +
+	"/mcp-server keep <name> [off]                 keep one you added running between messages of this chat\n" +
 	"/mcp-server check [<name>] [--timeout N]      start it now and say whether it works\n" +
 	"/mcp-server get <name>                        everything about one server\n" +
 	"/mcp-server key <name> <VARIABLE>             give it a key; you type the value next, hidden\n" +
@@ -310,6 +311,17 @@ func (m chatModel) handleMCPServerCommand(args string) (tea.Model, tea.Cmd) {
 			return m, nil
 		}
 		return m, submitMCP(m.clientName, protocol.MCPRequest{Action: words[0], Name: words[1]})
+	case protocol.MCPActionKeep:
+		// /mcp-server keep <name> [off]: running between messages, or fresh each
+		// request again (daemon mcpkeep.go).
+		switch {
+		case len(words) == 2:
+			return m, submitMCP(m.clientName, protocol.MCPRequest{Action: protocol.MCPActionKeep, Name: words[1]})
+		case len(words) == 3 && words[2] == "off":
+			return m, submitMCP(m.clientName, protocol.MCPRequest{Action: protocol.MCPActionKeepOff, Name: words[1]})
+		}
+		say("mcp-server: keep takes the name of one server you added, and off to stop keeping it.\n\n" + mcpServerUsage)
+		return m, nil
 	case protocol.MCPActionGet:
 		if len(words) != 2 {
 			say("mcp-server: get takes the name of one server.\n\n" + mcpServerUsage)

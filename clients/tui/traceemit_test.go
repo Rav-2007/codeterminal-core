@@ -493,7 +493,7 @@ func TestTheRequestIsTheSameBytesWithTheSwitchOffAndOneKeyLongerWithItOn(t *test
 		t.Errorf("with the id removed the traced request is not the untraced one:\n on : %s\n off: %s", on, off)
 	}
 	// And what "off" is: the pre-field encoding of the same PromptRequest.
-	want, _ := json.Marshal(protocol.PromptRequest{ProtocolVersion: protocol.ProtocolVersion, Prompt: "say hi", Workspace: "/workspace", Session: clientSession})
+	want, _ := json.Marshal(protocol.PromptRequest{ProtocolVersion: protocol.ProtocolVersion, Prompt: "say hi", Workspace: "/workspace", Session: clientSession, Conversation: conversationID()})
 	if off != string(want) {
 		t.Errorf("the untraced request is not what protocol.PromptRequest marshals to:\n got : %s\n want: %s", off, want)
 	}

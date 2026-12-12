@@ -377,6 +377,9 @@ func addEvilDescription(s *mcp.Server) {
 //
 // BADSERVER_START_LOG, if set, gets one line appended per process start, so a
 // test can count how many times the server was started.
+//
+// BADSERVER_IGNORE_EOF, if set, keeps the process alive after its stdin closes,
+// as a server that ignores the shutdown request does: only a signal ends it.
 func scripted() {
 	if path := os.Getenv("BADSERVER_START_LOG"); path != "" {
 		if f, err := os.OpenFile(path, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600); err == nil {
@@ -466,6 +469,11 @@ func scripted() {
 			}
 		}
 		if err != nil {
+			if os.Getenv("BADSERVER_IGNORE_EOF") != "" {
+				for {
+					time.Sleep(time.Hour)
+				}
+			}
 			return
 		}
 	}
