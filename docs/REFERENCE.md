@@ -2060,8 +2060,8 @@ questions, newest first. Choose one with enter, then:
 
 The files are what Mochiii's review applied (restored, or removed if the edit
 made them), and what the agent deleted or moved for this chat. A file changed
-since is never overwritten; it is named and left as it is. Changes made outside
-review (a command's own writes, git, your editing) are not undone. The chosen
+since is never overwritten; it is named and left as it is. What a git or installer
+command changed in the project comes back too; git's history and your own editing do not. The chosen
 question comes back to the prompt.
 
 `/undo` puts back the files the last answer changed and keeps the conversation.

@@ -421,7 +421,7 @@ func (m chatModel) rewindPopup() (string, int) {
 		if m.rewind.chosen {
 			lines = append(lines, helpStyle.Render("c conversation and files · o conversation only · f files only · esc back"))
 		} else {
-			lines = append(lines, helpStyle.Render("enter choose · esc cancel · changes made outside review are not put back"))
+			lines = append(lines, helpStyle.Render("enter choose · esc cancel · your own edits and git history stay"))
 		}
 	}
 	return popupStyle.Render(strings.Join(lines, "\n")), len(lines) + 2

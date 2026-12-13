@@ -315,7 +315,7 @@ func (s *Server) runAgentTurn(
 	report := ""
 	if task == nil {
 		report = turnReport(turnFacts{result: result, offered: blocks, info: workingCopy,
-			checks: proposals.checks, editsNow: editsNow, outside: proposals.outsideReview})
+			checks: proposals.checks, editsNow: editsNow, outside: proposals.outsideReview, outsideUndo: proposals.outsideUndoSaid()})
 		if report != "" {
 			_ = sendToken(report)
 		}
