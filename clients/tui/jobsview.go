@@ -256,6 +256,7 @@ func jobShowText(name string, diff bool, now time.Time) string {
 		for _, e := range r.Result.Edits {
 			fmt.Fprintf(&b, "\n--- %s\n%s\n", sanitizeText(e.File), sanitizeText(e.Diff))
 		}
+		b.WriteString(applyNote(name, r)) // jobsapply.go
 		return strings.TrimRight(b.String(), "\n")
 	}
 	if answer := strings.TrimSpace(sanitizeText(r.Result.Result)); answer != "" {

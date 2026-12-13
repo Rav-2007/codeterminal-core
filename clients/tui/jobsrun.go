@@ -137,6 +137,7 @@ func (r jobRunner) run(name string) (int, jobRun) {
 		return finish(runStopped, "Mochiii's background service did not start: "+recordLine(err.Error()), exitError, nil)
 	}
 	var out bytes.Buffer
+	o.proposals = &rec.Proposals
 	code := runHeadless(j.Prompt, o, j.Root, oneShotIO{out: &out, err: io.Discard})
 	afterRun(startedService, false, r.stop, r.errOut)
 
