@@ -331,7 +331,7 @@ func imagesFor(t *testing.T, s *Server, req protocol.PromptRequest) ([]chatMessa
 	t.Helper()
 	var wire bytes.Buffer
 	msgs := []chatMessage{{Role: "system", Content: "sys"}, {Role: "user", Content: "[image 1: a.png] what is it"}}
-	got := s.withImages(context.Background(), json.NewEncoder(&wire), req, msgs)
+	_, got := s.withImages(context.Background(), json.NewEncoder(&wire), req, msgs)
 	if len(msgs[1].Images) != 0 {
 		t.Error("withImages changed the caller's slice")
 	}

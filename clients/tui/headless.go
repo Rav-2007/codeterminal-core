@@ -265,10 +265,26 @@ type headlessResult struct {
 	BackupDir    string               `json:"backup_dir,omitempty"`
 	Saved        string               `json:"saved,omitempty"`
 	Task         *protocol.TaskStatus `json:"task,omitempty"`
+	// Notices are what the person would be told in the chat about how the
+	// question was answered (headlessNotice). Absent when there are none.
+	Notices []headlessNoticeOut `json:"notices,omitempty"`
 	// Attached is what the daemon did with each @file and picture: attached,
 	// cut, or refused and why. Always present, empty when there were none.
 	Attached []protocol.AttachedFile `json:"attached"`
 }
+
+// headlessNoticeOut is one notice in the json: which, and in words.
+type headlessNoticeOut struct {
+	Component string `json:"component"`
+	Detail    string `json:"detail"`
+}
+
+// headlessNotices are the daemon's notices a headless run passes on: the
+// ones that change what the answer is about. A picture read as text by OCR
+// for a model that cannot see (2026-12-12) is the first: the answer is about
+// the picture's words, not the picture. Every other notice stays where it was
+// -- not written -- so a run's output is unchanged by them.
+var headlessNotices = map[string]bool{protocol.DegradedPictureReadAsText: true}
 
 type headlessEdit struct {
 	File    string `json:"file"`
@@ -473,6 +489,17 @@ func runHeadless(prompt string, o headlessOptions, workspaceRoot string, env one
 				class = "daemon"
 			}
 			return fail("error:"+class, sanitizeText(tok.Error), exitError)
+		}
+		for _, d := range tok.Degraded {
+			if !headlessNotices[d.Component] {
+				continue
+			}
+			n := headlessNoticeOut{Component: d.Component, Detail: sanitizeText(d.Detail)}
+			res.Notices = append(res.Notices, n)
+			stream.notice(n)
+			if !o.machine() {
+				say(env.err, "note: %s\n", n.Detail)
+			}
 		}
 		for _, f := range tok.Attached { // what the daemon did with each file and picture
 			f.Path, f.Lines, f.Refused = sanitizeText(f.Path), sanitizeText(f.Lines), sanitizeText(f.Refused)
