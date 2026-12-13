@@ -1,6 +1,6 @@
 # Documentation index
 
-**109 documents: 98 in `docs/`, 3 in `docs/ARCHIVE/`, and 8 at the repository root.**
+**111 documents: 100 in `docs/`, 3 in `docs/ARCHIVE/`, and 8 at the repository root.**
 
 **This page says which four documents you need first, and then lists every
 other one.**
@@ -157,9 +157,11 @@ on every push**. Editing a status cell in one of them changes what CI asserts.
 | [`../RETRIEVAL_BUDGET_DESIGN.md`](../RETRIEVAL_BUDGET_DESIGN.md) | How the context budget is spent |
 | [`../SIGNAL_ESCALATION_DESIGN.md`](../SIGNAL_ESCALATION_DESIGN.md) | Degradation signalling |
 | [`MULTI_AGENT_DESIGN.md`](MULTI_AGENT_DESIGN.md) | Multi-agent orchestration: the pipeline, and the `/team` command that replaced automatic shape routing |
+| [`TEAM_ROUNDS.md`](TEAM_ROUNDS.md) | Rounds 15 and 16 (roadmap D2 and C4): `/team` against a single agent, and a model per `/team` role, with what C4 builds first. **Rules written 2026-12-12, before any run.** |
 | [`SYNTAX_GATE_TIER_C_DESIGN.md`](SYNTAX_GATE_TIER_C_DESIGN.md) | LSP diagnostics as a third syntax tier. **Design, not shipped.** |
 | [`CHAT_STORAGE_SPLIT_DESIGN_2026-11-14.md`](CHAT_STORAGE_SPLIT_DESIGN_2026-11-14.md) | Splitting the chat store by client (terminal, VS Code): schema v6, per-surface revision and lock, saved-chat folders and their migration. **Built; section 9 records where it differs.** |
 | [`EXPERIENCE_DESIGN.md`](EXPERIENCE_DESIGN.md) | Experience (roadmap P2): long-task ledgers record the skills used and what the person kept, a read-only `recall` over this project's past tasks, and skills proposed from finished tasks, written only on a yes. **Approved 2026-12-08; E1, E2 and E3 built.** |
+| [`OUTCOME_NOTES_DESIGN.md`](OUTCOME_NOTES_DESIGN.md) | Outcome notes (roadmap D1): an earlier long task's record shown when a turn reaches a file it changed, and Round 17's rules. **Written 2026-12-12 for the owner's approval; not built.** |
 | [`RESUME_OFFER.md`](RESUME_OFFER.md) | Offering to resume a long task that was cut off (roadmap P2): one line at launch for the project's latest task when a crash, a restart or a closed terminal cut it off, once per interruption. **Approved and built 2026-12-10.** |
 | [`SCHEDULER.md`](SCHEDULER.md) | Scheduled jobs (roadmap P2): `mochiii jobs add` makes a headless question the system's own timer runs (systemd, launchd, Task Scheduler), capped, checked before any model call, recorded per run; only a person at a terminal makes one, and the threat model says why. **Approved and built 2026-12-10.** |
 | [`SCHEDULER_NEXT_DESIGN.md`](SCHEDULER_NEXT_DESIGN.md) | Roadmap E1: applying a job's proposed changes after a yes per change, an opt-in desktop notification made of fixed words only, and runs while logged out (Linux says how; macOS and Windows not offered). **Part 1 approved and built 2026-12-12; parts 2 and 3 not chosen.** |
