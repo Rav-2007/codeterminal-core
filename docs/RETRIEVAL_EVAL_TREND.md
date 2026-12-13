@@ -546,3 +546,85 @@ later round may pre-register GapFill against FRESH outside questions.
 
 Question 37's correction is in the SHIPPED row (35 on this laptop). The old
 number is printed beside it on every run, and no floor moves for it.
+
+### 2026-12-12 — edit-shaped retrieval rebuilt on today's code (roadmap B2): DELIVERED 4/12, H6 is real
+
+`TestMutationEditRetrievalEval` (`daemon/mutation_eval_test.go`) replaces the historical-tree edit eval for this question. It indexes a checkout of HEAD (14,501 chunks), puts one realistic one-line bug in, re-indexes that file as the daemon does, and asks with the raw `go test` output. The 12 cases and the reading rule were committed before the first run (54ae0f0). This is that run, at 54ae0f0: k=10, candidate pool 60.
+
+| case | delivered | file delivered | prod rank | full rank | semantic rank |
+|---|---|---|---|---|---|
+| utf8-cut-splits-rune | no | no | – | 2146 | 3103 |
+| vision-refusal-400-missed | no | no | – | 149 | 146 |
+| capfield-keeps-newline | no | no | – | 3287 | 2318 |
+| bidi-pdi-passes | yes | yes | 10 | 10 | 250 |
+| frac-upside-down | no | yes | – | 39 | 2976 |
+| merge-misses-touching-spans | no | no | – | 56 | 60 |
+| instructions-name-case-sensitive | no | no | – | 981 | 941 |
+| refused-key-no-fallback | no | yes | – | 175 | 138 |
+| zdr-backup-rule-inverted | yes | yes | 3 | 3 | 1623 |
+| peer-uid-check-only-root | yes | yes | 2 | 2 | 7 |
+| credential-flag-case | yes | yes | 5 | 5 | 120 |
+| nvidia-key-unscrubbed | no | no | – | 632 | 229 |
+
+**The rule decided: 8 or fewer, so the misses are classified.**
+- Seven of the eight misses are **outside the candidate pool**: semantic ranks 138 to 3,103. Only `merge-misses-touching-spans` was fetched (semantic rank 60), and it was reranked out (full rank 56).
+- So H6 is real on today's code. The raw failure text is not similar to the code that has to change.
+- Three of the four hits came through the lexical tier, not similarity: semantic ranks 120, 250 and 1623 against production ranks 5, 10 and 3.
+
+**Why, read from the cases rather than guessed.** Only 1 of the 8 failing tests calls the broken function directly (`refusesImages`). In the other seven the bug is one or two calls below what the test calls, mostly in the same file: `clipUTF8` under `renderToolResult`, `capField` under `flattenContent`, `spliceChunk` under `mergeAdjacentChunks`, `texFrac` under the markdown renderer, `valueNamesInstructions` under the auto-approve rule, `fallbackWorthy` under the fallback router, and the `scrubPatterns` table under the scrubber. The failure names the test and what it expected. Nothing in it resembles the helper.
+
+**What this does not say.** In agent mode the model can open the test and follow its calls with its own tools, so this measures the first context it is given, not whether it finds the bug. The next lever is structural, not similarity: from the failing test's resolved lines, follow its calls to their definitions and their same-file callees. That is a separate change, to be pre-registered against this eval with the locate eval's DELIVERED floor as the guard.
+
+### 2026-12-12 — pre-registered: follow the failing test's calls (H7)
+
+**The change.** When the question holds a `file:line` that resolves into a `_test.go` file (what `go test` prints for a failing assertion), Mochiii reads the function around that line, follows the calls it makes to their declarations, and puts those declarations in the context as direct spans, after the spans the references themselves resolve to and before any similarity hit. It runs in `gatherContext` (questions without tools). Agent turns are unchanged: they search with their own tools. Every parameter is fixed here, before the code exists:
+
+- **Hop 1:** the calls in the function that encloses the referenced line. A call `f(...)` or `x.f(...)` counts when `f` is declared in the same directory (the same package). A plain function is matched by name. A method is matched by name only when the package's non-test files declare exactly one method with that name.
+- **Test helpers are looked through once.** A call that lands on a function declared in a `_test.go` file is not delivered, but its own calls are followed as hop 1.
+- **Hop 2:** the calls in each hop-1 declaration that land on a declaration in the same file as that hop-1 declaration.
+- **What is delivered:** whole declarations from non-test files only, hop 1 in the order the calls first appear and then hop 2, without duplicates. At most 8 declarations and at most 12,000 characters (of the 32,000 budget). A declaration that does not fit is skipped and the next one is tried.
+- **Confinement:** the same rules as `fileref.go`: inside the workspace, not gitignored, no symlinks, and a bound on file size.
+
+**The cases.** The 12 B2 cases, plus a **holdout of 8**. I designed the change from the B2 cases, so they cannot show that it works on bugs nobody studied. The holdout is chosen by `scripts/mutation-holdout.py` before the change is built:
+- Files come from five packages in a seeded random order (seed 20261212).
+- In each file, an operator in one of the first three plain comparisons is flipped.
+- A case is kept only if a test of its package fails under `-failfast`. The case's filter is that test's exact name.
+- At most one case per file. The packages are capped at 3 (daemon), 1 (daemon/mcp), 2 (clients/tui), 1 (protocol) and 1 (editapply).
+- The B2 files and the files this change edits are excluded.
+
+The selected cases are committed before the change, in the same file as the B2 cases.
+
+**Measured in one run, two arms.** The same index, the same queries and the same similarity hits. The only difference is whether the new spans are added. The delivered context's size is recorded for both arms.
+
+**Ship only if all of these hold:**
+1. On the B2 cases, the new arm delivers the changed line in at least 3 more cases than the old arm.
+2. On the holdout, the new arm delivers it in at least 2 more cases.
+3. No case delivered by the old arm is lost by the new arm, in either set.
+4. No question of the locate eval (`TestRerankEvalRetrievalRanking`) starts the new step: it is counted, and must be 0. The locate eval's DELIVERED count is unchanged on this branch.
+
+If 1 passes and 2 fails, the change is not shipped. It is recorded here as fitted to the cases it was designed from. If 1 fails, it is not shipped either.
+
+**Clarification, written while building and before any run.** Delivery already caps direct spans at 3 (`maxDirectSpans`, `fileref.go`), and that cap counted every span after merging. Left alone, it would cut the followed declarations to whatever the reference spans leave, usually one or two, so the bounds above (8 declarations, 12,000 characters) could never be reached. As built, the cap of 3 counts reference spans only. A span merged from a reference and a followed declaration counts as a reference. The followed declarations keep the bounds above. The existing rule that all direct spans together leave one of the k slots to similarity still holds, and so do the delivery's k spans and its character budget. Bar 3 is what shows whether the followed spans push out a similarity hit that used to deliver.
+
+### 2026-12-12 — result: following the failing test's calls (H7) is not shipped
+
+There was one run at 30d7d01, the change as pre-registered above, with both arms measured on one index (14,528 chunks, k=10, pool 60).
+
+| | before | with the step | gained | lost |
+|---|---|---|---|---|
+| B2 (12 cases) | 4 | 7 | utf8-cut-splits-rune, capfield-keeps-newline, merge-misses-touching-spans | none |
+| holdout (8 cases) | 5 | 6 | chatscope-92 | none |
+
+- **Bar 1 (B2 gains at least 3):** passes, at exactly +3.
+- **Bar 2 (holdout gains at least 2):** **fails**, at +1.
+- **Bar 3 (nothing lost):** passes in both sets.
+- **Bar 4:** 0 of the 49 locate questions start the step (`TestNoLocateQuestionFollowsAFailingTest`). The locate eval's DELIVERED count was not measured, because bar 2 had already decided.
+
+By the rule written before the run, the change is not shipped. It is recorded as fitted to the cases it was designed from. The code, with its tests, is at 3dc48e6, and the next commit reverts it. 21 of 23 neuters were caught. The other two have no behaviour a test could catch: a symlink check that `shouldSkipFile` repeats, and a seen-set whose duplicates are already dropped. The holdout cases stay in `mutation_eval_test.go` for the next change.
+
+What else the run shows. None of these changes the verdict, and none is acted on without a new pre-registration:
+- **The holdout started higher.** Before the change it delivered 5 of 8, against 4 of 12 on B2: the failure text of these mechanically chosen bugs more often named the broken line itself. Only 3 holdout cases could gain, and 1 did. On B2, 3 of 8 misses gained. A per-miss rate is not what was pre-registered, and the bar is not reread after the fact.
+- **Why the two holdout misses stayed misses.**
+  - turnwriter-48: the failing test drives a daemon process, so the broken line is reached across a process boundary, not through calls. 6 declarations were followed, none of them the right one.
+  - pathhazard-94: the failure names `confinement_conformance_test.go`, a file name that exists in more than one directory, so no reference resolved and nothing was followed.
+- **The cost.** Followed declarations take direct-span slots that similarity hits used to fill. The delivered context shrank by more than 4,000 characters in 6 of the 20 cases. The worst was refused-key-no-fallback: 8 declarations followed, and 31,070 characters became 10,341.

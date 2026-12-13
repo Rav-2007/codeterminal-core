@@ -940,7 +940,7 @@ func (s *Server) serveConn(conn net.Conn) {
 	if task != nil {
 		systemPrompt += "\n\n" + longTaskDirective(task.ledger.Mode, task.budget.segmentCalls)
 	}
-	messages := s.withImages(ctx, enc, promptReq, s.withSkillRun(ctx, s.withRulesBesideTheQuestionFor(hsReq, buildChatMessages(systemPrompt, historyOutcome.Messages, augmentedPrompt)))) // images.go
+	ctx, messages := s.withImages(ctx, enc, promptReq, s.withSkillRun(ctx, s.withRulesBesideTheQuestionFor(hsReq, buildChatMessages(systemPrompt, historyOutcome.Messages, augmentedPrompt)))) // images.go
 
 	// Writing and checking specs are agent work: /spec needs propose_edit held
 	// to specs/, and /spec check needs record_criterion. Without agent mode
@@ -1638,7 +1638,7 @@ func (s *Server) resetPersistedHistory(sc chatScope) string {
 	if archive, err := s.archiveForScope(sc); err == nil {
 		archive.clearLink()
 	}
-	s.logger.Printf("persisted history cleared (%s)", sc.Surface)
+	s.logger.Printf("persisted history cleared (%s)%s", sc.Surface, dropFolded(sc)) // and what its folds kept (foldkeep.go)
 	return s.chatReplacedLocked(ctx, sc)
 }
 

@@ -73,7 +73,9 @@ type headlessOptions struct {
 	save                          string
 	task                          string // "", "fix", "debug", "refactor", "hunt"
 	plan                          bool
-	skill                         string // a skill to run for the question (skills.go)
+	skill                         string                    // a skill to run for the question (skills.go)
+	images                        []string                  // --image, absolute (headlessattach.go)
+	proposals                     *[]protocol.EditBlockWire // a job's run keeps the exact changes here (jobsapply.go)
 }
 
 // headlessFlags is what main.go read, before it is checked.
@@ -84,13 +86,14 @@ type headlessFlags struct {
 	maxUSD                           float64
 	timeout                          time.Duration
 	trustProject, plan, keepDaemon   bool
+	images                           *[]string // --image (newHeadlessFlags)
 }
 
 // any reports whether any headless flag was given: only then is a run headless.
 func (f headlessFlags) any() bool {
 	return f.allow != "" || f.output != "" || f.model != "" || f.save != "" || f.task != "" ||
 		f.maxCalls != 0 || f.timeout != 0 || f.trustProject || f.plan || f.skill != "" ||
-		f.maxTokens != 0 || f.maxUSD != 0 || f.keepDaemon
+		f.maxTokens != 0 || f.maxUSD != 0 || f.keepDaemon || len(f.imageFlagPaths()) > 0
 }
 
 // parseHeadlessFlags checks the flags; an error is a usage error (exit 2).
@@ -114,6 +117,11 @@ func parseHeadlessFlags(f headlessFlags) (headlessOptions, error) {
 			return o, fmt.Errorf("--allow takes edit, run, web and mcp:<server>, comma-separated; %q is none of them", item)
 		}
 	}
+	images, err := headlessImagePaths(f.imageFlagPaths()) // headlessattach.go
+	if err != nil {
+		return o, err
+	}
+	o.images = images
 	switch f.output {
 	case "", "text":
 	case "json", "stream-json":
@@ -257,7 +265,26 @@ type headlessResult struct {
 	BackupDir    string               `json:"backup_dir,omitempty"`
 	Saved        string               `json:"saved,omitempty"`
 	Task         *protocol.TaskStatus `json:"task,omitempty"`
+	// Notices are what the person would be told in the chat about how the
+	// question was answered (headlessNotice). Absent when there are none.
+	Notices []headlessNoticeOut `json:"notices,omitempty"`
+	// Attached is what the daemon did with each @file and picture: attached,
+	// cut, or refused and why. Always present, empty when there were none.
+	Attached []protocol.AttachedFile `json:"attached"`
 }
+
+// headlessNoticeOut is one notice in the json: which, and in words.
+type headlessNoticeOut struct {
+	Component string `json:"component"`
+	Detail    string `json:"detail"`
+}
+
+// headlessNotices are the daemon's notices a headless run passes on: the
+// ones that change what the answer is about. A picture read as text by OCR
+// for a model that cannot see (2026-12-12) is the first: the answer is about
+// the picture's words, not the picture. Every other notice stays where it was
+// -- not written -- so a run's output is unchanged by them.
+var headlessNotices = map[string]bool{protocol.DegradedPictureReadAsText: true}
 
 type headlessEdit struct {
 	File    string `json:"file"`
@@ -297,7 +324,7 @@ func runHeadless(prompt string, o headlessOptions, workspaceRoot string, env one
 	started := time.Now()
 	setDaemonWindowID(newWindowID()) // its own chat: never the terminal's
 	res := headlessResult{Schema: headlessSchema, Stop: "done", Edits: []headlessEdit{}, Denied: []headlessDenial{},
-		Tools: []headlessTool{}, Instructions: headlessInstrUse{File: protocol.InstructionsFile}}
+		Tools: []headlessTool{}, Attached: []protocol.AttachedFile{}, Instructions: headlessInstrUse{File: protocol.InstructionsFile}}
 	code := exitDone
 	stream := streamWriter{w: env.out, on: o.output == "stream-json"} // headlessstream.go
 	finish := func() int {
@@ -353,6 +380,10 @@ func runHeadless(prompt string, o headlessOptions, workspaceRoot string, env one
 		_ = sess.Close()
 		return fail("error:daemon", "the running daemon is older than this client and cannot take text piped in "+
 			"-- restart it: ./run-tui.sh --stop && ./run-tui.sh", exitError)
+	}
+	if why := headlessAttachRefusal(sess.handshake, prompt, o.images); why != "" { // headlessattach.go
+		_ = sess.Close()
+		return fail("error:daemon", why, exitError)
 	}
 	res.Instructions.Used = o.trustProject && headlessInstructionsExist(workspaceRoot)
 	stream.start()
@@ -416,7 +447,7 @@ func runHeadless(prompt string, o headlessOptions, workspaceRoot string, env one
 		Tier:            o.model,
 		Session:         clientSession,
 		PromptExtras:    protocol.PromptExtras{Skill: o.skill},
-		Attached:        pipedAttachment(o.piped), // headlessstdin.go
+		Attached:        headlessAttached(prompt, o.piped, o.images), // headlessattach.go
 	}); err != nil {
 		return fail("error:send", "sending the question: "+err.Error(), exitError)
 	}
@@ -458,6 +489,25 @@ func runHeadless(prompt string, o headlessOptions, workspaceRoot string, env one
 				class = "daemon"
 			}
 			return fail("error:"+class, sanitizeText(tok.Error), exitError)
+		}
+		for _, d := range tok.Degraded {
+			if !headlessNotices[d.Component] {
+				continue
+			}
+			n := headlessNoticeOut{Component: d.Component, Detail: sanitizeText(d.Detail)}
+			res.Notices = append(res.Notices, n)
+			stream.notice(n)
+			if !o.machine() {
+				say(env.err, "note: %s\n", n.Detail)
+			}
+		}
+		for _, f := range tok.Attached { // what the daemon did with each file and picture
+			f.Path, f.Lines, f.Refused = sanitizeText(f.Path), sanitizeText(f.Lines), sanitizeText(f.Refused)
+			res.Attached = append(res.Attached, f)
+			stream.attached(f)
+			if !o.machine() {
+				say(env.err, "%s\n", attachedLine(f))
+			}
 		}
 		if tok.TaskStatus != nil { // a long task's state comes in its own message, just before the Done
 			res.Task = tok.TaskStatus
@@ -540,6 +590,7 @@ func runHeadless(prompt string, o headlessOptions, workspaceRoot string, env one
 	res.Stop, code = unfinishedExit(res.Stop, res.Task, code)
 
 	res.Edits, res.BackupDir = headlessEdits(workspaceRoot, final.EditProposals, o.allowEdit)
+	keepProposals(o, final.EditProposals) // jobsapply.go
 	if !o.machine() {
 		for _, e := range res.Edits {
 			switch {

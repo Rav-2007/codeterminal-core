@@ -524,3 +524,65 @@ func TestAHeadlessRunWithNoKeySendsNothing(t *testing.T) {
 		t.Errorf("text output: exit %d\n%s", code, out)
 	}
 }
+
+// A PICTURE READ AS TEXT IS SAID IN EVERY OUTPUT (2026-12-12): on stderr in
+// text output, in the json's notices, as a notice line in stream-json. Any
+// other notice is passed on by none of them.
+//
+// Neuter checks: drop the stderr line; drop the append to res.Notices; drop
+// stream.notice; let every component through.
+func TestAPictureReadAsTextIsSaidInEveryOutput(t *testing.T) {
+	ocr := "this model can't see pictures, so the text in shot.png was read on this machine (OCR) and sent instead"
+	script := func(t *testing.T, dec *json.Decoder, enc *json.Encoder) {
+		_ = enc.Encode(protocol.TokenResponse{Degraded: []protocol.Degradation{
+			{Component: protocol.DegradedMemory, Detail: "memory is off"},
+			{Component: protocol.DegradedPictureReadAsText, Detail: ocr + "\x1b[2J"},
+		}})
+		_ = enc.Encode(protocol.TokenResponse{Token: "It panics at line 42."})
+		_ = enc.Encode(protocol.TokenResponse{Done: true})
+	}
+	root := realTempDir(t)
+
+	headlessDaemon(t, []string{protocol.FeatureUnattended}, script)
+	o, _ := parseHeadlessFlags(headlessFlags{})
+	var out, errOut bytes.Buffer
+	runHeadless("what is wrong", o, root, oneShotIO{out: &out, err: &errOut})
+	if out.String() != "It panics at line 42.\n" || !strings.Contains(errOut.String(), "note: "+ocr+"\n") ||
+		strings.Contains(errOut.String(), "memory is off") || strings.Contains(errOut.String(), "\x1b") {
+		t.Errorf("text: stdout %q, stderr %q", out.String(), errOut.String())
+	}
+
+	headlessDaemon(t, []string{protocol.FeatureUnattended}, script)
+	o, _ = parseHeadlessFlags(headlessFlags{output: "json"})
+	_, res, _ := runInto(t, root, o)
+	if len(res.Notices) != 1 || res.Notices[0].Component != protocol.DegradedPictureReadAsText || res.Notices[0].Detail != ocr {
+		t.Errorf("json notices %+v", res.Notices)
+	}
+
+	headlessDaemon(t, []string{protocol.FeatureUnattended}, script)
+	o, _ = parseHeadlessFlags(headlessFlags{output: "stream-json"})
+	out.Reset()
+	runHeadless("what is wrong", o, root, oneShotIO{out: &out, err: &errOut})
+	var notices int
+	for _, l := range strings.Split(strings.TrimSpace(out.String()), "\n") {
+		var ev map[string]any
+		if err := json.Unmarshal([]byte(l), &ev); err != nil {
+			t.Fatalf("a line is not json: %q", l)
+		}
+		if ev["type"] == "notice" {
+			notices++
+			if ev["component"] != protocol.DegradedPictureReadAsText || ev["detail"] != ocr {
+				t.Errorf("notice line %q", l)
+			}
+		}
+	}
+	if notices != 1 {
+		t.Errorf("%d notice lines in:\n%s", notices, out.String())
+	}
+
+	// A run with no notice keeps its json as it was: no notices key at all.
+	data, _ := json.Marshal(headlessResult{Schema: headlessSchema})
+	if strings.Contains(string(data), "notices") {
+		t.Errorf("an empty run's json names notices: %s", data)
+	}
+}

@@ -226,15 +226,15 @@ choosing the pipeline shape automatically was falsified twice and replaced by th
 explicit `/team` command; `/team` in its default shape (researcher, then coder) passed
 26/28 against the single agent's 23/28, at a median 56.1k tokens against 36.3k.
 
-## F. Browser automation — Absent
+## F. Browser automation — through a server the user adds; none built in
 
 - No browser engine, DOM access or screenshots. `web_fetch` is a plain GET turned into
   text without running JavaScript (`daemon/webfetch.go`, `daemon/webtext.go`).
   `web_search` reads DuckDuckGo's HTML results (`daemon/websearch.go`); when they refuse it
   (a bot check, since 2026-12-10), Wikipedia's search API and DuckDuckGo's Instant Answer API
   (`daemon/websearchkeyless.go`). No key; not a full web search, so no news.
-- **Planned** in [`ROADMAP.md`](ROADMAP.md): a browser through an MCP server the user
-  adds, on the existing third-party lane, rather than a built-in dependency.
+- **Through an MCP server the user adds** (checked 2026-12-12, [`ROADMAP.md`](ROADMAP.md)): its screenshots
+  reach a model that can see, and `/mcp-server keep` keeps it running between one chat's messages.
 
 ## G. Interfaces — Partial (local only)
 

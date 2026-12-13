@@ -79,6 +79,9 @@ type imagePart struct {
 	Mime string
 	Data []byte // encoded, as sent
 	W, H int
+	From string // the tool that returned it (toolimages.go); "" for the question's own
+	// Name is the file's name, for a model that cannot see it (ocr.go).
+	Name string
 }
 
 func (p imagePart) dataURL() string {
@@ -383,6 +386,7 @@ func readImages(cands []imageCandidate) ([]imagePart, []protocol.AttachedFile) {
 					r.Refused = why
 					break
 				}
+				part.Name = shownPictureName(c.shown)
 				parts = append(parts, part)
 				r.Bytes = len(part.Data)
 				r.Lines = fmt.Sprintf("%d×%d", part.W, part.H)
@@ -398,10 +402,14 @@ func readImages(cands []imageCandidate) ([]imagePart, []protocol.AttachedFile) {
 // A /team pipeline and a long task build their own messages, and take the
 // pictures from this one (questionImages): every phase, and every segment of a
 // task's run, sees them (2026-12-11).
-func (s *Server) withImages(ctx context.Context, enc *json.Encoder, req protocol.PromptRequest, messages []chatMessage) []chatMessage {
+//
+// The context it returns carries the turn's way of saying a picture was read
+// as text, for a model that cannot see (ocr.go): once a turn, however many
+// calls the turn makes.
+func (s *Server) withImages(ctx context.Context, enc *json.Encoder, req protocol.PromptRequest, messages []chatMessage) (context.Context, []chatMessage) {
 	cands := s.imageCandidates(req.Attached)
 	if len(cands) == 0 {
-		return messages
+		return ctx, messages
 	}
 	parts, report := readImages(cands)
 	if err := enc.Encode(protocol.TokenResponse{ProtocolVersion: protocol.ProtocolVersion,
@@ -409,16 +417,39 @@ func (s *Server) withImages(ctx context.Context, enc *json.Encoder, req protocol
 		s.logger.Printf("attached images notice write error: %v", err)
 	}
 	if len(parts) == 0 {
-		return messages
+		return ctx, messages
 	}
+	var told sync.Once
+	ctx = withPictureNotice(ctx, func(d protocol.Degradation) {
+		told.Do(func() {
+			if err := enc.Encode(protocol.TokenResponse{ProtocolVersion: protocol.ProtocolVersion,
+				Degraded: []protocol.Degradation{d}}); err != nil {
+				s.logger.Printf("picture read as text notice write error: %v", err)
+			}
+		})
+	})
 	for i := len(messages) - 1; i >= 0; i-- {
 		if messages[i].Role == "user" {
 			out := append([]chatMessage(nil), messages...)
 			out[i].Images = parts
-			return out
+			return ctx, out
 		}
 	}
-	return messages
+	return ctx, messages
+}
+
+// shownPictureName is a picture's file name as the model and the person read
+// it: the last element, without the @ of a mention, on one line, without the
+// brackets that frame it.
+func shownPictureName(shown string) string {
+	name := strings.TrimPrefix(shown[strings.LastIndexAny(shown, `/\`)+1:], "@")
+	name = strings.Map(func(r rune) rune {
+		if r < ' ' || r == '[' || r == ']' || r == 0x7f {
+			return -1
+		}
+		return r
+	}, neutralizeInvisible(name))
+	return truncateRunes(name, 120)
 }
 
 // MODELS THAT CANNOT SEE. A model is not known to take images until it has,
@@ -426,7 +457,9 @@ func (s *Server) withImages(ctx context.Context, enc *json.Encoder, req protocol
 // endpoint and model, and from then on a question with a picture stops before
 // anything is sent or billed (openCompletion). Never by dropping the picture
 // and answering anyway: an answer about an image the model never saw is worse
-// than no answer.
+// than no answer. Since 2026-12-12 the picture's TEXT goes instead, read by
+// OCR on this machine, and the person is told (ocr.go); only when OCR cannot
+// run does the question stop.
 
 var noVisionModels sync.Map // apiBase + "\x00" + model -> true
 

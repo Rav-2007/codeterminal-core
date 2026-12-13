@@ -3,6 +3,7 @@ package main
 import (
 	"fmt"
 	"io"
+	"os"
 	"strings"
 
 	"mochiii/clients/tui"
@@ -20,6 +21,8 @@ import (
 //	mochiii index|download-model|mcp|...                a daemon subcommand
 //	mochiii __embedder-helper --socket ...              the helper (the daemon
 //	                                                    starts it, never a user)
+//	mochiii __ocr --model-dir ...                       one picture's text, for a
+//	                                                    model that cannot see
 //	mochiii-daemon ...                                  the daemon, as before
 //
 // The NAME rule keeps every caller of the old daemon working unchanged: the
@@ -35,11 +38,16 @@ const (
 	programClient programRole = iota
 	programDaemon
 	programHelper
+	programOCR
 	programUnknown
 )
 
 // helperRoleArg is the first argument that makes a run the embedder helper.
 const helperRoleArg = "__embedder-helper"
+
+// ocrRoleArg is the first argument that makes a run read one picture's text
+// (helper/ocrrole.go): the daemon starts it for a model that cannot see.
+const ocrRoleArg = "__ocr"
 
 // daemonRoleArg is the first argument that makes a run the daemon.
 const daemonRoleArg = "daemon"
@@ -69,6 +77,9 @@ func programOf(args []string) (programRole, []string) {
 	// the helper's --socket flag: code search off in every VS Code install.
 	if len(rest) > 0 && rest[0] == helperRoleArg {
 		return programHelper, rest[1:]
+	}
+	if len(rest) > 0 && rest[0] == ocrRoleArg {
+		return programOCR, rest[1:]
 	}
 	if name == daemonProgramName {
 		return programDaemon, rest
@@ -130,6 +141,8 @@ func runProgramRole(args []string, stderr io.Writer) (daemonArgs []string, exit 
 	case programHelper:
 		helper.Version = daemonVersion
 		return nil, helper.Main(rest), false
+	case programOCR:
+		return nil, helper.OCRMain(rest, os.Stdin, os.Stdout), false
 	case programDaemon:
 		if asksForMissingSearch(rest, helper.CodeSearchBuilt) {
 			_, _ = fmt.Fprintf(stderr, "mochiii: %s: %s\n", rest[0], noCodeSearch)

@@ -85,7 +85,7 @@ func (s *Server) runAgentTurn(
 	// one path that offers its edits.
 	defer proposals.discard()
 
-	registry, connectErrs := s.buildRegistry(ctx, s.logger, proposals, promptReq.Mode)
+	registry, connectErrs := s.buildRegistry(withKeepScope(ctx, promptReq.Session, promptReq.Conversation), s.logger, proposals, promptReq.Mode)
 	defer func() {
 		if err := registry.Close(); err != nil {
 			s.logger.Printf("agent: shutting down MCP servers: %v", err)
@@ -315,7 +315,7 @@ func (s *Server) runAgentTurn(
 	report := ""
 	if task == nil {
 		report = turnReport(turnFacts{result: result, offered: blocks, info: workingCopy,
-			checks: proposals.checks, editsNow: editsNow, outside: proposals.outsideReview})
+			checks: proposals.checks, editsNow: editsNow, outside: proposals.outsideReview, outsideUndo: proposals.outsideUndoSaid()})
 		if report != "" {
 			_ = sendToken(report)
 		}

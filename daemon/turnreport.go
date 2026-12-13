@@ -47,8 +47,10 @@ type turnFacts struct {
 	// count when the turn ended, to tell a check of the final version apart.
 	checks   []ranCheck
 	editsNow int
-	// outside is what commands changed in the real project (runplace.go).
-	outside []string
+	// outside is what commands changed in the real project (runplace.go), and
+	// outsideUndo what /undo can do about it (outsideundo.go).
+	outside     []string
+	outsideUndo string
 }
 
 // turnReport is the record, or "" when there is nothing to add.
@@ -84,7 +86,7 @@ func turnReport(f turnFacts) string {
 			" — a pass after that may come from the changed test.")
 	}
 	if len(f.outside) > 0 {
-		lines = append(lines, "Changed in your real project, outside review: "+listSaid(f.outside)+".")
+		lines = append(lines, strings.TrimSpace("Changed in your real project, outside review: "+listSaid(f.outside)+". "+f.outsideUndo))
 	}
 	switch {
 	case last == nil && len(f.offered) > 0:

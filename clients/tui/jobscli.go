@@ -24,10 +24,12 @@ import (
 //	mochiii jobs add <name> --schedule "weekdays 09:00" -p "..." [--allow ...]
 //	mochiii jobs run <name>         run it now (the timer adds --timer)
 //	mochiii jobs show <name> [--diff]   the last run's answer, or its proposed changes
+//	mochiii jobs apply <name>       write the last run's changes, a typed y for each (jobsapply.go)
 //	mochiii jobs remove <name>      take its timer away, then its files
 //
-// `add` and `remove` change what the system runs, so they need a person at a
-// terminal and a typed y; nothing a model drives has one (docs/SCHEDULER.md).
+// `add` and `remove` change what the system runs, and `apply` writes your
+// files, so they need a person at a terminal and a typed y; nothing a model
+// drives has one (docs/SCHEDULER.md).
 
 // jobsEnv is what the commands use, passed in so tests use fakes.
 type jobsEnv struct {
@@ -66,10 +68,11 @@ const jobsUsage = `Usage:
   mochiii jobs add <name> --schedule "weekdays 09:00" -p "question" [flags]
   mochiii jobs run <name>              run a job now
   mochiii jobs show <name> [--diff]    its last answer, or the changes it proposed
+  mochiii jobs apply <name>            write those changes, after a y for each
   mochiii jobs remove <name>           remove a job and its timer
 
 Schedules: hourly, every 2h (3h, 4h, 6h, 8h, 12h), daily 09:00, weekdays 09:00, weekly mon 09:00.
-A job reads and proposes; it never writes your files. See docs/SCHEDULER.md.
+A job reads and proposes; it never writes your files itself. See docs/SCHEDULER.md.
 `
 
 func jobsMain(args []string, env jobsEnv) int {
@@ -89,6 +92,8 @@ func jobsMain(args []string, env jobsEnv) int {
 		return jobsRun(rest, env)
 	case "show":
 		return jobsShow(rest, env)
+	case "apply":
+		return jobsApply(rest, env)
 	case "remove", "rm":
 		return jobsRemove(rest, env)
 	case "help", "-h", "--help":

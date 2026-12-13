@@ -375,6 +375,50 @@ func (s *Session) Run(shape []int64, inputs ...[]int64) (Tensor, error) {
 	return copyFloatTensor(outputs[0])
 }
 
+// RunFloat runs the session over one float32 input of the given shape and
+// returns its single float32 output: the shape of a picture model, which the
+// OCR role (helper/ocr.go) runs. The same calls as Run, with the input's
+// element type FLOAT and four bytes a value.
+func (s *Session) RunFloat(shape []int64, input []float32) (Tensor, error) {
+	mu.RLock()
+	defer mu.RUnlock()
+	if s.handle == 0 {
+		return Tensor{}, errors.New("the session is closed")
+	}
+	if len(s.inputNames) != 1 || len(s.outputNames) != 1 {
+		return Tensor{}, fmt.Errorf("RunFloat takes one input and returns one output, and the session names %d and %d", len(s.inputNames), len(s.outputNames))
+	}
+	count, err := elements(shape)
+	if err != nil || count == 0 {
+		return Tensor{}, fmt.Errorf("input shape %v: %v", shape, errOr(err, "no elements"))
+	}
+	if int64(len(input)) != count {
+		return Tensor{}, fmt.Errorf("the input has %d values, and shape %v needs %d", len(input), shape, count)
+	}
+
+	var p pins
+	defer p.Unpin()
+	dims := append([]int64(nil), shape...)
+	p.Pin(&dims[0])
+	// Wrapped, not copied: pinned until the value is released below.
+	p.Pin(&input[0])
+	in := p.word()
+	if err := check(call(fnCreateTensorWithDataAsOrtValue, memInfo, addr(&input[0]), uintptr(len(input))*4,
+		addr(&dims[0]), uintptr(len(dims)), elementTypeFloat, addr(in)), "building the input tensor"); err != nil {
+		return Tensor{}, err
+	}
+	defer call(fnReleaseValue, *in)
+
+	outputs := make([]uintptr, 1)
+	p.Pin(&outputs[0])
+	if err := check(call(fnRun, s.handle, 0, addr(&s.inputNames[0]), addr(in), 1,
+		addr(&s.outputNames[0]), 1, addr(&outputs[0])), "running the model"); err != nil {
+		return Tensor{}, err
+	}
+	defer call(fnReleaseValue, outputs[0])
+	return copyFloatTensor(outputs[0])
+}
+
 // copyFloatTensor reads a float32 tensor's shape and data out of ONNX
 // Runtime's memory.
 func copyFloatTensor(value uintptr) (Tensor, error) {

@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"net/http"
+	"slices"
 	"strings"
 	"sync"
 )
@@ -69,6 +70,11 @@ func localModelFactsAt(ctx context.Context, base, model string) localModelFacts 
 			// tools, which is not the same as saying "none".
 			if show.Capabilities != nil {
 				f.tools = localToolsNo
+				// Nor does it say anything about pictures. A list without
+				// "vision" does: such a model gets a picture's text (ocr.go).
+				if !slices.Contains(show.Capabilities, "vision") {
+					noVisionModels.Store(noVisionKey(base, model), true)
+				}
 			}
 			for _, c := range show.Capabilities {
 				switch c {
