@@ -105,7 +105,7 @@ import {
 import { ICONS, chatPagesMarkup, chatPagesStyles, headerPageButtons } from './chatPages/markup';
 import { ChatPagesHost, currentPagesContext } from './chatPages/pagesHost';
 import { McpPopupHost, mcpPopupHost, setMcpPopupHost } from './mcpPopup';
-import { answerFontFaces, answerFontPreload, chatLookStyles } from './chatLook';
+import { answerFontFaces, chatLookStyles } from './chatLook';
 import { mcpMarketplaceStyles } from './mcpMarketplace';
 import { editorContextForPrompt, withoutEditorState } from './editorContext';
 import { DAEMON_TASK_MODES, taskEndLine, taskSegmentLine } from './huntTask';
@@ -3542,7 +3542,6 @@ export class ChatPanel {
 <meta charset="UTF-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src ${webview.cspSource} https: data:; style-src ${webview.cspSource} 'unsafe-inline'; font-src ${webview.cspSource}; script-src 'nonce-${nonce}';">
 <title>Mochiii Chat</title>
-${answerFontPreload(fontsUri.toString())}
 <style>
 ${answerFontFaces(fontsUri.toString())}
 ${chatPanelStyles()}
@@ -4859,7 +4858,7 @@ export function chatPanelBodyMarkup(logoUri: string = ''): string {
        + no-dangerous-sinks posture the Phase 3 review verified is untouched. -->
   <header id="appHeader">
     <div class="brand">
-      ${logoUri ? `<img src="${logoUri}" alt="" class="brand-logo" />` : `<span class="brand-mark" aria-hidden="true">✦</span>`}
+      ${logoUri ? `<img src="${logoUri}" alt="" class="brand-logo" draggable="false" />` : `<span class="brand-mark" aria-hidden="true">✦</span>`}
       <div class="brand-text"><span class="brand-name">Mochiii</span><span class="brand-folder" id="brandFolder" hidden></span></div>
     </div>
     <!-- THREE BUTTONS: a new chat, the chats, and everything else. There was a

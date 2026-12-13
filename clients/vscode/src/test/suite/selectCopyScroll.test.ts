@@ -109,16 +109,32 @@ suite('E2E chat — select, copy, paste and scroll with a real mouse and keyboar
       }
       return null; })()`);
     assert.ok(p, `"${needle}" is not in the chat`);
+    // Text scrolled out of the chat is not under the mouse: a press there lands
+    // on whatever is drawn instead (the header's logo, which a press can start
+    // dragging, and a drag that never ends swallows every later test's input).
+    const t = await box('transcript');
+    assert.ok(p[1] >= t.top && p[1] <= t.bottom, `"${needle}" is outside the chat (y ${Math.round(p[1])}, the chat is ${Math.round(t.top)}-${Math.round(t.bottom)})`);
     return { x: p[0], y: p[1] };
   }
 
   /** Scrolls the chat so the needle is in the middle of it, as a reader scrolls to what they want. */
+  // The needle's own text is centred, not the element holding it. A streaming
+  // answer is one element: once it is taller than the chat (the Garalde's
+  // larger type made it so, 2026-12-13), centring the element put its first
+  // lines above the chat, and the press meant for them landed on the header.
   async function reveal(needle: string): Promise<void> {
     await dt.chatEval(`(() => {
-      const w2 = d.createTreeWalker(d.getElementById('transcript'), NodeFilter.SHOW_TEXT);
+      const t = d.getElementById('transcript');
+      const w2 = d.createTreeWalker(t, NodeFilter.SHOW_TEXT);
       let n;
       while ((n = w2.nextNode())) {
-        if (n.data.includes(${JSON.stringify(needle)})) { n.parentElement.scrollIntoView({ block: 'center' }); return true; }
+        const i = n.data.indexOf(${JSON.stringify(needle)});
+        if (i < 0) continue;
+        const r = d.createRange();
+        r.setStart(n, i); r.setEnd(n, i + ${needle.length});
+        const b = r.getBoundingClientRect(), tb = t.getBoundingClientRect();
+        t.scrollTop += (b.top + b.height / 2) - (tb.top + tb.height / 2);
+        return true;
       }
       return false; })()`);
     await sleep(250);
@@ -188,53 +204,6 @@ suite('E2E chat — select, copy, paste and scroll with a real mouse and keyboar
       await post({ type: 'done' });
       await sleep(200);
     }
-  }
-
-
-  // ---- DIAGNOSIS (PR #194, 2026-12-13; remove with the fix) ----
-  // The streaming tests fail on CI with the Garalde and pass without it; they
-  // pass locally either way. Each traced test prints, to the CI log, the page's
-  // size and font, what is under each press, and every press, release, focus
-  // change and scroll the chat saw.
-  const TRACE_INSTALL = `(() => {
-    const t = d.getElementById('transcript');
-    const desc = (e) => !e || !e.tagName ? String(e && e.nodeName) : e.tagName.toLowerCase() + (e.id ? '#' + e.id : '') +
-      (typeof e.className === 'string' && e.className.trim() ? '.' + e.className.trim().split(/\\s+/).slice(0, 2).join('.') : '');
-    w.__trDesc = desc;
-    if (w.__tr) { w.__tr.length = 0; return true; }
-    const tr = w.__tr = [];
-    const push = (type, target, more) => {
-      if (tr.length < 500) tr.push(Object.assign({ t: Math.round(performance.now()), type, target: desc(target), top: Math.round(t.scrollTop), h: t.scrollHeight, ch: t.clientHeight }, more || {}));
-    };
-    for (const ty of ['mousedown', 'mouseup', 'pointerdown', 'pointerup', 'pointercancel', 'click', 'dragstart', 'contextmenu', 'paste']) {
-      w.addEventListener(ty, (e) => push(ty, e.target, { x: Math.round(e.clientX), y: Math.round(e.clientY), buttons: e.buttons }), true);
-    }
-    w.addEventListener('blur', () => push('blur', null), true);
-    w.addEventListener('focus', () => push('focus', null), true);
-    d.addEventListener('focusin', (e) => push('focusin', e.target), true);
-    let last = -1;
-    t.addEventListener('scroll', () => { const top = Math.round(t.scrollTop); if (top !== last) { last = top; push('scroll', null); } }, { passive: true });
-    let n = 0;
-    d.addEventListener('selectionchange', () => { n++; if (n % 4 === 1) push('selectionchange', null, { sel: String(w.getSelection()).length, n }); });
-    return true; })()`;
-  const TRACE_ENV = `(() => {
-    const t = d.getElementById('transcript'); const r = t.getBoundingClientRect();
-    const b = d.querySelector('.msg.assistant .body'); const cs = b ? getComputedStyle(b) : null;
-    return { win: [w.innerWidth, w.innerHeight], dpr: w.devicePixelRatio, transcript: [Math.round(r.left), Math.round(r.top), Math.round(r.width), Math.round(r.height)],
-      font: cs ? [cs.fontFamily.slice(0, 30), cs.fontSize, cs.lineHeight] : null, garalde: d.fonts.check('15px "Mochiii Garalde"'), fonts: d.fonts.status,
-      active: w.__trDesc ? w.__trDesc(d.activeElement) : null, sel: String(w.getSelection()).length }; })()`;
-  async function traceStart(): Promise<void> {
-    await dt.chatEval(TRACE_INSTALL);
-  }
-  async function pointInfo(x: number, y: number): Promise<unknown> {
-    return dt.chatEval(`(() => { const e = d.elementFromPoint(${x}, ${y}); const m = e && e.closest('.msg');
-      return { x: ${Math.round(x)}, y: ${Math.round(y)}, el: w.__trDesc ? w.__trDesc(e) : String(e), inTranscript: !!e && d.getElementById('transcript').contains(e),
-        msg: m ? w.__trDesc(m) : null, chatOnScreen: true }; })()`).then(async (v: any) => ({ ...v, chatOnScreen: await dt.chatIsAt(x, y) }));
-  }
-  async function traceDump(label: string, extra: Record<string, unknown> = {}): Promise<void> {
-    const env = await dt.chatEval(TRACE_ENV).catch((e: Error) => String(e));
-    const trace = await dt.chatEval('w.__tr || []').catch((e: Error) => String(e));
-    console.log(`DIAG ${label} ${JSON.stringify({ env, ...extra, trace })}`);
   }
 
   // ---- 1. select with the mouse, copy with the keys ----
@@ -407,26 +376,19 @@ suite('E2E chat — select, copy, paste and scroll with a real mouse and keyboar
   test('B4c: dragging above the chat while an answer streams scrolls up, and stays up', async function () {
     this.timeout(60000);
     await freshChat(80);
-    await traceStart();
-    const diag: Record<string, unknown> = {};
-    try {
-      await streaming(80, 60, async () => {
-        await sleep(800);
-        await reveal('Streamed line 2 of');
-        const start = await at('Streamed line 2 of', 'start');
-        diag.press = await pointInfo(start.x, start.y);
-        await dt.mouseDown(start.x, start.y);
-        const before = (await scroll()).top;
-        await dt.mouseDragTo(start.x, -30, 10, start);
-        const { early, late } = await holdAndSample(start.x, -30);
-        await dt.mouseUp(start.x, -30);
-        await backAndStill();
-        assert.ok(before - early.top > 50, `the chat did not scroll up while streaming: ${JSON.stringify({ before, early, late })}`);
-        assert.ok(late.top < early.top && late.sel > early.sel, `the stream pulled the chat back down or the selection stopped: ${JSON.stringify({ early, late })}`);
-      });
-    } finally {
-      await traceDump('B4c', diag);
-    }
+    await streaming(80, 60, async () => {
+      await sleep(800);
+      await reveal('Streamed line 2 of');
+      const start = await at('Streamed line 2 of', 'start');
+      await dt.mouseDown(start.x, start.y);
+      const before = (await scroll()).top;
+      await dt.mouseDragTo(start.x, -30, 10, start);
+      const { early, late } = await holdAndSample(start.x, -30);
+      await dt.mouseUp(start.x, -30);
+      await backAndStill();
+      assert.ok(before - early.top > 50, `the chat did not scroll up while streaming: ${JSON.stringify({ before, early, late })}`);
+      assert.ok(late.top < early.top && late.sel > early.sel, `the stream pulled the chat back down or the selection stopped: ${JSON.stringify({ early, late })}`);
+    });
   });
 
   // ---- 5. while an answer streams ----
@@ -434,23 +396,15 @@ suite('E2E chat — select, copy, paste and scroll with a real mouse and keyboar
   test('B5a: new tokens do not clear a selection inside the streaming answer', async function () {
     this.timeout(60000);
     await freshChat();
-    await traceStart();
-    const diag: Record<string, unknown> = {};
-    try {
-      await streaming(40, 120, async () => {
-        await sleep(700);
-        diag.from = await pointInfo(...Object.values(await at('Streamed line 1', 'start')) as [number, number]);
-        diag.to = await pointInfo(...Object.values(await at('line 2 of', 'end')) as [number, number]);
-        await select('Streamed line 1', 'line 2 of');
-        const chosen = await selection();
-        assert.ok(chosen.includes('line 1') && chosen.includes('line 2'), `nothing was selected: ${JSON.stringify(chosen)}`);
-        await sleep(1500); // a dozen more tokens
-        assert.strictEqual(await selection(), chosen, 'a token cleared or changed the selection');
-        assert.strictEqual(squash(await copyWithKeys()), squash(chosen));
-      });
-    } finally {
-      await traceDump('B5a', diag);
-    }
+    await streaming(40, 120, async () => {
+      await sleep(700);
+      await select('Streamed line 1', 'line 2 of');
+      const chosen = await selection();
+      assert.ok(chosen.includes('line 1') && chosen.includes('line 2'), `nothing was selected: ${JSON.stringify(chosen)}`);
+      await sleep(1500); // a dozen more tokens
+      assert.strictEqual(await selection(), chosen, 'a token cleared or changed the selection');
+      assert.strictEqual(squash(await copyWithKeys()), squash(chosen));
+    });
   });
 
   test('B5b: the chat stays where the user scrolled while tokens arrive, and follows again at the bottom', async function () {
@@ -479,26 +433,19 @@ suite('E2E chat — select, copy, paste and scroll with a real mouse and keyboar
   test('B5c: the chat does not move under a button held down to select', async function () {
     this.timeout(60000);
     await freshChat(25);
-    await traceStart();
-    const diag: Record<string, unknown> = {};
-    try {
-      await streaming(60, 80, async () => {
-        await sleep(600);
-        // Following the end, as a reader at the bottom is; the press lands on
-        // whatever text is in the middle of the chat.
-        const t = await box('transcript');
-        const p = { x: (t.left + t.right) / 2, y: (t.top + t.bottom) / 2 };
-        diag.press = await pointInfo(p.x, p.y);
-        await dt.mouseDown(p.x, p.y);
-        const before = (await scroll()).top;
-        await dt.mouseHold(p.x, p.y, 1500);
-        const after = (await scroll()).top;
-        await dt.mouseUp(p.x, p.y);
-        assert.ok(Math.abs(after - before) < 2, `the chat moved from ${before} to ${after} while the button was down`);
-      });
-    } finally {
-      await traceDump('B5c', diag);
-    }
+    await streaming(60, 80, async () => {
+      await sleep(600);
+      // Following the end, as a reader at the bottom is; the press lands on
+      // whatever text is in the middle of the chat.
+      const t = await box('transcript');
+      const p = { x: (t.left + t.right) / 2, y: (t.top + t.bottom) / 2 };
+      await dt.mouseDown(p.x, p.y);
+      const before = (await scroll()).top;
+      await dt.mouseHold(p.x, p.y, 1500);
+      const after = (await scroll()).top;
+      await dt.mouseUp(p.x, p.y);
+      assert.ok(Math.abs(after - before) < 2, `the chat moved from ${before} to ${after} while the button was down`);
+    });
   });
 
   // ---- 6. paste into the composer ----
@@ -514,25 +461,15 @@ suite('E2E chat — select, copy, paste and scroll with a real mouse and keyboar
   test('B6a: plain and multi-line text paste as they are, and nothing is sent', async function () {
     this.timeout(30000);
     await freshChat();
-    await traceStart();
-    const diag: Record<string, unknown> = {};
-    try {
-      sent.length = 0;
-      await vscode.env.clipboard.writeText('hello paste');
-      const cb = await box('promptInput');
-      diag.click = await pointInfo(cb.left + 20, cb.top + 12);
-      diag.clipboard = await vscode.env.clipboard.readText();
-      await pasteIntoComposer();
-      diag.afterPaste = await dt.chatEval(TRACE_ENV);
-      assert.strictEqual(await composer(), 'hello paste');
-      const lines = 'first line\nsecond line\n\nfourth line';
-      await vscode.env.clipboard.writeText(lines);
-      await pasteIntoComposer();
-      assert.strictEqual(await composer(), lines);
-      assert.strictEqual(sent.length, 0, 'a paste sent a message');
-    } finally {
-      await traceDump('B6a', diag);
-    }
+    sent.length = 0;
+    await vscode.env.clipboard.writeText('hello paste');
+    await pasteIntoComposer();
+    assert.strictEqual(await composer(), 'hello paste');
+    const lines = 'first line\nsecond line\n\nfourth line';
+    await vscode.env.clipboard.writeText(lines);
+    await pasteIntoComposer();
+    assert.strictEqual(await composer(), lines);
+    assert.strictEqual(sent.length, 0, 'a paste sent a message');
   });
 
   test('B6b: 50 KB pastes whole, and the composer says how much it is', async function () {

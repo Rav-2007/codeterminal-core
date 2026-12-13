@@ -44,14 +44,6 @@ export const ANSWER_FONT_FILES: ReadonlyArray<{ file: string; style: 'normal' | 
 
 // @font-face rules for the bundled files. fontsBase is the webview URI of
 // media/fonts (asWebviewUri), so the CSP's font-src must allow cspSource.
-//
-// font-display: optional, not swap. With swap the face could arrive after the
-// chat was laid out and set every message again, larger: the chat moved under a
-// reader's selection and under a held mouse button (the select-and-scroll E2E
-// tests failed on CI, 2026-12-13). With optional the browser uses the face only
-// if it is ready almost at once, and otherwise keeps the fallback serif for the
-// page's life: never a late reflow. answerFontPreload asks for the file first,
-// so it is ready.
 export function answerFontFaces(fontsBase: string): string {
   const base = fontsBase.replace(/\/+$/, '');
   return ANSWER_FONT_FILES.map((f) => `
@@ -59,20 +51,10 @@ export function answerFontFaces(fontsBase: string): string {
     font-family: 'Mochiii Garalde';
     font-style: ${f.style};
     font-weight: 400 800;
-    font-display: optional;
+    font-display: swap;
     src: url('${base}/${f.file}') format('woff2');
     unicode-range: ${f.range};
   }`).join('');
-}
-
-// A <link rel="preload"> for each normal-style file, for the page's <head>,
-// so the face is ready by the first paint (font-display: optional uses it only
-// then). Italic and latin-ext stay lazy: a reflow there is a few words.
-export function answerFontPreload(fontsBase: string): string {
-  const base = fontsBase.replace(/\/+$/, '');
-  return ANSWER_FONT_FILES.filter((f) => f.style === 'normal')
-    .map((f) => `<link rel="preload" href="${base}/${f.file}" as="font" type="font/woff2" crossorigin>`)
-    .join('\n');
 }
 
 export function chatLookStyles(): string {
