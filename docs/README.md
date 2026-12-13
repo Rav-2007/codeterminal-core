@@ -1,6 +1,6 @@
 # Documentation index
 
-**109 documents: 98 in `docs/`, 3 in `docs/ARCHIVE/`, and 8 at the repository root.**
+**111 documents: 100 in `docs/`, 3 in `docs/ARCHIVE/`, and 8 at the repository root.**
 
 **This page says which four documents you need first, and then lists every
 other one.**
