@@ -2088,7 +2088,7 @@ running. The owner chose, with 11 trials seen, to change only D:
   auto-approve asks before every command (`daemon/autorule.go`), so a person would have seen
   this command before it ran.
 
-### Round 6b — stopped by the owner after 10 trials; no result (2026-12-13)
+### Round 6b — stopped by the owner after 11 trials; no result (2026-12-13)
 
 The owner stopped the round on 2026-12-13 at 18:10, with about 23 hours of trials still to
 run, and asked for what had been done to be written down. **Nothing below decides anything.**
@@ -2112,7 +2112,7 @@ one try each.
 B's "tested on the final version" and its tokens leave out the deleted-copy trial, which left
 no results file to read. The table scores that trial a fail by hand.
 
-**What the 10 trials show, with that caution.**
+**What the 11 trials show, with that caution.**
 
 - **Today's agent finished more of these C tasks than October's**, 3 of 4 against 1 of 3. The
   rule needs a lead of 6 trials in 60, so this is not a measured difference.
@@ -2151,5 +2151,5 @@ remain (~15 hours) and 17 of D (~8 hours). Results are in `~/.cache/mochiii-real
 - **Round 6b is unfinished.** See above.
 - **The self-correcting loop stays opt-in.** It cannot see a failure in a test the model does
   not run, which is how both of Round 5's lost tasks were lost.
-- **`rm -rf` outside the project on a guess.** If the destructive-command check that
-  auto-approve does not cover is ever reconsidered, this trial is the example.
+- **`rm -rf` outside the project on a guess.** If a check on destructive commands outside the
+  project is ever added, B's deleted-copy trial is the case to test it against.
