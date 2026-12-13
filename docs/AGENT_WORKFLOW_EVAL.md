@@ -2065,3 +2065,25 @@ oscillation 3, changed 2, overshoot 2, same 1.
   `resolveExecutable` with no approver, so it cannot run anything that would need a yes.
 
 The data is in `~/.cache/mochiii-harness/round56/r5/` (`r5.jsonl` and one log per trial).
+
+### Round 6b — amendment during the run (2026-12-13)
+
+The laptop ran out of battery twice (2026-12-13 00:00 and 14:01). Each time it cut one trial
+in half: D's first try on `c-cjson-minify-hang` and on `c-jsonc-patch-sibling-prefix`. A cut
+trial was broken by the machine, not the agent, so it is VOID and runs again. The runner now
+skips trials that already have a result, so a restart repeats no finished work.
+
+11 trials had finished by then. D is far slower than the other arms: about 28 minutes and
+1.4–2.0M tokens a trial, against 8 minutes for A and B. That would leave about 40 hours of
+running. The owner chose, with 11 trials seen, to change only D:
+
+- **A and B are unchanged:** 3 tries per task, 60 trials each. The rules that compare them stand.
+- **D runs one try per task**, 20 trials. Its rule becomes: **D becomes the documented way to
+  fix a bug if it passes at least two more of its 20 trials than B's first try on the same 20
+  tasks**, at no more than 1.5 times B's tokens per solved task on those trials. B's first try
+  runs in the same hour as D's.
+- **B's first trial on `c-cjson-getobject-array-crash`** left no results file, because the
+  agent ran `rm -rf /tmp/rr-B* /tmp/cc*` and deleted its own working copy. It is scored as a
+  **FAIL**, by hand: that was the agent's action, not the harness's. In the product,
+  auto-approve asks before every command (`daemon/autorule.go`), so a person would have seen
+  this command before it ran.
