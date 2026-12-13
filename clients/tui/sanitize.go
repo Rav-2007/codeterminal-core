@@ -166,7 +166,7 @@ func (z *escSanitizer) Write(s string) string {
 				// 8-bit mode. Dropped as runes, never as bytes: 0x80-0x9F are
 				// also ordinary UTF-8 continuation bytes, and dropping those
 				// would corrupt every non-ASCII character.
-				if r >= 0x80 && r <= 0x9f {
+				if r >= 0x80 && r <= 0x9f || sanBidiControl(r) {
 					i += size
 					continue
 				}
@@ -295,6 +295,12 @@ func sanNeedsWork(s string) bool {
 			// Lead byte of U+0080-U+00FF: might be a C1 control, might be an
 			// ordinary character like ¢. Conservative -- let the parser decide.
 			return true
+		case c == 0xe2 && i+2 < len(s) && sanBidiControl(rune(s[i+1]&0x3f)<<6|rune(s[i+2]&0x3f)|0x2000):
+			// A bidi control (U+202A-U+202E, U+2066-U+2069 are E2 80 AA-AE and
+			// E2 81 A6-A9). Exact, so the arrows and dashes that share the lead
+			// byte stay on the fast path; a rune cut by the chunk edge is
+			// invalid UTF-8 here and takes the slow path below anyway.
+			return true
 		}
 	}
 	// Invalid or truncated UTF-8 needs the slow path to replace or hold it.
@@ -342,6 +348,24 @@ func sanLiteral(b0 []byte) string {
 		b.WriteRune(r)
 	}
 	return b.String()
+}
+
+// sanBidiControl reports whether r is one of the nine bidi formatting
+// characters that reorder a run of text: the embeddings and overrides LRE, RLE,
+// PDF, LRO, RLO (U+202A-U+202E) and the isolates LRI, RLI, FSI, PDI
+// (U+2066-U+2069).
+//
+// A BIDI-AWARE TERMINAL DRAWS THEM, AND THEN THE SCREEN IS NOT THE BYTES. VTE
+// (GNOME Terminal and the others built on it) applies them, so "Trojan Source"
+// works in a terminal as in an editor: a tool argument whose RLO turns its tail
+// around is read on the approval panel as one command and run as another.
+// Dropped like the C1 controls, everywhere this filter runs.
+//
+// THE MARKS STAY: LRM, RLM (U+200E, U+200F) and ALM (U+061C) set the direction
+// of the characters beside them and cannot turn a run of left-to-right text
+// around, and right-to-left writing uses them. So does the text itself.
+func sanBidiControl(r rune) bool {
+	return (r >= 0x202a && r <= 0x202e) || (r >= 0x2066 && r <= 0x2069)
 }
 
 // sanIsParams reports whether body consists only of numeric parameters and

@@ -80,6 +80,7 @@ seconds. With no key in either place, the run stops before it sends anything: `s
   "tools": [{"tool": "sandbox_exec", "target": "go test ./pkg/a", "outcome": "ok"}],
   "usage": {"calls": 6, "prompt_tokens": 41200, "completion_tokens": 900, "cost_usd": 0.021, "cost_missing": false},
   "model": "the model that answered",
+  "fallback": "answered by … (set only when the backup provider answered: PROVIDER_FALLBACK.md)",
   "instructions": {"file": "MOCHIII.md", "used": false},
   "task": {"mode": "fix", "state": "finished", "last_check": "go test ./pkg/a", "last_check_passed": true},
   "duration_ms": 48000,
@@ -191,3 +192,32 @@ A run uses the background service already serving the folder. If there is
 none, it starts one, and stops it when the run ends, so a CI job or a scheduled
 run ([`mochiii jobs`](SCHEDULER.md)) leaves nothing behind. `--keep-daemon` leaves it running, for a script that
 asks several questions in a row.
+
+## Files and pictures
+
+```text
+mochiii -p "why does @app/retry.go:40-90 give up after one try?" --output json
+mochiii -p "what is wrong on this screen?" --image ~/shot.png
+```
+
+An `@` name in the question attaches a file of the project, its lines
+(`@a.go:40-90`), a folder's list of names, or a picture in the project, exactly
+as in the chat ([`MENTIONS.md`](MENTIONS.md)). `--image <path>` attaches a picture from
+anywhere the chat would take one, up to 4 (`.png`, `.jpg`, `.gif`); a relative
+path is the script's own folder's. A path that is missing or not a picture is a
+usage error (exit 2), and nothing is sent. A plain `-p` with no other flag
+attaches `@` names too, and says what it attached on stderr.
+
+The daemon reads, bounds and refuses as it does for the chat: a secrets file or a
+path outside the project is not attached, and says why. What it did with each is
+in the json as `attached` (`path`, `kind`, `lines`, `bytes`, `cut`, `refused`; an
+empty list when there were none), as one `attached` line in `stream-json`, and
+on stderr in text:
+
+```text
+↳ @app/retry.go lines 40-90 · 2 KB attached
+↳ @.env not attached: it looks like a secrets file
+```
+
+A background service too old for them stops the run before anything is sent
+(`error:daemon`), with the line that restarts it.

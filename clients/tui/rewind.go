@@ -300,6 +300,7 @@ func (m chatModel) handleRewindDone(msg rewindDoneMsg) (tea.Model, tea.Cmd) {
 	}
 	question := sanitizeText(msg.req.Question)
 	if msg.req.Chat {
+		renewConversation() // what a kept server saw after this point is gone too (conversation.go)
 		if msg.anchor >= 0 && msg.anchor <= len(m.turns) {
 			m.turns = m.turns[:msg.anchor]
 			// Inline mode lines up what it printed with the shorter list now,
@@ -420,7 +421,7 @@ func (m chatModel) rewindPopup() (string, int) {
 		if m.rewind.chosen {
 			lines = append(lines, helpStyle.Render("c conversation and files · o conversation only · f files only · esc back"))
 		} else {
-			lines = append(lines, helpStyle.Render("enter choose · esc cancel · changes made outside review are not put back"))
+			lines = append(lines, helpStyle.Render("enter choose · esc cancel · your own edits and git history stay"))
 		}
 	}
 	return popupStyle.Render(strings.Join(lines, "\n")), len(lines) + 2

@@ -86,6 +86,7 @@ func runOneShotPrompt(clientName, prompt string, env oneShotIO) int {
 	if err := sess.enc.Encode(protocol.PromptRequest{
 		ProtocolVersion: protocol.ProtocolVersion,
 		Prompt:          prompt,
+		Attached:        oneShotAttached(sess.handshake, prompt), // headlessattach.go
 	}); err != nil {
 		say(env.err, "error: sending prompt: %v\n", err)
 		return 1
@@ -139,6 +140,9 @@ func runOneShotPrompt(clientName, prompt string, env oneShotIO) int {
 		// produced, in order, unchanged. Terminal control sequences are
 		// removed (see sanitize.go), except colour, which is preserved. A
 		// pipeline reading an answer gets the answer.
+		for _, f := range tok.Attached { // what the daemon did with each @name
+			say(env.err, "%s\n", attachedLine(f))
+		}
 		if tok.ToolActivity != nil {
 			if line := oneShotActivityLine(*tok.ToolActivity); line != "" {
 				say(env.err, "%s\n", sanitizeText(line))
@@ -159,6 +163,9 @@ func runOneShotPrompt(clientName, prompt string, env oneShotIO) int {
 					hasFeature(sess.handshake, protocol.FeatureApprovalWaitsForAnswer), false))
 				return 1
 			}
+		}
+		if note := fallbackNote(tok.Degraded); note != "" {
+			say(env.err, "note: %s\n", note) // the backup answered (connectbackup.go)
 		}
 		if tok.Token != "" {
 			say(env.out, "%s", sani.Write(tok.Token)) // unbuffered, so streaming stays visible

@@ -98,6 +98,6 @@ Typing `@` in the prompt opens a list of the project's files. Typing narrows it.
 
 ## Not in this change
 
-- **Other clients:** VS Code and headless runs.
+- **Other clients:** VS Code. Headless runs take `@` names since 2026-12-11 ([HEADLESS.md](HEADLESS.md)).
 - **Images:** PR B, after #180.
 - **Outside the project:** a file outside it is refused; the agent can read one with approval.

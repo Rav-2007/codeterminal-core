@@ -85,7 +85,7 @@ func (s *Server) runAgentTurn(
 	// one path that offers its edits.
 	defer proposals.discard()
 
-	registry, connectErrs := s.buildRegistry(ctx, s.logger, proposals, promptReq.Mode)
+	registry, connectErrs := s.buildRegistry(withKeepScope(ctx, promptReq.Session, promptReq.Conversation), s.logger, proposals, promptReq.Mode)
 	defer func() {
 		if err := registry.Close(); err != nil {
 			s.logger.Printf("agent: shutting down MCP servers: %v", err)
@@ -179,9 +179,9 @@ func (s *Server) runAgentTurn(
 		onReasoning func(string),
 		onDegraded func(protocol.Degradation),
 	) (agentResult, error) {
-		// A rate limit is waited out, up to a minute or so (retry.go): the user
-		// is told each time, or a waiting task would look like a hung one.
-		ctx := withRetryNotice(ctx, func(wait time.Duration) { onActivity(rateLimitWait(wait)) })
+		// A rate limit is waited out, up to a minute or so (retry.go), and an answer the
+		// backup gave says so (fallback.go): a waiting task would look like a hung one.
+		ctx := withFallbackNotice(withRetryNotice(ctx, func(wait time.Duration) { onActivity(rateLimitWait(wait)) }), onDegraded)
 		if task != nil {
 			// A long task runs its own segments; a pipeline does not apply.
 			if len(phases) > 0 {
@@ -315,7 +315,7 @@ func (s *Server) runAgentTurn(
 	report := ""
 	if task == nil {
 		report = turnReport(turnFacts{result: result, offered: blocks, info: workingCopy,
-			checks: proposals.checks, editsNow: editsNow, outside: proposals.outsideReview})
+			checks: proposals.checks, editsNow: editsNow, outside: proposals.outsideReview, outsideUndo: proposals.outsideUndoSaid()})
 		if report != "" {
 			_ = sendToken(report)
 		}

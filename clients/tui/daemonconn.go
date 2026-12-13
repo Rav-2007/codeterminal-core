@@ -283,6 +283,11 @@ func sendConnect(clientName string, req protocol.ConnectRequest) (protocol.Conne
 		return protocol.ConnectResponse{}, err
 	}
 	defer func() { _ = sess.Close() }()
+	// A backup key goes only to a daemon that keeps one: an older daemon would
+	// ignore Backup and take the key as the key in use (protocol.FeatureBackupKey).
+	if req.Backup && !hasFeature(sess.handshake, protocol.FeatureBackupKey) {
+		return protocol.ConnectResponse{}, errDaemonPredatesBackup
+	}
 
 	if err := sess.enc.Encode(req); err != nil {
 		return protocol.ConnectResponse{}, fmt.Errorf("sending the request: %w", err)

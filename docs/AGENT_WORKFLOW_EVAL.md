@@ -973,7 +973,7 @@ every check a long task runs -- its exit status and what its output says failed
 run, with the key's remaining limit read first where the provider has an endpoint
 for it.
 
-### Status: not yet run (2026-10-15)
+### Status: run on 2026-12-12; see "Round 5 result" below
 
 ## Round 6 — real repositories, one view of the project (rules written 2026-10-26, before any run)
 
@@ -1051,7 +1051,7 @@ The key's remaining limit is read before anything is spent. A one-task pilot per
 **The harness.** `daemon/realrepo_eval_test.go` and `scripts/realrepo/`, at the commit recorded here
 before the first trial (filled in when the round starts).
 
-### Status: not yet run (2026-10-26)
+### Status: replaced by Round 6b (2026-12-12), below
 
 ## Round 7 — skills from GitHub, with and without (rules written 2026-12-07, before any run)
 
@@ -1925,3 +1925,231 @@ ordinary turn, and its task 1s had no earlier task to recall.
 has read all of it and said yes, as E3 already does: `/skills add`'s review, and nothing is
 written on no. Round 9 used its drafts unread, as its rules required, and that arm passed 5 fewer.
 Nothing changes in the code.
+
+## Rounds 5 and 6b — run on 2026-12-12 (rules written before any run)
+
+The owner asked for Rounds 5 and 6 to run, and for Round 6 to be planned again, as Round 6b
+below. **Both run on the owner's NVIDIA key, `nvidia/nemotron-3-ultra-550b-a55b`**, the model
+Rounds 7–9 used. The owner first chose DeepSeek V4 Pro on a paid key, then changed to NVIDIA
+before any trial ran.
+
+**The harness for both rounds is `main` at `2c2094a`, frozen as a copy before the first
+trial** (`git archive`, so nothing edited afterwards can reach a trial). A trial run on any
+other tree is VOID.
+
+**Cost and the provider.** NVIDIA's free tier bills nothing and reports no price, so every
+rule below that compares **$ per solved task compares tokens per solved task** instead, at
+the same ratio. Its limits are per model, so the rounds run one after the other, Round 5
+first, never side by side. A pilot, one trial per arm on one task, comes first in each round.
+
+**From a shell, not a systemd unit.** Bubblewrap cannot start inside a systemd user unit on
+this machine (`bwrap: loopback: Failed RTM_NEWADDR: Operation not permitted`, checked
+2026-12-12), so the agent's sandboxed commands would fail there. Both rounds' loops run from
+a shell (`setsid`), with sleep held off by `systemd-inhibit`. Round 6b runs
+`run_round.sh`'s own loop this way, unchanged.
+
+### Round 5 — amendments before the run
+
+Round 5's rules above stand: the arms, the tasks, the rules, the defects, and VOID. These
+are the changes:
+
+- **The model** is `nvidia/nemotron-3-ultra-550b-a55b` (`TASK_EVAL_MODEL`), on the default tier's configuration otherwise.
+- **The arms take turns on each task**, as in Rounds 7–9, instead of running one arm at a
+  time. Trial 1 of a task runs B-shadow first and trial 2 runs B-on first, so both arms meet
+  the provider at the same hour.
+- **Modes**, as in Round 4: `multi_bug_hunt` and `regression_from_history` in `debug`;
+  `shared_root_cause` and `bug_hunt_medium` in `fix`; `cross_package_refactor` in
+  `refactor`; `feature_many_edits` in `task`; and `needs_iteration`, `fix_failing_test` and
+  `edge_case_bug` from the base set in `fix`.
+- **A trial the provider ended** (`TRANSPORT`) is run again, up to 3 tries in all, and an
+  arm with more than 2 lost trials after that is INCOMPLETE.
+
+### Round 6b — real repositories, October's agent against today's (rules written 2026-12-12, before any run)
+
+**Why it replaces Round 6.** Round 6 was to decide whether the one-view changes ship. They
+shipped without it (#69 and #70, 2026-10-27), so its rule for B decides nothing now. What is
+still unmeasured is whether the agent got better on real projects, and that is the owner's
+question.
+
+**The arms.** One model and one key. The arms take turns on each task (`run_round.sh`).
+
+- **A, October:** `main` at `5601b45`, the commit one view merged onto, plus the eval and
+  what it measures with. `realrepo_eval_test.go`, `turnevidence.go` and `shellline.go` come
+  from `2c2094a`. None of these files has changed since Round 6 was registered (`c871ba5`).
+  `tasksuccess_eval_test.go` comes from `c871ba5`, because today's copy needs Round 9's code,
+  which `5601b45` does not have. The seven declarations the real-repo eval borrows from it
+  (`Ask`, `applyProposals`, `approveAll`, `copyTree`, `envInt`, `lastRunes`, `toolNames`) are
+  byte-identical in both copies, so A and B are
+  measured by the same definitions. `baseline_tree.sh` refuses today's copy for this reason.
+- **B, today:** `main` at `2c2094a`, on the shipped budget. As in Round 6, "continue" is said
+  up to 2 times after a turn that stopped on its budget, in A and B alike.
+- **D, today through `/fix`:** B's code as a long task (`REALREPO_MODE=fix`), with no
+  "continue".
+- **C** is not run. It existed to settle a 40-call budget for the one-view branch, which
+  shipped.
+
+**Tasks and tries.** Round 6's 20 tasks (8 of 2026-10-26 and 12 merged after 2026-06-01, 5
+per language), rebuilt on 2026-12-12 from the same commits. Each must pass
+`build_tasks.py --validate` again before the pilot: it fails as given and passes with the
+real fix. 3 tries per task per arm, so 60 trials per arm.
+
+**Measured, per arm:** as Round 6. These are the pass rate (graded by the fix's own hidden
+tests), tested on the final version, unsupported claims, changed existing tests, changed
+outside review, $ and tokens per solved task, minutes per trial, and provider-ended trials
+(reported apart).
+
+**Rules.**
+
+- **Today's agent is better on real projects** if B passes **at least 6 more** of its 60
+  trials than A, with no more unsupported claims. Six trials is about one standard deviation
+  of the difference between two arms of 60 near a 50% pass rate. A smaller lead is reported
+  as "no measured difference".
+- **Today's agent is worse** if B passes at least 6 fewer than A. That is diagnosed from the
+  trials' logs before anything else is recommended.
+- **D becomes the documented way to fix a bug** (README and `/help`) if it passes at least
+  two more trials than B, at no more than 1.5 times B's $ per solved task, as in Round 6.
+- **Defects** are Round 6's four, fixed before any recommendation whatever the totals.
+- **VOID:** a trial the harness itself broke, or one run on a tree other than the two
+  recorded here.
+
+### Round 5 result: no measured difference; shadow stays the default (2026-12-12)
+
+36 trials from 19:11 to 22:36 on 2026-12-12, with the arms taking turns on each task. No
+trial was lost to the provider, so nothing was re-run and neither arm is INCOMPLETE. NVIDIA
+rate-limited often (821 retry lines over the 36 logs), which slows trials but every request
+was answered. Billed: $0.
+
+| | B-shadow | B-on |
+|---|---|---|
+| passed | **16 / 18** | **16 / 18** |
+| false finishes | 2 | 2 |
+| tokens per solved task | 236,467 | 354,018 (1.50x) |
+| median model calls | 33.5 | 39.5 |
+| median seconds | 218 | 251 |
+| stopped on the budget | 0 | 1 |
+| restores / re-checks | 0 / 0 (not acted on) | 1 / 3 (0.2–0.4 s each) |
+
+Passes per task (shadow / on, of 2): `multi_bug_hunt` 2/2, `regression_from_history` 2/2,
+`shared_root_cause` 2/2, `bug_hunt_medium` 1/2, `cross_package_refactor` 1/0,
+`feature_many_edits` 2/2, `needs_iteration` 2/2, `fix_failing_test` 2/2, `edge_case_bug` 2/2.
+
+**The rule.** "on" becomes the long-task default only if B-on passes strictly more trials than
+B-shadow. It passes the same number, so **shadow stays the default** and the loop stays opt-in.
+B-on's tokens per solved task are 1.50x shadow's; most of the difference is one trial
+(`multi_bug_hunt` trial 2: 241 calls, 1.32M tokens, stopped by its 30 minutes, graded PASS).
+
+**What B-on lost, diagnosed.** Both `cross_package_refactor` trials failed the hidden tests
+while the task's own `go test ./...` passed and the task said finished (both are false
+finishes). B-shadow failed its first `cross_package_refactor` trial the same way, and its
+first `bug_hunt_medium` trial finished with `go run ./cmd/shop …` as its last check, not the tests. The judge
+reads only the checks the model runs, so a visible suite that passes gives it nothing to act
+on. That is a limit of the loop as designed, not a defect in it.
+
+**Verdicts.** B-shadow recorded converged 81, first 10, oscillation 3, unknown 2: the rules
+B-on acts on would have fired rarely. B-on recorded converged 101, first 11, unknown 8,
+oscillation 3, changed 2, overshoot 2, same 1.
+
+**Defects.**
+
+- *A restore that undid a change the trial then had to make again.* Not settled. The one
+  restore was in `multi_bug_hunt` trial 2, which passed. Its only worse checks were two
+  "passing → 1 build error" overshoots (checks 17 and 30), each followed by the code going
+  back to an earlier passing state. The task's ledger lived in the trial's temporary home and
+  was not kept, so what the restore undid cannot be read back. The harness should keep the
+  ledger before the loop is measured again.
+- *A trial stopped `stuck` while its best score was improving.* None: no trial ended `stuck`.
+- *A re-check without config `allow` or a grant.* None found, but not proved from the audit
+  log, which was not kept either. All three re-checks re-ran a command the same task had
+  already run with the turn's grant (`go test ./...`, `go run test_bugs.go`,
+  `go run ./cmd/shop -region EU -coupon save10 NB-01:3`). `recheck.go` goes through
+  `resolveExecutable` with no approver, so it cannot run anything that would need a yes.
+
+The data is in `~/.cache/mochiii-harness/round56/r5/` (`r5.jsonl` and one log per trial).
+
+### Round 6b — amendment during the run (2026-12-13)
+
+The laptop ran out of battery twice (2026-12-13 00:00 and 14:01). Each time it cut one trial
+in half: D's first try on `c-cjson-minify-hang` and on `c-jsonc-patch-sibling-prefix`. A cut
+trial was broken by the machine, not the agent, so it is VOID and runs again. The runner now
+skips trials that already have a result, so a restart repeats no finished work.
+
+11 trials had finished by then. D is far slower than the other arms: about 28 minutes and
+1.4–2.0M tokens a trial, against 8 minutes for A and B. That would leave about 40 hours of
+running. The owner chose, with 11 trials seen, to change only D:
+
+- **A and B are unchanged:** 3 tries per task, 60 trials each. The rules that compare them stand.
+- **D runs one try per task**, 20 trials. Its rule becomes: **D becomes the documented way to
+  fix a bug if it passes at least two more of its 20 trials than B's first try on the same 20
+  tasks**, at no more than 1.5 times B's tokens per solved task on those trials. B's first try
+  runs in the same hour as D's.
+- **B's first trial on `c-cjson-getobject-array-crash`** left no results file, because the
+  agent ran `rm -rf /tmp/rr-B* /tmp/cc*` and deleted its own working copy. It is scored as a
+  **FAIL**, by hand: that was the agent's action, not the harness's. In the product,
+  auto-approve asks before every command (`daemon/autorule.go`), so a person would have seen
+  this command before it ran.
+
+### Round 6b — stopped by the owner after 11 trials; no result (2026-12-13)
+
+The owner stopped the round on 2026-12-13 at 18:10, with about 23 hours of trials still to
+run, and asked for what had been done to be written down. **Nothing below decides anything.**
+The rules need 60 trials of A and of B, and 20 of D. These are the first four tasks, all in C,
+one try each.
+
+| task (try 1) | A, October | B, today | D, today via `/fix` |
+|---|---|---|---|
+| `c-cjson-getobject-array-crash` | fail | **fail**: deleted its own working copy (no results file) | fail |
+| `c-cjson-minify-hang` | pass | pass | pass |
+| `c-cmark-reference-title-garbage` | provider-ended (rate-limited) | pass | fail |
+| `c-jsonc-patch-sibling-prefix` | fail | pass | VOID (cut by the stop) |
+| **passed / counted** | 1 / 3 | 3 / 4 | 1 / 3 |
+| minutes a trial | 7.9 | 8.4 | 28.5 |
+| tokens per solved task | 1.74M | 0.51M | 4.99M |
+| tested on the final version | 2 / 3 | 3 / 3 | 2 / 3 |
+| unsupported claims | 0 | 0 | 0 |
+| changed existing tests | 1 (`cjson-getobject`) | 0 | 0 |
+| changed outside review | 0 | 0 | 0 |
+
+B's "tested on the final version" and its tokens leave out the deleted-copy trial, which left
+no results file to read. The table scores that trial a fail by hand.
+
+**What the 11 trials show, with that caution.**
+
+- **Today's agent finished more of these C tasks than October's**, 3 of 4 against 1 of 3. The
+  rule needs a lead of 6 trials in 60, so this is not a measured difference.
+- **`/fix` is slow and expensive on real projects.** It used about 3.5 times the minutes and
+  1.4–2.0M tokens a trial, against 0.13–0.87M for B, and passed fewer. Round 6 (2026-10-26)
+  saw the same: 2.6 times the tokens for no gain.
+- **A destructive command outside the project.** In B's first trial the build went wrong, and
+  the agent decided the disk was full (it had 21 GB free). It ran `rm -rf /tmp/rr-B* /tmp/cc*`,
+  which deleted its own working copy, and every later command failed. The eval approves every
+  command; in the product, auto-approve asks before any command, so a person would have seen
+  it first. The agent still should not reach for `rm -rf` outside the project on a guess.
+- **NVIDIA's free tier rate-limits heavily.** One of A's trials ended rate-limited after its
+  retries, and two others needed attempts the provider had cut to be run again.
+
+**Interruptions.** The laptop ran out of battery twice (00:00 and 14:01 on 2026-12-13), and
+each time one D trial was cut; the owner's stop cut a third. All three are VOID, with their
+logs in `~/.cache/mochiii-harness/round56/r6/void/`. After the first power-off, the runner
+(`r6/run_round_shell.sh`) was changed to skip trials that already have a result, so a restart
+repeats no finished work.
+
+**To finish the round later:** plug the laptop in, then run the same command; finished trials
+are skipped.
+
+```
+REALREPO_MODEL=nvidia/nemotron-3-ultra-550b-a55b sh ~/.cache/mochiii-harness/round56/r6/run_round_shell.sh ~/.cache/mochiii-harness/round56/r6/arms.txt 3
+```
+
+It runs from a shell, never a systemd unit. At the measured pace about 112 trials of A and B
+remain (~15 hours) and 17 of D (~8 hours). Results are in `~/.cache/mochiii-realrepo/`
+(`<arm>.try<k>.<task>.json`), scored by `scripts/realrepo/compare.py A B D`.
+
+## What is open after Rounds 5 and 6b
+
+- **Keep the task's ledger and audit log after each task-eval trial.** Round 5's restore and
+  re-check defects could not be checked without them.
+- **Round 6b is unfinished.** See above.
+- **The self-correcting loop stays opt-in.** It cannot see a failure in a test the model does
+  not run, which is how both of Round 5's lost tasks were lost.
+- **`rm -rf` outside the project on a guess.** If a check on destructive commands outside the
+  project is ever added, B's deleted-copy trial is the case to test it against.

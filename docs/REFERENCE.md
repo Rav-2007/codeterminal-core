@@ -601,7 +601,7 @@ commands send a mode the daemon enforces ([Long tasks](#long-tasks)).
 /agent check           # TUI: check again what the model in use can do
 /web on                # TUI: let those tools reach the internet (off until turned on)
 /connect show          # which key is in force (masked — never the key itself)
-/connect forget        # remove the stored key
+/connect forget        # remove the stored key · /connect backup <provider>: a second key, asked only when the first can't answer (show, forget; PROVIDER_FALLBACK.md)
 
 /mcp                   # (TUI) a panel of your MCP servers: paste JSON to add, fix, pause, remove
 /mcp-server            # the tools the running daemon offers, and its MCP servers
@@ -636,8 +636,8 @@ commands send a mode the daemon enforces ([Long tasks](#long-tasks)).
 /remember tests here are run with make check   # (TUI) keep a rule for this project
 /rules                 # (TUI) the saved rules, numbered, and the file they are kept in
 /forget 2              # (TUI) remove rule 2
-/instructions          # (TUI) this project's MOCHIII.md, or a way to write one
-/commands              # (TUI) your own commands from .md files, and this project's
+/instructions          # this project's MOCHIII.md, or a way to write one
+/commands              # your own commands from .md files, and this project's
 /github                # (TUI) Mochiii's GitHub account and this project's repository; /github connect
 /issue 104             # (TUI) an issue and its comments, attached to your next question
 /pr 31 log             # (TUI) why a pull request's CI failed, attached to your next question
@@ -1451,8 +1451,8 @@ first three.
   be cut to its first bytes. It is now digested in every mode: its start, every
   line that reports a failure, and its end.
 - **More test runners, only where confined.** List them in
-  `mcp.builtin.extra_programs`, for example `["pytest", "node"]`. They run only
-  on a host whose commands are sandboxed. Shells and the like are refused.
+  `mcp.builtin.extra_programs`, for example `["pytest", "node"]`; a skill with `.py` or `.js`
+  scripts adds `python3` or `node`. They run only where commands are sandboxed. Shells and the like are refused.
 
 ```jsonc
 "budget": {
@@ -1487,8 +1487,8 @@ History sent to the model is re-validated and capped server-side: `user` and
 final prompt. Retrieved context always lands in the final user message.
 
 **Older messages are summarised, not dropped.** The model is given at most 12
-messages and 256 KB of the conversation — and, for a model whose context window
-is known and small (a local model, mostly), about half of that window. Past that
+messages and 256 KB of the conversation (up to 240 and 70% of the window for one
+known to be large), and for a small known window (a local model) about half. Past that
 point the terminal's older messages are *folded*: the chat's own model writes
 them into one summary, which keeps what the user asked for and decided in their
 own words, the newest four messages stay word for word, and from then on the
@@ -1523,8 +1523,8 @@ is an instruction. A summary is kept to about four times the length asked for, w
 any protected tag (`<user_rules>`, `<user_request>`, …) neutralised, and the user's
 messages are scrubbed of secrets on the way in, as everything sent is.
 
-The folded messages are deleted from the daemon's chat store, so it does not
-grow with a long chat (twenty 5 KB answers: 84 KB on disk folded, 268 KB not). A
+The folded messages leave the chat store, which does not grow with a long chat
+(twenty 5 KB answers: 84 KB folded, 268 KB not); `/rewind` reads them from a compressed copy (REWIND.md). A
 chat you **saved** keeps its full copy: the copy is brought up to date before
 anything is folded away, and saving again extends the same copy — the summary is
 never written into it. A chat you save only **after** it folded is saved from what
@@ -1631,12 +1631,12 @@ With no `MOCHIII.md`, `/instructions` opens a panel: **w** writes it in a box
 box from the project's `CLAUDE.md`, `AGENTS.md`, `.cursorrules` or
 `.github/copilot-instructions.md` when there is one.
 
-- **Asked once per project, at the first question.** A repository you clone can
-  bring a `MOCHIII.md` with it, so the file is not used until you say so: the
-  first question waits for `y` (use it from now on), `v` (show it first) or `n`
-  (not here). The answer is kept outside the project, in your state folder, where
-  a repository cannot answer it in advance. A file you write or draft through
-  `/instructions` is in use at once.
+- **Asked once per project, at the first question.** A cloned repository can
+  bring a `MOCHIII.md`, so it is not used until you say so: the first question
+  waits for `y` (use it), `v` (show it first) or `n` (not here); VS Code asks in
+  a dialog. The answer is kept outside the project, in your state folder, where a
+  repository cannot answer it in advance, and holds for both clients. A file you
+  write or draft through `/instructions` is in use at once.
 - **A change is said once.** After a yes, a change made outside Mochiii (a pull,
   an editor) is used, and the next question says so: `MOCHIII.md changed since
   you last saw it (+12 lines) — /instructions to read it`.
@@ -1658,16 +1658,16 @@ box from the project's `CLAUDE.md`, `AGENTS.md`, `.cursorrules` or
   no command and reaches no network.
 
 A trusted `MOCHIII.md` applies to the VS Code panel's turns too, because the
-daemon adds it; asking, the change line and `/instructions` are in the terminal
-only for now.
+daemon adds it; the panel asks the same question in a dialog, says a change
+once, and has `/instructions`.
 
 ### Your own commands
 
-A command is a Markdown file whose body is the prompt it sends. A project's
-live in `.mochiii/commands/`, and yours in `~/.mochiii/commands/` (every
-project). The file's name is the command's: `fix-lint.md` is `/fix-lint`, and a
-folder is a prefix (`db/migrate.md` is `/db:migrate`). Names use `a-z`, `0-9`,
-`-` and `_`.
+A command is a Markdown file whose body is the prompt it sends, in the terminal
+and the VS Code panel alike. A project's live in `.mochiii/commands/`, and yours
+in `~/.mochiii/commands/` (every project). The file's name is the command's:
+`fix-lint.md` is `/fix-lint`, and a folder is a prefix (`db/migrate.md` is
+`/db:migrate`). Names use `a-z`, `0-9`, `-` and `_`.
 
 ```text
 ---
@@ -2060,8 +2060,8 @@ questions, newest first. Choose one with enter, then:
 
 The files are what Mochiii's review applied (restored, or removed if the edit
 made them), and what the agent deleted or moved for this chat. A file changed
-since is never overwritten; it is named and left as it is. Changes made outside
-review (a command's own writes, git, your editing) are not undone. The chosen
+since is never overwritten; it is named and left as it is. What a git or installer
+command changed in the project comes back too; git's history and your own editing do not. The chosen
 question comes back to the prompt.
 
 `/undo` puts back the files the last answer changed and keeps the conversation.
@@ -2078,10 +2078,32 @@ or `xclip` installed). Each shows as a chip above the prompt, at most 4; backspa
 prompt removes the last. The question is sent as `[image 1: error.png] …`, and the line under it
 says what went or why not.
 
-The daemon reads each picture: PNG, JPEG or GIF, at most 20 MB and 50 megapixels (checked
+The daemon reads each picture: PNG, JPEG, GIF or WebP, at most 20 MB and 50 megapixels (checked
 before decoding), not from a credential location, and in the project only through the gate
 `read_file` uses. It scales it to at most 1568 px and encodes it again, which drops EXIF and
 GPS. A model that refuses images is remembered, and a question with one to it then stops before
-anything is sent: choose another with `/model`. `/team` and long tasks take no pictures. Pictures
+anything is sent: choose another with `/model`. `/team` phases and long-task segments each carry them. Pictures
 go to the provider as they are; the secret scrubber reads text, not pictures. Design:
 [`IMAGES.md`](IMAGES.md).
+
+## Keeping an MCP server running between messages
+
+Every MCP server starts at the top of a request and stops at its end. A browser
+server then loses its page between "open the site" and "click login". For a
+server you added, you can keep it running between the messages of one chat:
+
+```text
+/mcp-server keep browser       # keep it running in this chat
+/mcp-server keep browser off   # start it fresh for each request again
+/mcp-server                    # its line says "· kept running · idle 3 min"
+```
+
+The same command works in the terminal and in VS Code. It stops when you start
+a new chat, open or rewind to another, change or remove the server, when the
+daemon stops, or after 15 minutes unused (`mcp.keep_idle_minutes`, 1 to 120);
+quitting the client leaves it to the last two. At most 4
+servers are kept at once. Plan mode never uses a kept server, every call still
+asks as before, and a project's `.mcp.json` cannot keep a server running. Text
+a page gave the server in one message is still there in the next. The design
+and its threat rows are in `docs/MCP_KEEP_RUNNING_DESIGN.md`.
+

@@ -86,6 +86,7 @@ func (s *Server) mcpResult(ctx context.Context, req protocol.MCPRequest) protoco
 	switch req.Action {
 	case protocol.MCPActionUpdate, protocol.MCPActionEnable, protocol.MCPActionDisable, protocol.MCPActionRemove:
 		s.mcpStates.forget(strings.TrimSpace(req.Name))
+		s.stopKept(req.Name, "the user ran /mcp-server "+req.Action+" on it") // its block or its place changed (mcpkeep.go)
 	}
 
 	switch req.Action {
@@ -122,11 +123,14 @@ func (s *Server) mcpResult(ctx context.Context, req protocol.MCPRequest) protoco
 		return s.mcpApprove(req, protocol.MCPApprovalApproved)
 	case protocol.MCPActionReject:
 		return s.mcpApprove(req, protocol.MCPApprovalRejected)
+	case protocol.MCPActionKeep, protocol.MCPActionKeepOff:
+		return s.mcpKeepAction(req, req.Action == protocol.MCPActionKeep)
 	}
 	return protocol.MCPResponse{Error: fmt.Sprintf("unknown mcp action %q; the actions are %s", truncateForClient(req.Action, 32),
 		strings.Join([]string{protocol.MCPActionList, protocol.MCPActionServers, protocol.MCPActionTools, protocol.MCPActionAdd,
 			protocol.MCPActionUpdate, protocol.MCPActionRemove, protocol.MCPActionEnable, protocol.MCPActionDisable,
-			protocol.MCPActionSetEnv, protocol.MCPActionCheck, protocol.MCPActionGet, protocol.MCPActionAddJSON}, ", "))}
+			protocol.MCPActionSetEnv, protocol.MCPActionCheck, protocol.MCPActionGet, protocol.MCPActionAddJSON,
+			protocol.MCPActionKeep, protocol.MCPActionKeepOff}, ", "))}
 }
 
 // mcpList reports the tools this daemon would offer the model on its next
@@ -245,7 +249,11 @@ func (s *Server) serverInfos(cfg *Config) []protocol.MCPServerInfo {
 		if srv.project != "" {
 			info.Approval, info.Digest, info.ProjectFile = srv.approval, srv.digest, srv.project
 		}
-		info.StatusLine = mcpStatusLine(info)
+		if srv.KeepRunning && !srv.remote() && srv.project == "" {
+			running, idle := s.mcpKeep.status(name)
+			info.KeepRunning, info.Kept, info.KeptIdleSeconds = true, running, int(idle/time.Second)
+		}
+		info.StatusLine = mcpStatusLine(info) + keptNote(info) // mcpkeep.go
 		out = append(out, info)
 	}
 	return out
@@ -431,7 +439,7 @@ func (s *Server) mcpStoreBlockWith(ctx context.Context, name string, srv MCPServ
 	case !exists && replace:
 		return protocol.MCPResponse{Error: fmt.Sprintf("no server named %s has been added; /mcp-server lists them", name)}
 	}
-	srv.Disabled = old.Disabled
+	srv.Disabled, srv.KeepRunning = old.Disabled, old.KeepRunning
 	// An update that does not say which variables are optional -- the edit
 	// form, which has no such field -- keeps what the server was added with,
 	// for the names it still reads. Otherwise editing a catalog server's

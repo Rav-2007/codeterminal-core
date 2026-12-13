@@ -126,6 +126,12 @@ export interface HandshakeResponse {
    * Absent from a daemon older than the list, which then has none of them.
    */
   features?: string[];
+  /**
+   * This project's MOCHIII.md and the answer about it (protocol.InstructionsState),
+   * sent only to a client that declared CAP_INSTRUCTIONS, and only when there is
+   * a file, an answer or a skill to report.
+   */
+  instructions?: InstructionsState;
 }
 
 /** protocol.ConnectRequest. The key crosses the local, peer-authenticated socket and nothing else. */
@@ -141,7 +147,19 @@ export interface ConnectRequest {
   // the daemon's own default, saved beside the key in force when there is one.
   choose_model?: string;
   clear_model?: boolean;
+  // The request is about the BACKUP key (protocol.ConnectRequest.Backup): asked
+  // only when the provider in use cannot answer. Sent only to a daemon naming
+  // FEATURE_BACKUP_KEY (sendConnect).
+  backup?: boolean;
 }
+
+/** protocol.FeatureBackupKey: the daemon keeps a backup key. */
+export const FEATURE_BACKUP_KEY = 'backup_key';
+
+/** The terminal's errDaemonPredatesBackup. */
+export const DAEMON_PREDATES_BACKUP =
+  'the Mochiii service answering here predates the backup key, so nothing was sent and the key in use is ' +
+  'unchanged -- restart it: run "Mochiii: Restart Daemon"';
 
 /** protocol.ConnectResponse. masked_key is the only form of the key that comes back. */
 export interface ConnectResponse {
@@ -167,6 +185,8 @@ export interface ConnectResponse {
   active_masked_key?: string;
   model_slug?: string;
   model_saved?: boolean;
+  /** Set when the answer is about the backup key (ConnectRequest.backup). */
+  backup?: boolean;
 }
 
 /** protocol.SpendMeter: one limit, what has been spent and what may be. */
@@ -185,12 +205,36 @@ export interface SpendStatus {
   reached?: boolean;
 }
 
+/** protocol.TaskStatus: a daemon long task's progress (daemon/longtask.go). */
+export interface TaskStatus {
+  id: string;
+  mode: string;
+  goal?: string;
+  state: string;
+  segment: number;
+  calls: number;
+  max_calls: number;
+  usd: number;
+  max_usd: number;
+  seconds: number;
+  max_seconds: number;
+  files_changed?: number;
+  findings?: number;
+  last_check?: string;
+  last_check_passed?: boolean;
+  last_check_stale?: boolean;
+  detail?: string;
+  judge?: string;
+}
+
 /** The spend limits feature (protocol.FeatureSpendLimits). */
 export const FEATURE_SPEND_LIMITS = 'spend_limits';
 
 export interface PromptRequest {
   protocol_version: number;
   session?: string;
+  /** This chat (protocol.PromptRequest.Conversation): a server kept running is lent only to its turns. */
+  conversation?: string;
   prompt: string;
   workspace?: string;
   history?: Turn[];
@@ -233,6 +277,11 @@ export interface PromptRequest {
   chat_revision?: string;
   /** Command output sent with this one question (protocol.PromptRequest.Attached). */
   attached?: AttachedOutput[];
+  /** A daemon long task to act on (protocol.PromptRequest.Task) and what to do with it. */
+  task?: string;
+  task_action?: string;
+  /** The skill the user ran for this question (protocol.PromptExtras.Skill, /skills <name> <request>). */
+  skill?: string;
 }
 
 // WorkingCopyInfo mirrors protocol.WorkingCopyInfo: the agent's last check of its changes in the turn's
@@ -369,6 +418,15 @@ export interface TokenResponse {
   // to it first -- in which case this panel no longer shows the chat as it is.
   chat_revision?: string;
   chat_behind?: boolean;
+  // spend, on the final done of a turn that reached the model: where this
+  // session and this day stand against their limits (protocol.SpendStatus).
+  spend?: SpendStatus;
+  // stopped_usage: the bills of turns the user stopped since the last done,
+  // oldest first (protocol.TokenResponse.StoppedUsage).
+  stopped_usage?: TurnUsage[];
+  // task_status: a daemon long task's progress (/hunt), as each segment starts
+  // and once before the done (protocol.TaskStatus).
+  task_status?: TaskStatus;
   grounding?: GroundingInfo;
   // history mirrors protocol.TokenResponse.History (HistoryInfo): what the
   // daemon did with the conversation turns this client sent. Rides on the same
@@ -1070,6 +1128,12 @@ export interface StreamHandlers {
   // CAP_TOOL_APPROVAL at handshake -- the promise and the ability to keep it
   // are the same fact, so they cannot drift apart.
   onToolApproval?: (req: ToolApprovalRequest, respond: (decision: string, auto?: boolean) => void) => void;
+  /**
+   * This project's MOCHIII.md as the turn's handshake found it. Providing it
+   * declares CAP_INSTRUCTIONS: a caller that can say the file changed gets the
+   * state, and one that cannot does not ask for it (instructionsCommands.ts).
+   */
+  onInstructions?: (state: InstructionsState) => void;
   // onChatRevision fires just before onDone with where the shared chat stands
   // after this turn (TokenResponse.chat_revision/chat_behind).
   onChatRevision?: (revision: string, behind: boolean) => void;
@@ -1078,6 +1142,12 @@ export interface StreamHandlers {
   // it belongs to. Absent on any turn that did not reach a model, so a client
   // must keep showing the previous turn's figure rather than zeroing.
   onUsage?: (usage: TurnUsage) => void;
+  // onSpend: where the session and the day stand, on the final done.
+  onSpend?: (spend: SpendStatus) => void;
+  // onStoppedUsage: the bills of turns stopped since the last done.
+  onStoppedUsage?: (stopped: TurnUsage[]) => void;
+  // onTaskStatus: a daemon long task's progress (/hunt).
+  onTaskStatus?: (status: TaskStatus) => void;
   onDone?: () => void;
   onError?: (err: Error) => void;
 }
@@ -1148,17 +1218,29 @@ export async function streamPrompt(
     specGrants?: string[];
     reasoningEffort?: string;
     chatRevision?: string;
-    // Names one task, so its spend can be read while it runs (protocol Session).
+    // Names this run of the client (spendCommands.ts CLIENT_SESSION): the
+    // session the daemon counts against its limit (protocol Session).
     session?: string;
+    // This chat (spendCommands.ts newConversationId): a server the user keeps
+    // running between messages is lent only to its turns (protocol Conversation).
+    conversation?: string;
     // Command output sent with this one question (protocol.AttachedOutput):
     // what /issue and /pr showed, once.
     attached?: AttachedOutput[];
+    // A daemon long task to resume (/hunt's Resume): its id and the action.
+    task?: string;
+    taskAction?: string;
+    // The skill /skills <name> <request> ran (protocol.PromptExtras.Skill).
+    skill?: string;
   }
 ): Promise<void> {
   // The capability is derived from the handler, not passed in: a caller that
   // can render an approval provides one, and a caller that cannot does not, so
   // there is no way to declare the promise without the means to keep it.
   const capabilities = handlers.onToolApproval ? [CAP_TOOL_APPROVAL] : [];
+  if (handlers.onInstructions) {
+    capabilities.push(CAP_INSTRUCTIONS);
+  }
 
   let conn: DaemonConnection;
   try {
@@ -1170,7 +1252,7 @@ export async function streamPrompt(
     // model is in force is the daemon's to say, at the handshake, so the
     // question is asked again declaring it -- as the terminal's
     // connectWithPolicy does.
-    if (capabilities.length > 0 && (conn.handshake.features ?? []).includes(FEATURE_LOCAL_IN_FORCE)) {
+    if (handlers.onToolApproval && (conn.handshake.features ?? []).includes(FEATURE_LOCAL_IN_FORCE)) {
       conn.socket.destroy();
       conn = await connectToDaemon(clientName, signal, [...capabilities, CAP_NO_NETWORK_TOOLS]);
     }
@@ -1185,6 +1267,9 @@ export async function streamPrompt(
   if (signal.aborted) {
     socket.destroy();
     return;
+  }
+  if (conn.handshake.instructions) {
+    handlers.onInstructions?.(conn.handshake.instructions);
   }
 
   let finished = false;
@@ -1266,6 +1351,9 @@ export async function streamPrompt(
     if (tok.tasks) {
       handlers.onTasks?.(tok.tasks);
     }
+    if (tok.task_status) {
+      handlers.onTaskStatus?.(tok.task_status);
+    }
     if (tok.tool_approval) {
       approvalsOpen++;
       askForApproval(socket, tok.tool_approval, handlers, () => finished, () => {
@@ -1308,8 +1396,14 @@ export async function streamPrompt(
       // The measured bill, before the done that re-enables input: the context
       // meter should already be showing the real figure by the time the user can
       // click it, not update a frame later.
+      if (tok.stopped_usage && tok.stopped_usage.length > 0) {
+        handlers.onStoppedUsage?.(tok.stopped_usage);
+      }
       if (tok.usage) {
         handlers.onUsage?.(tok.usage);
+      }
+      if (tok.spend) {
+        handlers.onSpend?.(tok.spend);
       }
       handlers.onDone?.();
       socket.destroy();
@@ -1379,6 +1473,9 @@ export async function streamPrompt(
   if (opts?.session) {
     req.session = opts.session;
   }
+  if (opts?.conversation) {
+    req.conversation = opts.conversation;
+  }
   if (opts?.attached && opts.attached.length > 0) {
     // A daemon without the feature ignores the field, and the line "sent with
     // this question" would be false: say so instead (the terminal's
@@ -1388,6 +1485,13 @@ export async function streamPrompt(
     } else {
       handlers.onAttachedNotSent?.(opts.attached.map((a) => a.command).join(' and '));
     }
+  }
+  if (opts?.task) {
+    req.task = opts.task;
+    req.task_action = opts.taskAction || undefined;
+  }
+  if (opts?.skill) {
+    req.skill = opts.skill;
   }
   writeLine(socket, req);
   armSilence();
@@ -1769,7 +1873,13 @@ export async function sendConnect(
   clientName: string,
   req: Omit<ConnectRequest, 'protocol_version' | 'connect'>,
 ): Promise<ConnectResponse> {
-  const { socket } = await connectToDaemon(clientName);
+  const { socket, handshake } = await connectToDaemon(clientName);
+  // A backup key goes only to a daemon that keeps one: an older daemon ignores
+  // `backup` and would take the key as the key in use, replacing it.
+  if (req.backup && !(handshake.features ?? []).includes(FEATURE_BACKUP_KEY)) {
+    socket.destroy();
+    throw new Error(DAEMON_PREDATES_BACKUP);
+  }
   return new Promise((resolve, reject) => {
     let settled = false;
     const decoder = new LineDecoder((obj) => {
@@ -1843,7 +1953,14 @@ export interface MCPServerInfo {
   approval?: string;
   digest?: string;
   project_file?: string;
+  /** FEATURE_MCP_KEEP: kept running between a chat's messages; a copy runs now, idle this long. */
+  keep_running?: boolean;
+  kept?: boolean;
+  kept_idle_seconds?: number;
 }
+
+/** protocol.FeatureMCPKeep: the keep and keep_off actions (/mcp-server keep). */
+export const FEATURE_MCP_KEEP = 'mcp_keep';
 
 export const MCP_STATE_NEEDS_AUTH = 'needs_auth';
 /** protocol.FeatureMCPOAuth: sign in to a remote server in the browser. */
@@ -1888,7 +2005,9 @@ export type MCPAction =
   | 'auth_cancel'
   | 'sign_out'
   | 'approve'
-  | 'reject';
+  | 'reject'
+  | 'keep'
+  | 'keep_off';
 
 /** protocol.MCPRequest. */
 export interface MCPRequest {
@@ -2019,7 +2138,7 @@ export async function daemonInfo(clientName: string): Promise<{ version: string;
 // spendStatus asks for the spend limits (PromptRequest.budget_action
 // "status"); it calls no model. undefined when the daemon has no limits to
 // report (it predates them, or spend tracking is off).
-export async function spendStatus(clientName: string, session = ''): Promise<SpendStatus | undefined> {
+export async function spendStatus(clientName: string, session = '', action: 'status' | 'more' = 'status'): Promise<SpendStatus | undefined> {
   const { socket, handshake } = await connectToDaemon(clientName);
   if (!(handshake.features ?? []).includes(FEATURE_SPEND_LIMITS)) {
     socket.destroy();
@@ -2053,7 +2172,7 @@ export async function spendStatus(clientName: string, session = ''): Promise<Spe
         reject(new Error('daemon closed before answering the spend request'));
       }
     });
-    writeLine(socket, { protocol_version: PROTOCOL_VERSION, prompt: '', budget_action: 'status', ...(session ? { session } : {}) });
+    writeLine(socket, { protocol_version: PROTOCOL_VERSION, prompt: '', budget_action: action, ...(session ? { session } : {}) });
   });
 }
 
@@ -2125,6 +2244,79 @@ export async function sendGitHub(clientName: string, req: GitHubRequest): Promis
   });
 }
 
+// THE RULES THE USER SAVES FOR THIS PROJECT (protocol/rules.go): kept by the
+// daemon for every client, so a rule saved here holds in the terminal too.
+export const FEATURE_RULES = 'rules';
+
+export interface RulesRequest {
+  action: 'list' | 'add' | 'remove';
+  text?: string;
+  number?: number;
+}
+
+export interface RulesResponse {
+  rules?: string[];
+  removed?: string;
+  unused?: number;
+  path?: string;
+  error?: string;
+}
+
+// The terminal's errDaemonPredatesRules, with this client's way to restart.
+export const DAEMON_PREDATES_RULES =
+  'the running daemon is older than this client and cannot keep rules -- restart it: run "Mochiii: Restart Daemon"';
+
+// sendRules asks the daemon to list, add or remove a rule, and returns its
+// answer: the rules as they now stand. It calls no model.
+export async function sendRules(clientName: string, req: RulesRequest): Promise<RulesResponse> {
+  const { socket, handshake } = await connectToDaemon(clientName);
+  if (!(handshake.features ?? []).includes(FEATURE_RULES)) {
+    socket.destroy();
+    throw new Error(DAEMON_PREDATES_RULES);
+  }
+  return new Promise((resolve, reject) => {
+    let settled = false;
+    const decoder = new LineDecoder((obj) => {
+      if (settled) {
+        return;
+      }
+      settled = true;
+      socket.destroy();
+      resolve(obj as RulesResponse);
+    });
+    socket.on('data', (chunk: Buffer) => decoder.feed(chunk));
+    socket.once('error', (err) => {
+      if (!settled) {
+        settled = true;
+        reject(err);
+      }
+    });
+    socket.once('close', () => {
+      if (!settled) {
+        settled = true;
+        reject(new Error('daemon closed before answering the rules request'));
+      }
+    });
+    writeLine(socket, { protocol_version: PROTOCOL_VERSION, rules: true, ...req });
+  });
+}
+
+// sendBudget is the terminal's sendBudget (clients/tui/budget.go): where the
+// limits stand, or another allotment of one that is near. It calls no model,
+// and it names session, so the daemon answers for this run as well as the day.
+export async function sendBudget(clientName: string, session: string, action: 'status' | 'more'): Promise<SpendStatus> {
+  const { handshake, socket } = await connectToDaemon(clientName);
+  socket.destroy();
+  if (!(handshake.features ?? []).includes(FEATURE_SPEND_LIMITS)) {
+    throw new Error('the running daemon is older than /budget -- restart it: run "Mochiii: Restart Daemon"');
+  }
+  const st = await spendStatus(clientName, session, action);
+  if (!st) {
+    throw new Error('the daemon answered without the limits');
+  }
+  return st;
+}
+
 // preflightSession is preflightHandshake plus the daemon's needs_api_key, which
 // the panel uses to ask for a key when the first question is sent rather than
 // letting that question fail.
@@ -2144,4 +2336,137 @@ export async function preflightHandshake(clientName: string): Promise<Turn[]> {
   const { socket, handshake } = await connectToDaemon(clientName);
   socket.destroy();
   return handshake.persisted_history ?? [];
+}
+
+// THIS PROJECT'S INSTRUCTIONS: MOCHIII.md (protocol/instructions.go). The daemon
+// reads, bounds, scrubs and fences the file and keeps the answer about it; this
+// client only asks and shows (instructionsCommands.ts, instructionsGate.ts).
+export const FEATURE_PROJECT_INSTRUCTIONS = 'project_instructions';
+export const CAP_INSTRUCTIONS = 'instructions';
+export const INSTRUCTIONS_FILE = 'MOCHIII.md';
+export const PROJECT_COMMANDS_DIR = '.mochiii/commands';
+export const PROJECT_SKILLS_DIR = '.mochiii/skills';
+/** protocol.InstructionsDraftMode: the turn that drafts MOCHIII.md from the code. */
+export const INSTRUCTIONS_DRAFT_MODE = 'instructions';
+
+/** protocol.InstructionsState. */
+export interface InstructionsState {
+  file?: string;
+  exists?: boolean;
+  bytes?: number;
+  lines?: number;
+  truncated?: boolean;
+  decided?: boolean;
+  trusted?: boolean;
+  changed?: boolean;
+  lines_seen?: number;
+  unreadable?: string;
+  skills?: number;
+  skills_changed?: string[];
+}
+
+/** protocol.InstructionsRequest's action and text. */
+export interface InstructionsRequest {
+  action: 'state' | 'trust' | 'distrust' | 'seen' | 'write' | 'append' | 'view' | 'import' | 'skills' | 'skill_fetch';
+  text?: string;
+}
+
+/** protocol.FeatureSkills: the daemon reads skills, lists and fetches them, and takes a skill with a question. */
+export const FEATURE_SKILLS = 'skills';
+
+/** protocol.SkillInfo: one skill as /skills shows it. */
+export interface SkillInfo {
+  name: string;
+  /** "yours" (~/.mochiii/skills) or "project". */
+  source: string;
+  description?: string;
+  allowed_tools?: string[];
+  notes?: string[];
+  in_use?: boolean;
+  truncated?: boolean;
+  /** The files run_skill_script can run, as the daemon decides it. */
+  scripts?: string[];
+  /** Why a folder is not used at all. */
+  problem?: string;
+}
+
+/** protocol.SkillFile: one fetched file; data is Go's []byte, so base64. */
+export interface SkillFile {
+  path: string;
+  data?: string;
+}
+
+/** protocol.SkillFetch: a skill fetched for /skills add, read by the daemon's parser. */
+export interface SkillFetch {
+  from: string;
+  info: SkillInfo;
+  files?: SkillFile[];
+  skipped?: string[];
+  folders?: string[];
+}
+
+/** protocol.InstructionsResponse. */
+export interface InstructionsResponse extends InstructionsState {
+  preview?: string;
+  text?: string;
+  source?: string;
+  importable?: string;
+  backup_dir?: string;
+  /** Answers 'skills'. */
+  skill_list?: SkillInfo[];
+  /** Answers 'skill_fetch'. */
+  fetched?: SkillFetch;
+  error?: string;
+}
+
+// daemonHasFeature reports whether the daemon answering here offers feature in
+// its handshake (FEATURE_SKILLS, say); false when there is none to ask.
+export async function daemonHasFeature(clientName: string, feature: string): Promise<boolean> {
+  try {
+    const { socket, handshake } = await connectToDaemon(clientName);
+    socket.destroy();
+    return (handshake.features ?? []).includes(feature);
+  } catch {
+    return false;
+  }
+}
+
+// The terminal's errDaemonPredatesInstructions, with this client's way to restart.
+export const DAEMON_PREDATES_INSTRUCTIONS =
+  'the running daemon is older than this client and cannot use ' + INSTRUCTIONS_FILE +
+  ' -- restart it: run "Mochiii: Restart Daemon"';
+
+// sendInstructions asks the daemon about this project's MOCHIII.md, or to change
+// the answer about it, and returns its answer. It calls no model.
+export async function sendInstructions(clientName: string, req: InstructionsRequest): Promise<InstructionsResponse> {
+  const { socket, handshake } = await connectToDaemon(clientName);
+  if (!(handshake.features ?? []).includes(FEATURE_PROJECT_INSTRUCTIONS)) {
+    socket.destroy();
+    throw new Error(DAEMON_PREDATES_INSTRUCTIONS);
+  }
+  return new Promise((resolve, reject) => {
+    let settled = false;
+    const decoder = new LineDecoder((obj) => {
+      if (settled) {
+        return;
+      }
+      settled = true;
+      socket.destroy();
+      resolve(obj as InstructionsResponse);
+    });
+    socket.on('data', (chunk: Buffer) => decoder.feed(chunk));
+    socket.once('error', (err) => {
+      if (!settled) {
+        settled = true;
+        reject(err);
+      }
+    });
+    socket.once('close', () => {
+      if (!settled) {
+        settled = true;
+        reject(new Error('daemon closed before answering the instructions request'));
+      }
+    });
+    writeLine(socket, { protocol_version: PROTOCOL_VERSION, instructions: true, ...req });
+  });
 }

@@ -263,7 +263,7 @@ func (s *Server) buildRegistryFrom(ctx context.Context, cfg *Config, logger *log
 				return
 			}
 			// In a folder of its own, or not at all (mcpstartdir.go).
-			var client *mcp.StdioClient
+			var client mcp.Client
 			dir, err := s.serverStartDir(name, srv)
 			if err != nil {
 				// The server's tools are gone for this turn, which is what a
@@ -277,7 +277,7 @@ func (s *Server) buildRegistryFrom(ctx context.Context, cfg *Config, logger *log
 				// Its ${VAR}s filled in, and the keys the user gave for its
 				// variables (mcpexpand.go, mcpenv.go).
 				lc.Args, lc.EnvAllow, lc.EnvValues = s.expandedLaunch(name, srv)
-				client, err = mcp.Connect(ctx, lc)
+				client, err = s.connectStdio(ctx, cfg, name, srv, lc, logger) // or the chat's kept copy (mcpkeep.go)
 			}
 			var c mcp.Client
 			if err == nil {

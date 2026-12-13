@@ -203,6 +203,7 @@ func (m chatModel) beginConnect() (tea.Model, tea.Cmd) {
 func (m *chatModel) endConnect() {
 	m.input.SetValue("")
 	m.connectBase = ""
+	m.connectBackup = false
 	m.githubTokenEntry = false
 	m.input.EchoMode = textinput.EchoNormal
 	m.input.Placeholder = defaultInputPlaceholder
@@ -236,7 +237,7 @@ func (m chatModel) handleConnectKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		key := strings.TrimSpace(m.input.Value())
 		// Read before endConnect forgets it: empty is a bare /connect, which
 		// leaves it to the daemon to tell whose key this is.
-		base := m.connectBase
+		base, backup := m.connectBase, m.connectBackup
 		inSetup := m.setup.step == setupKey
 		// In the setup an empty entry is a slip, not a way out: the screen stays
 		// and says what it is waiting for. Esc is the way out.
@@ -269,6 +270,7 @@ func (m chatModel) handleConnectKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 			Connect:         true,
 			APIKey:          key,
 			APIBase:         base,
+			Backup:          backup, // connectbackup.go
 		})
 	}
 
@@ -324,6 +326,9 @@ func formatConnectResult(msg connectResultMsg, chosen string) string {
 	r := msg.resp
 	if r.Error != "" {
 		return "connect failed: " + r.Error
+	}
+	if r.Backup {
+		return formatBackupResult(r) // connectbackup.go
 	}
 
 	var b strings.Builder
@@ -471,7 +476,7 @@ func connectWithKey(raw string) bool {
 		return false
 	}
 	_, isBase := connectBaseArg(arg)
-	return !isBase
+	return !isBase && !connectBackupArg(arg)
 }
 
 // connectBaseArg reports whether arg names where a key is to go -- a provider
