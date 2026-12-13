@@ -43,7 +43,7 @@ func Main(args []string) {
 	fullscreenFlag := fs.Bool("fullscreen", false, "draw the chat on the terminal's full screen, with no scrollback (also MOCHIII_FULLSCREEN=1)")
 	// A HEADLESS RUN (headless.go): any of these makes --prompt unattended.
 	pFlag := fs.String("p", "", "short for --prompt")
-	var hf headlessFlags
+	hf := newHeadlessFlags(fs) // registers --image (headlessattach.go)
 	fs.StringVar(&hf.allow, "allow", "", "unattended: what the run may do, comma-separated: edit, run, web, mcp:<server> (see docs/HEADLESS.md)")
 	fs.StringVar(&hf.output, "output", "", "unattended: text (the answer on stdout), json (one object at the end) or stream-json (one object per event)")
 	fs.IntVar(&hf.maxCalls, "max-calls", 0, "unattended: stop after this many tool calls (exit 5)")

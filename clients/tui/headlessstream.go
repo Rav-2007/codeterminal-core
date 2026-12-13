@@ -31,6 +31,8 @@ type streamEvent struct {
 	Phase  string               `json:"phase,omitempty"`
 	Needs  string               `json:"needs,omitempty"`
 	Task   *protocol.TaskStatus `json:"task,omitempty"`
+	// Attached is one file or picture the daemon attached, cut or refused.
+	Attached *protocol.AttachedFile `json:"attached,omitempty"`
 }
 
 // streamResult is the last line: the json output with its type.
@@ -70,6 +72,10 @@ func (s streamWriter) denied(tool, needs string) {
 }
 
 func (s streamWriter) task(st *protocol.TaskStatus) { s.line(streamEvent{Type: "task", Task: st}) }
+
+func (s streamWriter) attached(f protocol.AttachedFile) {
+	s.line(streamEvent{Type: "attached", Attached: &f})
+}
 
 func (s streamWriter) result(res headlessResult) {
 	s.line(streamResult{Type: "result", headlessResult: res})
