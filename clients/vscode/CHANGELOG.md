@@ -3,6 +3,38 @@
 All notable changes to the Mochiii extension. The extension has its own version
 number; each release also says which Mochiii release it bundles.
 
+## [1.0.2] - 2026-12-13
+
+It bundles Mochiii 1.6.2.
+
+### Before you update
+
+- **Using the terminal app too?** Update it to 1.6.2 first, then reload VS Code.
+
+### Changed
+
+- **Auto asks before commands.** Auto and the terminal's auto-approve follow one
+  rule, decided by Mochiii's background service. Auto answers the project's own
+  reading, searching and editing by itself. It asks before any command, before
+  reading or editing a file outside the project, and before changing the
+  project's `MOCHIII.md`.
+- **The terminal's commands:**
+  - `/github`, `/issue`, `/issues`, `/pr`;
+  - `/remember`, `/rules`, `/forget`;
+  - `/usage`, `/budget`, `/hunt`;
+  - `/instructions` (a project's own `MOCHIII.md`, used after your yes);
+  - `/commands` (your own slash commands from `.md` files);
+  - `/skills`;
+  - `/connect backup`.
+- **Web search and fetch** ask first in Manual.
+- **Answers are set in a book face,** EB Garamond, bundled with the extension.
+- Everything new in Mochiii 1.6.2 that runs in the background service, such as
+  pictures, `/rewind` and summarised long chats.
+
+### Fixed
+
+- The Explorer's list of secret files matches the background service's again.
+
 ## [1.0.1] - 2026-11-22
 
 The first Marketplace update since 0.1.0 (Linux) and 0.1.1 (Windows). It

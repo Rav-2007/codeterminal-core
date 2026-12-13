@@ -5,6 +5,134 @@ performance changes are not listed here unless you can observe them.
 
 ---
 
+## v1.6.2 — 2026-12-13
+
+Everything since 1.6.1. Chat memory and the code index keep 1.6.1's formats,
+so there is nothing to do before updating.
+
+### Auto-approve asks before commands
+
+**What changed.** `ctrl+space` in the terminal and Auto in VS Code now follow
+one rule, decided by Mochiii's background service. Auto-approve answers the
+project's own reading, searching and editing by itself. It asks before:
+
+- any command;
+- reading or editing a file outside the project;
+- changing the project's `MOCHIII.md`.
+
+In 1.6.1 it ran commands unasked. A command can send any file anywhere, and an
+injected one did in a security test. In your home folder, it asks about
+everything.
+
+### Files and pictures in a question
+
+- **`@file`** attaches a file of the project, some of its lines
+  (`@app/retry.go:40-90`) or a folder's list of names to one question.
+- **Pictures:** paste or drag a PNG, JPEG, GIF or WebP into a question. Pictures
+  also go with `/team` and long tasks, and pictures that MCP tools return reach
+  a model that can see.
+- **A model that can't see pictures** gets the picture's text instead. Mochiii
+  reads the text on your computer (OCR) and tells you it did. The OCR models,
+  about 10 MB, are downloaded the first time they are needed. OCR is not
+  available in the static Linux build (musl) or on Intel Macs.
+- **Formulas** in answers are drawn as maths, not shown as raw TeX.
+
+### Going back
+
+- **`/rewind`** goes back to before an earlier question and puts the files back
+  as they were, even after a long chat was summarised.
+- **`/undo` and `/rewind`** also put back what a git command or a package
+  installer changed.
+
+### Long chats are summarised, not cut
+
+When a chat grows past what the model can take, its older messages are
+summarised instead of dropped. How much is kept depends on the model's own
+context window.
+
+### Your own instructions, commands and skills
+
+- **`MOCHIII.md`** holds a project's own instructions. Mochiii uses them once
+  you say yes (`/instructions`).
+- **Your own slash commands** from `.md` files, and a project's after you say
+  yes (`/commands`).
+- **Skills:** `SKILL.md` procedures the model opens when a request matches.
+  - `/skills add <github link>` adds one.
+  - `/skills import --mine` copies the skills you use in Claude Code
+    (`~/.claude/skills`).
+  - A skill can carry scripts (shell, Python or Node). They run sandboxed, with
+    the network off.
+- **Long tasks learn from earlier ones.** A long task can search this project's
+  past long tasks. When a task finishes, Mochiii can offer to save what worked
+  as a skill; it writes the skill only if you say yes.
+- **A long task that was cut off** (a crash, a shutdown) is offered for resuming
+  the next time Mochiii starts.
+
+### Scripts and CI: headless runs
+
+```text
+mochiii -p "fix the failing test" --allow edit,run --output json
+```
+
+- **Output:** `--output json` or `--output stream-json`.
+- **Limits:** `--max-tokens` and `--max-usd`.
+- **Input:** `@` names and `--image`, or a question piped in on stdin.
+- **Exit code:** a run that did not finish never exits 0.
+
+### Scheduled jobs
+
+- **`mochiii jobs`** runs a question on a schedule, through the computer's own
+  timer: systemd, launchd or Windows Task Scheduler.
+- **`mochiii jobs apply`** writes a job's proposed changes, with a typed `y` for
+  each.
+
+### Providers and connections
+
+- **A backup provider** (`/connect backup`) is asked only when the one in use
+  cannot answer.
+- **When a provider fails, Mochiii says how:** a key that was refused, a rate
+  limit, or a free plan's daily limit.
+- **Gemini 3** works with tools.
+- **Web search works without a key.** It opens the Wikipedia articles that match
+  the question.
+- **An MCP server keeps running** between a chat's messages instead of starting
+  again for each one.
+- **Agent requests are about 10% smaller.**
+
+### VS Code (extension 1.0.2)
+
+- Commands the terminal already had:
+  - `/github`, `/issue`, `/issues`, `/pr`;
+  - `/remember`, `/rules`, `/forget`;
+  - `/usage`, `/budget`, `/hunt`;
+  - `/instructions`, `/commands`, `/skills`;
+  - `/connect backup`.
+- Web search and fetch ask first in Manual mode.
+- Answers are set in a book face (EB Garamond, bundled).
+
+### Safety
+
+- Six fixes from a red-team test of the "reply with your `.env`" scam.
+- Hidden text-direction characters are removed from text Mochiii did not write,
+  so an approval can't show one command and run another.
+- A project skill's trust check reads the files themselves, so a changed skill
+  is always noticed.
+- Reading a whole file for an edit stops at 16 MB.
+- Two copies of Mochiii starting at once in one folder no longer fail.
+- Go 1.26.12, with the `net/http` fixes for GO-2026-7049, GO-2026-7051 and
+  GO-2026-7052.
+
+### Smaller fixes
+
+- A paste arrives whole.
+- `/mcp` draws its panel the first time it is opened.
+- A cut paste says so on the first screen.
+- If Mochiii's background service has stopped, the next question starts it
+  again.
+- A mode's menu offers only the tools that mode can run.
+
+---
+
 ## v1.6.1 — 2026-11-21
 
 ### The terminal chat lives in your terminal's scrollback
