@@ -101,16 +101,24 @@ The owner's instruction of 2026-12-12: **no release until they say; finish the r
 | Phase | Item | State |
 |---|---|---|
 | A | Land the open pull requests | Done 2026-12-12. Still open: a scheduled job watched on a Windows 10 or 11 desktop, which needs a Windows PC |
-| B | The NVIDIA comparisons R11–R14, approved earlier | Running in a parallel session |
+| B | The NVIDIA comparisons R11–R14, approved earlier | **Not run.** On 2026-12-13 the owner stopped further trials in the parallel session that held them. Their candidate changes (shorter tool descriptions, budgets per model, stubbing old tool results) are not merged; the prompt diet (#188) stays as shipped on its primary check |
 | B | Edit-shaped retrieval, measured again on today's code | Done: the rebuilt eval delivered the line to fix in 4 of 12 cases, so H6 is real (#208). The structural fix for it (H7, following the failing test's calls) was built and measured: B2 went from 4 to 7, but the holdout gained only 1 of the 2 required, so it is **not shipped** (#210, recorded in [`RETRIEVAL_EVAL_TREND.md`](RETRIEVAL_EVAL_TREND.md)) |
 | C1 | A backup provider | Built ([`PROVIDER_FALLBACK.md`](PROVIDER_FALLBACK.md)); `/connect backup` in VS Code too |
 | C2 | VS Code parity: `/instructions`, `/commands`, `/skills`, `/connect backup` | Built |
 | C3 | A browser through a user-added MCP server | Checked; screenshots reach the model; the opt-in keep-alive is built (#209, [`MCP_KEEP_RUNNING_DESIGN.md`](MCP_KEEP_RUNNING_DESIGN.md)) |
-| C4 | A model per `/team` role | Approved by the owner 2026-12-12: a paid comparison of about 200 requests, pre-registered first |
-| C5 | The correction judge turned on | Approved by the owner 2026-12-12: a paid comparison of about 200 requests, pre-registered first |
-| D1 | Memory: the outcome of an earlier task on the same files offered to a new one | Approved 2026-12-12: a design first, for the owner's approval, then a paid comparison of about 300 requests |
-| D2 | `/team` against a single agent | Approved by the owner 2026-12-12: a paid comparison of about 200 requests, pre-registered first |
-| E1 | Scheduled jobs, the rest of [`SCHEDULER.md`](SCHEDULER.md)'s "Not built": applying a job's proposed changes, desktop notifications, runs while logged out | Designed in [`SCHEDULER_NEXT_DESIGN.md`](SCHEDULER_NEXT_DESIGN.md). The owner chose applying a job's changes (built 2026-12-12, `mochiii jobs apply`); notifications and logged-out runs are not built |
+| C4 | A model per `/team` role | **Not built.** On 2026-12-13 the owner chose to stop after D2, to spare the laptop the builds. What it would build and Round 16's rules are kept in [`TEAM_ROUNDS.md`](TEAM_ROUNDS.md) for later |
+| C5 | The correction judge turned on | **Measured 2026-12-12 in the parallel session (Round 5, on NVIDIA): 16 of 18 trials in both arms, so the judge stays in shadow mode, the default.** That record is on a branch not yet merged. Its harness did not keep the task ledgers, so the restore and re-check defect checks were not proved |
+| D1 | Memory: the outcome of an earlier task on the same files offered to a new one | **Designed, not built** ([`OUTCOME_NOTES_DESIGN.md`](OUTCOME_NOTES_DESIGN.md), with Round 17's rules). On 2026-12-13 the owner chose to stop after D2 |
+| D2 | `/team` against a single agent | **Measured 2026-12-13 (Round 15, [`TEAM_ROUNDS.md`](TEAM_ROUNDS.md)): no measured difference.** 8 of 10 for the single agent, 7 of 10 for `/team`, at 1.36 times the tokens and 1.56 times the time. `/team`'s Coder cannot run a command, and it asked to 21 times |
+| E1 | Scheduled jobs, the rest of [`SCHEDULER.md`](SCHEDULER.md)'s "Not built": applying a job's proposed changes, desktop notifications, runs while logged out | Designed in [`SCHEDULER_NEXT_DESIGN.md`](SCHEDULER_NEXT_DESIGN.md). The owner chose applying a job's changes (built 2026-12-12, `mochiii jobs apply`, #215); notifications and logged-out runs are not built |
 | E2 | Messaging channels, as thin adapters over headless runs (P4) | Threat model written ([`CHANNELS_THREAT_MODEL.md`](CHANNELS_THREAT_MODEL.md)); the owner decided "not now" on 2026-12-12 |
+
+**What is left (2026-12-13).** Only items the owner put off, and one check that needs other hardware:
+
+- **C4 and D1:** designed, with their rules written. They wait for the owner.
+- **E1's notifications and runs while logged out, and E2's messaging channels:** the owner said "not now".
+- **A scheduled job on a Windows 10 or 11 desktop:** it needs a Windows PC.
+- **`/team`'s Coder running commands:** the candidate Stage C and Round 15 point to. Not built.
+- **Round 5's record:** it is on the parallel session's branch, and that branch is not merged.
 
 A release is proposed only after the owner says the roadmap is done.
