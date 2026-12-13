@@ -466,3 +466,34 @@ func TestTeardownWaitsForARunInFlight(t *testing.T) {
 		t.Fatalf("re-initializing after teardown: %v", err)
 	}
 }
+
+// RunFloat refuses what does not fit before it calls into ONNX Runtime, so
+// these run without the library: a closed session, a session that is not
+// one-in-one-out, a shape with no elements, and an input that does not fill
+// its shape. The handle is a stand-in no call ever reaches.
+func TestRunFloatRefusesWhatDoesNotFitBeforeCallingTheLibrary(t *testing.T) {
+	one := []uintptr{0}
+	cases := []struct {
+		name  string
+		s     *Session
+		shape []int64
+		input []float32
+		want  string
+	}{
+		{"closed", &Session{}, []int64{1}, []float32{0}, "closed"},
+		{"two inputs", &Session{handle: 1, inputNames: []uintptr{0, 0}, outputNames: one}, []int64{1}, []float32{0}, "one input"},
+		{"no outputs", &Session{handle: 1, inputNames: one}, []int64{1}, []float32{0}, "one input"},
+		{"empty shape", &Session{handle: 1, inputNames: one, outputNames: one}, nil, nil, "empty shape"},
+		{"zero dimension", &Session{handle: 1, inputNames: one, outputNames: one}, []int64{1, 0}, nil, "no elements"},
+		{"short input", &Session{handle: 1, inputNames: one, outputNames: one}, []int64{1, 3, 2, 2}, make([]float32, 11), "needs 12"},
+		{"long input", &Session{handle: 1, inputNames: one, outputNames: one}, []int64{2, 2}, make([]float32, 5), "needs 4"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			_, err := c.s.RunFloat(c.shape, c.input)
+			if err == nil || !strings.Contains(err.Error(), c.want) {
+				t.Fatalf("RunFloat(%v, %d values) returned %v, want an error naming %q", c.shape, len(c.input), err, c.want)
+			}
+		})
+	}
+}
