@@ -135,3 +135,63 @@ becomes 360, and the owner is asked before it starts.
 - **Reported, not ruled:** tokens on each model; the Researcher's calls and seconds; passes per
   task.
 - **VOID:** as Round 15. B on a tree other than C4's branch tip is VOID.
+
+## Round 15 result: no measured difference; `/team` costs more (2026-12-13)
+
+**No measured difference, by the rule above.** On the 10 tasks both arms ran, the single agent
+passed 8 and `/team` passed 7. A gap of one is within noise. `/team` stays as it is: a command
+the person chooses.
+
+| | S, single agent | T, `/team` |
+|---|---|---|
+| passes, of the 10 tasks both arms ran | **8** | **7** |
+| median tokens a trial | 45,861 | 62,358 (1.36 times S) |
+| median model calls a trial | 7.5 | 12 |
+| median seconds a trial | 42 | 66 (1.56 times S) |
+| stopped at the turn's call budget | 2 | 2 |
+| trials that ran a command | 8 | 0 |
+
+**By task.** Each cell is pass or fail, then model calls.
+
+| task | S | T |
+|---|---|---|
+| `create_file` | pass, 3 | pass, 5 |
+| `fix_failing_test` | pass, 5 | pass, 10 |
+| `add_function_with_test` | pass, 11 | **fail**, 11 |
+| `two_edits_one_file` | pass, 6 | pass, 5 |
+| `rename_across_files` | pass, 9 | pass, 17 |
+| `edge_case_bug` | pass, 7 | pass, 14 |
+| `feature_from_spec` | pass, 8 | pass, 13 |
+| `needs_iteration` | pass, 6 | pass, 11 |
+| `bug_hunt_medium` | fail, 16 | fail, 24 |
+| `signature_change` | fail, 16 | fail, 24 |
+| `multi_package_feature` | pass, 16 | not run |
+| `semver_from_spec` | not run | not run |
+| `refactor_keep_behaviour` | not run | not run |
+
+**Three tasks did not fit under the ceiling.** The round used 240 of its 260 requests: 237 in
+trials and 3 in probes. After `multi_package_feature`'s S trial, no T trial could start with 40
+requests left. Under the ceiling rule above, the three tasks are left out of the count.
+- **Read as VOID?** The VOID rule speaks of more than 2 tasks without a result "after the
+  re-runs". That rule is for trials the provider lost, and none was lost or run again. This
+  reading is recorded here rather than decided quietly.
+- **The estimate was low.** T's trials cost a median of 12 requests, not the 8 times 1.5
+  that the estimate assumed.
+
+**Why T lost `add_function_with_test`: the Coder cannot run anything.** It left `"strings"`
+imported and unused in `strutil/strutil.go`, so `go build` failed. Three times it asked for
+`sandbox_exec` or `run_command` to check its work, and three times it was refused, because the
+Coder's tools are reading and editing only (`roleCoder`, `daemon/roles.go`). Stage C found
+the same on 2026-09-28. This round counts how often it happens:
+- **21 refused command calls** across 7 of T's 10 trials. Each one cost a model call.
+- **No T trial ran a command.** S ran one in 8 of its 10.
+
+**What follows.** Nothing changes in the code. Stage C's untried candidate is still open:
+give the Coder `sandbox_exec`, confined and asked for as the single agent's is. It is the
+first thing to measure if `/team` is taken up again. Round 16 (C4) and Round 17 (D1) were not
+run: on 2026-12-13 the owner chose to stop after this round.
+
+**Spend.** 240 requests, 3 of them probes; 1,306,055 tokens in the 20 trials that were
+compared; $0 on the owner's NVIDIA key. 19:04 to 19:40. No provider stall, no `TRANSPORT`, no
+trial run twice. Every trial ran on `bc5a1e2`, the tip of `main` when the round began, from a
+clean checkout.
