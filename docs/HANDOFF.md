@@ -23,7 +23,7 @@ now owned by exactly one document, and this one points at it.
 | What is still ahead? | [`../BACKLOG.md`](../BACKLOG.md) — forward-looking work only |
 | What bugs are open? | [`OPEN_ITEMS.md`](OPEN_ITEMS.md) — the register, re-derived against source, every entry with a `file:line` and a CONFIRMED / PLAUSIBLE / NOT RUN label |
 | What needs a founder ruling? | [`DECISION_PACK.md`](DECISION_PACK.md) — D1–D8, one page each; **all eight taken** (D4 on 2026-07-27, the rest on 2026-08-12) and the P3 security gate closed with them. **taken: D1 D2 D3 D4 D5 D6 D7 D8** |
-| What was already done, and why? | [`ARCHIVE/BACKLOG_2026-07.md`](ARCHIVE/BACKLOG_2026-07.md) — 3,839 lines of verbatim record: commit SHAs, verification transcripts, measured numbers |
+| What was already done, and why? | [`ARCHIVE/BACKLOG_2026-07.md`](ARCHIVE/BACKLOG_2026-07.md) — 3,839 lines of verbatim record: commit SHAs, verification transcripts, measured numbers; then [`ARCHIVE/BACKLOG_2026-12.md`](ARCHIVE/BACKLOG_2026-12.md), the backlog as it stood before its 2026-12-12 rewrite |
 
 **Do not add a fifth.** The failure mode this project keeps hitting is a second
 copy of the truth that drifts from the first. When something changes, change it

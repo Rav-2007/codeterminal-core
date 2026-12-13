@@ -750,6 +750,10 @@ var evalSelfReferenceFiles = map[string]bool{
 	// reworded instead of listed here.
 	"daemon/token_efficiency_eval_test.go": true,
 	"BACKLOG.md":                           true,
+	// BACKLOG.md's text as of 2026-12-12, moved here when that file was
+	// rewritten. Same reason as BACKLOG.md above, and listing it keeps the
+	// corpus exactly what it was before the move.
+	"docs/ARCHIVE/BACKLOG_2026-12.md": true,
 
 	// FOUND 2026-09-15 BY THIS GUARD, during C7, and self-inflicted: both files
 	// are reports written in this pass that quote the eval's own failure output
