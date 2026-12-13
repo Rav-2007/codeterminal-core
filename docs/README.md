@@ -1,6 +1,6 @@
 # Documentation index
 
-**107 documents: 96 in `docs/`, 3 in `docs/ARCHIVE/`, and 8 at the repository root.**
+**109 documents: 98 in `docs/`, 3 in `docs/ARCHIVE/`, and 8 at the repository root.**
 
 **This page says which four documents you need first, and then lists every
 other one.**
@@ -130,6 +130,7 @@ a refactor or fails loudly; a line number silently points at something else.
 | [`MCP_KEEP_RUNNING_DESIGN.md`](MCP_KEEP_RUNNING_DESIGN.md) | Keeping a user-marked MCP server (a browser) running between messages of one chat: the owner's opt-in decision of 2026-12-12, its lifecycle and threat-model rows. **Approved and built 2026-12-12** (`daemon/mcpkeep.go`; "As built" at its end). |
 | [`MCP_LANE_B_THREAT_MODEL.md`](MCP_LANE_B_THREAT_MODEL.md) | Why Lane B is **unconfined**, stated plainly. Read before touching agent mode. |
 | [`GITHUB_THREAT_MODEL.md`](GITHUB_THREAT_MODEL.md) | What Mochiii's GitHub connection holds, reads and sends: the bot token, the one host, text anyone can write. Grows with each phase. Coderefs-enforced. |
+| [`CHANNELS_THREAT_MODEL.md`](CHANNELS_THREAT_MODEL.md) | Messaging channels (roadmap P4, E2): thirteen threats a chat bot driving headless runs brings (a public bot, forged senders, hostile text, a taken-over account, code stored by the chat service, floods, old messages) and the rule each needs; email does not qualify, and a channel never writes files. **Threat model; the owner decided "not now" (2026-12-12).** |
 | [`MIGRATION_RUNBOOK_0000_0004.md`](MIGRATION_RUNBOOK_0000_0004.md) | Applying Supabase migrations by hand. Needs dashboard access. |
 | [`ENTERPRISE_QA_MASTER.md`](ENTERPRISE_QA_MASTER.md) | The whole-product QA campaign definition. |
 | [`SPEC_WORKFLOW.md`](SPEC_WORKFLOW.md) | The spec workflow: `/spec` writes one, then build to it and check the result against it, approving every change. |
@@ -161,6 +162,7 @@ on every push**. Editing a status cell in one of them changes what CI asserts.
 | [`EXPERIENCE_DESIGN.md`](EXPERIENCE_DESIGN.md) | Experience (roadmap P2): long-task ledgers record the skills used and what the person kept, a read-only `recall` over this project's past tasks, and skills proposed from finished tasks, written only on a yes. **Approved 2026-12-08; E1, E2 and E3 built.** |
 | [`RESUME_OFFER.md`](RESUME_OFFER.md) | Offering to resume a long task that was cut off (roadmap P2): one line at launch for the project's latest task when a crash, a restart or a closed terminal cut it off, once per interruption. **Approved and built 2026-12-10.** |
 | [`SCHEDULER.md`](SCHEDULER.md) | Scheduled jobs (roadmap P2): `mochiii jobs add` makes a headless question the system's own timer runs (systemd, launchd, Task Scheduler), capped, checked before any model call, recorded per run; only a person at a terminal makes one, and the threat model says why. **Approved and built 2026-12-10.** |
+| [`SCHEDULER_NEXT_DESIGN.md`](SCHEDULER_NEXT_DESIGN.md) | Roadmap E1: applying a job's proposed changes after a yes per change, an opt-in desktop notification made of fixed words only, and runs while logged out (Linux says how; macOS and Windows not offered). **Part 1 approved and built 2026-12-12; parts 2 and 3 not chosen.** |
 | [`MENTIONS.md`](MENTIONS.md) | Attaching files with `@` in the terminal: the list of project files, what the daemon reads and refuses, the bounds, and the line under the question. **Approved 2026-11-27; built 2026-12-11.** |
 | [`REWIND.md`](REWIND.md) | Rewind in the terminal (terminal plan PR 6): `/rewind` or esc esc goes back to before an earlier question, the conversation, the files its answers changed, or both; `/undo` puts back the last answer's files. Named by place from the end, checked against the chat's revision; a file changed since is never overwritten. **Built 2026-12-11.** |
 | [`IMAGES.md`](IMAGES.md) | Images with a question in the terminal: a dragged or pasted path, `@shot.png`, or ctrl+v; what the daemon checks before decoding, the scaling that drops EXIF, one request shape for every provider, and a model that can't see. **Approved 2026-11-27; built 2026-12-11.** |

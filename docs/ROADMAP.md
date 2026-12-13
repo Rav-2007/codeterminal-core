@@ -93,3 +93,24 @@ the owner's go before it starts.
 - **A browser engine, or any other new system dependency, inside Mochiii.**
 - **Channels before headless runs and their rules exist.** A channel is untrusted input
   reaching the agent, and it needs the unattended rules first.
+
+## Finishing the roadmap — the plan of 2026-12-12
+
+The owner's instruction of 2026-12-12: **no release until they say; finish the roadmap first.** The remaining work, in the order it is taken. A paid run waits for the owner's yes, and so does any item without an approved design.
+
+| Phase | Item | State |
+|---|---|---|
+| A | Land the open pull requests | Done 2026-12-12. Still open: a scheduled job watched on a Windows 10 or 11 desktop, which needs a Windows PC |
+| B | The NVIDIA comparisons R11–R14, approved earlier | Running in a parallel session |
+| B | Edit-shaped retrieval, measured again on today's code | Done: the rebuilt eval delivered the line to fix in 4 of 12 cases, so H6 is real (#208). The structural fix for it (H7, following the failing test's calls) was built and measured: B2 went from 4 to 7, but the holdout gained only 1 of the 2 required, so it is **not shipped** (#210, recorded in [`RETRIEVAL_EVAL_TREND.md`](RETRIEVAL_EVAL_TREND.md)) |
+| C1 | A backup provider | Built ([`PROVIDER_FALLBACK.md`](PROVIDER_FALLBACK.md)); `/connect backup` in VS Code too |
+| C2 | VS Code parity: `/instructions`, `/commands`, `/skills`, `/connect backup` | Built |
+| C3 | A browser through a user-added MCP server | Checked; screenshots reach the model; the opt-in keep-alive is built (#209, [`MCP_KEEP_RUNNING_DESIGN.md`](MCP_KEEP_RUNNING_DESIGN.md)) |
+| C4 | A model per `/team` role | Approved by the owner 2026-12-12: a paid comparison of about 200 requests, pre-registered first |
+| C5 | The correction judge turned on | Approved by the owner 2026-12-12: a paid comparison of about 200 requests, pre-registered first |
+| D1 | Memory: the outcome of an earlier task on the same files offered to a new one | Approved 2026-12-12: a design first, for the owner's approval, then a paid comparison of about 300 requests |
+| D2 | `/team` against a single agent | Approved by the owner 2026-12-12: a paid comparison of about 200 requests, pre-registered first |
+| E1 | Scheduled jobs, the rest of [`SCHEDULER.md`](SCHEDULER.md)'s "Not built": applying a job's proposed changes, desktop notifications, runs while logged out | Designed in [`SCHEDULER_NEXT_DESIGN.md`](SCHEDULER_NEXT_DESIGN.md). The owner chose applying a job's changes (built 2026-12-12, `mochiii jobs apply`); notifications and logged-out runs are not built |
+| E2 | Messaging channels, as thin adapters over headless runs (P4) | Threat model written ([`CHANNELS_THREAT_MODEL.md`](CHANNELS_THREAT_MODEL.md)); the owner decided "not now" on 2026-12-12 |
+
+A release is proposed only after the owner says the roadmap is done.
