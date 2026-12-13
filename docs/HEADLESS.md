@@ -193,6 +193,35 @@ none, it starts one, and stops it when the run ends, so a CI job or a scheduled
 run ([`mochiii jobs`](SCHEDULER.md)) leaves nothing behind. `--keep-daemon` leaves it running, for a script that
 asks several questions in a row.
 
+## Files and pictures
+
+```text
+mochiii -p "why does @app/retry.go:40-90 give up after one try?" --output json
+mochiii -p "what is wrong on this screen?" --image ~/shot.png
+```
+
+An `@` name in the question attaches a file of the project, its lines
+(`@a.go:40-90`), a folder's list of names, or a picture in the project, exactly
+as in the chat ([`MENTIONS.md`](MENTIONS.md)). `--image <path>` attaches a picture from
+anywhere the chat would take one, up to 4 (`.png`, `.jpg`, `.gif`); a relative
+path is the script's own folder's. A path that is missing or not a picture is a
+usage error (exit 2), and nothing is sent. A plain `-p` with no other flag
+attaches `@` names too, and says what it attached on stderr.
+
+The daemon reads, bounds and refuses as it does for the chat: a secrets file or a
+path outside the project is not attached, and says why. What it did with each is
+in the json as `attached` (`path`, `kind`, `lines`, `bytes`, `cut`, `refused`; an
+empty list when there were none), as one `attached` line in `stream-json`, and
+on stderr in text:
+
+```text
+↳ @app/retry.go lines 40-90 · 2 KB attached
+↳ @.env not attached: it looks like a secrets file
+```
+
+A background service too old for them stops the run before anything is sent
+(`error:daemon`), with the line that restarts it.
+
 ## Notices (2026-12-12)
 
 Some answers are given in a way the person should know about. The first such case is a picture sent to a model that can't see pictures: its text is read by OCR on this machine and sent instead ([IMAGES.md](IMAGES.md)). A headless run says so in each output:

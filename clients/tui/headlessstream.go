@@ -36,6 +36,8 @@ type streamEvent struct {
 	// Component and Detail are a notice's (headlessNotices).
 	Component string `json:"component,omitempty"`
 	Detail    string `json:"detail,omitempty"`
+	// Attached is one file or picture the daemon attached, cut or refused.
+	Attached *protocol.AttachedFile `json:"attached,omitempty"`
 }
 
 // streamResult is the last line: the json output with its type.
@@ -78,6 +80,10 @@ func (s streamWriter) task(st *protocol.TaskStatus) { s.line(streamEvent{Type: "
 
 func (s streamWriter) notice(n headlessNoticeOut) {
 	s.line(streamEvent{Type: "notice", Component: n.Component, Detail: n.Detail})
+}
+
+func (s streamWriter) attached(f protocol.AttachedFile) {
+	s.line(streamEvent{Type: "attached", Attached: &f})
 }
 
 func (s streamWriter) result(res headlessResult) {

@@ -1,6 +1,6 @@
 # Keeping an MCP server running between messages — design
 
-**Status: design for the owner's approval, 2026-12-12. Nothing here is built.**
+**Status: approved by the owner and built, 2026-12-12 (`daemon/mcpkeep.go`); see "As built" at the end.**
 
 ## Why
 
@@ -98,3 +98,37 @@ Each test is written to fail first, and each rule is broken in turn and caught:
 - Keeping a server across daemon restarts or between chats.
 - Sharing one copy between the terminal and VS Code.
 - Starting a kept server before the first turn that would use it.
+
+## As built (2026-12-12)
+
+Built as designed. The code is `daemon/mcpkeep.go` (the keeper, the
+`keep`/`keep_off` actions), `daemon/mcp/keptstart_linux.go` (`Pdeathsig`), the
+chat id in `clients/tui/conversation.go` and `clients/vscode/src/chatPanel.ts`,
+and `/mcp-server keep` in both clients (`clients/tui/mcpserver.go`,
+`clients/vscode/src/mcpKeepCommand.ts`). Where it differs from the text above:
+
+- **The list.** A kept server's status line ends in "· kept running · idle 3 min",
+  or "· kept between messages (not running now)" before any chat has started it.
+  Servers that are not kept show their line as before, without "starts each
+  request": that would add the same words to every server for everyone.
+- **What a kept copy is compared on.** The fingerprint covers the command, its
+  arguments, the folder it starts in, the environment it is given (names and
+  values, so a changed key counts), and its message and handshake limits. Only
+  a digest is kept.
+- **A copy another turn is using** is not stopped under it. A new chat, or a
+  changed setting, marks it, and it stops when that turn gives it back; the new
+  turn starts a copy of its own.
+- **`update`, `disable` and `remove`** stop the kept copy at once, not at the
+  next borrow. `update` keeps the server marked as kept.
+- **The kernel kill on Linux.** Kept servers are started from one thread that
+  never ends, because `prctl(2)` says the parent-death signal follows the thread
+  that forked. On the 7.0 kernel this was built on, a thread ending did not send
+  it, so that part could not be shown to matter here; the SIGKILL of the whole
+  daemon was shown to kill the server (`TestAKeptServerDiesWithAKilledDaemon`).
+- **Remote servers** cannot be kept: nothing runs here. `/mcp-server keep` on one
+  says so.
+
+Every test listed above is in `daemon/mcpkeep_test.go`,
+`daemon/mcp/keptstart_linux_test.go`, `clients/tui/conversation_test.go` and the
+VS Code suites `mcpKeep.test.ts` and `sessionAndHunt.test.ts`, except the
+browser harness run, which is reported in the pull request.

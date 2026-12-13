@@ -132,7 +132,7 @@ func projectServerBlock(name string, raw json.RawMessage) (MCPServerConfig, erro
 			srv.Headers[k] = strings.TrimSpace(v)
 		}
 	}
-	srv.AcknowledgedUnconfined, srv.Tools = false, nil
+	srv.AcknowledgedUnconfined, srv.Tools, srv.KeepRunning = false, nil, false // keeping is the user's choice
 	if err := validateUserServer(name, srv); err != nil {
 		return MCPServerConfig{}, err
 	}

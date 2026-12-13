@@ -233,6 +233,8 @@ export const FEATURE_SPEND_LIMITS = 'spend_limits';
 export interface PromptRequest {
   protocol_version: number;
   session?: string;
+  /** This chat (protocol.PromptRequest.Conversation): a server kept running is lent only to its turns. */
+  conversation?: string;
   prompt: string;
   workspace?: string;
   history?: Turn[];
@@ -1219,6 +1221,9 @@ export async function streamPrompt(
     // Names this run of the client (spendCommands.ts CLIENT_SESSION): the
     // session the daemon counts against its limit (protocol Session).
     session?: string;
+    // This chat (spendCommands.ts newConversationId): a server the user keeps
+    // running between messages is lent only to its turns (protocol Conversation).
+    conversation?: string;
     // Command output sent with this one question (protocol.AttachedOutput):
     // what /issue and /pr showed, once.
     attached?: AttachedOutput[];
@@ -1467,6 +1472,9 @@ export async function streamPrompt(
   }
   if (opts?.session) {
     req.session = opts.session;
+  }
+  if (opts?.conversation) {
+    req.conversation = opts.conversation;
   }
   if (opts?.attached && opts.attached.length > 0) {
     // A daemon without the feature ignores the field, and the line "sent with
@@ -1945,7 +1953,14 @@ export interface MCPServerInfo {
   approval?: string;
   digest?: string;
   project_file?: string;
+  /** FEATURE_MCP_KEEP: kept running between a chat's messages; a copy runs now, idle this long. */
+  keep_running?: boolean;
+  kept?: boolean;
+  kept_idle_seconds?: number;
 }
+
+/** protocol.FeatureMCPKeep: the keep and keep_off actions (/mcp-server keep). */
+export const FEATURE_MCP_KEEP = 'mcp_keep';
 
 export const MCP_STATE_NEEDS_AUTH = 'needs_auth';
 /** protocol.FeatureMCPOAuth: sign in to a remote server in the browser. */
@@ -1990,7 +2005,9 @@ export type MCPAction =
   | 'auth_cancel'
   | 'sign_out'
   | 'approve'
-  | 'reject';
+  | 'reject'
+  | 'keep'
+  | 'keep_off';
 
 /** protocol.MCPRequest. */
 export interface MCPRequest {

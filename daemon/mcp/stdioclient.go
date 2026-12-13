@@ -152,6 +152,11 @@ type LaunchConfig struct {
 	// ConnectTimeout bounds the initialize handshake. Zero means
 	// DefaultConnectTimeout.
 	ConnectTimeout time.Duration
+	// DieWithParent asks that the server end with this process even when this
+	// process is killed outright and cannot stop it: a server kept running
+	// between turns lives far longer than one turn. Linux only (keptstart_linux.go);
+	// elsewhere it changes nothing.
+	DieWithParent bool
 	// Sandbox specifies OS-level sandbox isolation parameters (bwrap / docker).
 	Sandbox SandboxConfig
 	// Dir is the folder the server is started in. Empty means this process's
@@ -238,6 +243,9 @@ func startProc(ctx context.Context, cfg LaunchConfig) (*stdioProc, error) {
 	// is a separate step rather than folded in here.
 	p := &stdioProc{cmd: cmd, ended: make(chan struct{})}
 	p.group.prepare(cmd)
+	if cfg.DieWithParent {
+		dieWithParent(cmd)
+	}
 
 	// THE PIPES ARE OURS, WHICH IS THE WHOLE POINT OF NOT USING
 	// sdk.CommandTransport HERE.
@@ -258,7 +266,7 @@ func startProc(ctx context.Context, cfg LaunchConfig) (*stdioProc, error) {
 	if err != nil {
 		return nil, fmt.Errorf("%w: server %s: %v", ErrServerUnavailable, cfg.Name, err)
 	}
-	if err := cmd.Start(); err != nil {
+	if err := startCmd(cmd, cfg.DieWithParent); err != nil {
 		p.group.release()
 		return nil, fmt.Errorf("%w: server %s failed to start: %v", ErrServerUnavailable, cfg.Name, err)
 	}
@@ -306,6 +314,42 @@ func startProc(ctx context.Context, cfg LaunchConfig) (*stdioProc, error) {
 		close(p.ended)
 	}()
 	return p, nil
+}
+
+// Alive reports whether the server is up and its connection open: not closed,
+// not left down, and not ended since the last call. A server kept between turns
+// is checked before it is lent to the next one.
+func (c *StdioClient) Alive() bool {
+	c.mu.Lock()
+	p, ok := c.proc, !c.closed && c.down == "" && c.proc != nil && c.proc.session != nil
+	c.mu.Unlock()
+	if !ok {
+		return false
+	}
+	select {
+	case <-p.ended:
+		return false
+	default:
+		return processAlive(p.cmd.Process.Pid)
+	}
+}
+
+// NewTurn gives a client kept between turns the restart a fresh one would have:
+// maxStdioRestarts is "once per turn", and a kept client lives for many.
+func (c *StdioClient) NewTurn() {
+	c.mu.Lock()
+	c.restarts = 0
+	c.mu.Unlock()
+}
+
+// Pid is the server's process id, 0 when none is running. For logs and tests.
+func (c *StdioClient) Pid() int {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.proc == nil || c.proc.cmd == nil || c.proc.cmd.Process == nil {
+		return 0
+	}
+	return c.proc.cmd.Process.Pid
 }
 
 // current is the live process, or why there is none.

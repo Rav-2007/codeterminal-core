@@ -87,6 +87,11 @@ type MCPConfig struct {
 	// default enables a CAPABILITY, not an unsupervised one.
 	Web MCPWebConfig `json:"web,omitempty"`
 
+	// KeepIdleMinutes is how long a server the user keeps running
+	// (MCPServerConfig.KeepRunning) may sit unused before it is stopped: 1 to
+	// maxKeepIdleMinutes, 0 for defaultKeepIdleMinutes (mcpkeep.go).
+	KeepIdleMinutes int `json:"keep_idle_minutes,omitempty"`
+
 	// Pipeline names the specialist phases an agent turn runs, in order --
 	// "planner", "researcher", "coder", "tester" (see roles.go).
 	//
@@ -397,6 +402,11 @@ type MCPServerConfig struct {
 	// over mcp.budget's, at most maxConnectTimeoutSeconds: a launcher that
 	// downloads its package on first run can need longer than the rest.
 	ConnectTimeoutSeconds int `json:"connect_timeout_seconds,omitempty"`
+
+	// KeepRunning keeps the server running between the messages of one chat
+	// instead of starting it for each request (mcpkeep.go). It is the user's
+	// choice, made with /mcp-server keep: a project's .mcp.json cannot set it.
+	KeepRunning bool `json:"keep_running,omitempty"`
 
 	// A REMOTE SERVER (mcp/remoteclient.go): Type "http" (streamable HTTP) or
 	// "sse", URL its endpoint, and Headers sent with every request. A header
@@ -886,6 +896,11 @@ func (MCPServerConfig) Confined() bool  { return false }
 // there is no safe reading of it.
 func (c *Config) validateMCP() error {
 	m := c.MCP
+
+	if m.KeepIdleMinutes < 0 || m.KeepIdleMinutes > maxKeepIdleMinutes {
+		return fmt.Errorf("mcp.keep_idle_minutes is %d; it is 1 to %d, or left out for %d",
+			m.KeepIdleMinutes, maxKeepIdleMinutes, defaultKeepIdleMinutes)
+	}
 
 	if err := validateToolPolicies("mcp.builtin", m.Builtin.Tools); err != nil {
 		return err

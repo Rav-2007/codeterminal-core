@@ -83,7 +83,7 @@ the owner's go before it starts.
 | P2 | **Built 2026-12-10 ([`RESUME_OFFER.md`](RESUME_OFFER.md)).** **Resume offered** for a long task a restart interrupted: one line at launch for the latest task a crash, a restart or a closed terminal cut off, once per interruption, with `/task resume`, `/task review` and `/task discard` | recovery | a restart drill |
 | P2 | **Built 2026-12-12 ([`PROVIDER_FALLBACK.md`](PROVIDER_FALLBACK.md)); raised from P3 after a real report of a free plan's daily limit.** **A backup provider**: a second key (`/connect backup`), else a model server on this computer, asked only when the provider in use can't answer, and the answer says so | an outage or a spent limit stopped every question | stand-in providers for each rule, each rule removed in turn and caught; a drill in a scratch home |
 | P3 | A model per `/team` role; the correction judge turned on | routing and verification | each only through a pre-registered paid comparison |
-| P3 | **Checked 2026-12-12, nothing built: it works.** A browser through an MCP server the user adds (Playwright's, driving the Chromium already installed): open a page, read it, go back, take a screenshot, close, all within one request, with nothing left running after; 6 of its 25 tools fit the menu and `find_tools` reaches the rest. Two gaps, for the owner to decide: the browser starts fresh on every request, because an MCP server lives for one turn; and a screenshot reaches the model only as "image content omitted" (`daemon/mcp/session.go`) | browser work without a new dependency | done: a harness test in a scratch home, a stand-in model, no spend |
+| P3 | **Checked 2026-12-12; both gaps it found built the same day.** A browser through an MCP server the user adds (Playwright's, driving the Chromium already installed): open a page, read it, go back, take a screenshot, close, all within one request, with nothing left running after; 6 of its 25 tools fit the menu and `find_tools` reaches the rest. The owner's decisions on the two gaps: a screenshot now reaches a model that can see, as an attached image does (#204); and `/mcp-server keep <name>` keeps the browser running between the messages of one chat, until a new chat, a change to it, 15 minutes unused or the daemon stopping ([`MCP_KEEP_RUNNING_DESIGN.md`](MCP_KEEP_RUNNING_DESIGN.md)) | browser work without a new dependency | done: a harness test in a scratch home, a stand-in model, no spend; the keep-alive's own harness run (same browser across two messages, a fresh one in a new chat) |
 | P4 | Messaging channels as thin adapters over headless runs, after a threat model for them | the last interface | — |
 
 ## Not planned
@@ -93,3 +93,24 @@ the owner's go before it starts.
 - **A browser engine, or any other new system dependency, inside Mochiii.**
 - **Channels before headless runs and their rules exist.** A channel is untrusted input
   reaching the agent, and it needs the unattended rules first.
+
+## Finishing the roadmap — the plan of 2026-12-12
+
+The owner's instruction of 2026-12-12: **no release until they say; finish the roadmap first.** The remaining work, in the order it is taken. A paid run waits for the owner's yes, and so does any item without an approved design.
+
+| Phase | Item | State |
+|---|---|---|
+| A | Land the open pull requests | Done 2026-12-12. Still open: a scheduled job watched on a Windows 10 or 11 desktop, which needs a Windows PC |
+| B | The NVIDIA comparisons R11–R14, approved earlier | Running in a parallel session |
+| B | Edit-shaped retrieval, measured again on today's code | Done: the rebuilt eval delivered the line to fix in 4 of 12 cases, so H6 is real (#208). The structural fix for it (H7, following the failing test's calls) was built and measured: B2 went from 4 to 7, but the holdout gained only 1 of the 2 required, so it is **not shipped** (#210, recorded in [`RETRIEVAL_EVAL_TREND.md`](RETRIEVAL_EVAL_TREND.md)) |
+| C1 | A backup provider | Built ([`PROVIDER_FALLBACK.md`](PROVIDER_FALLBACK.md)); `/connect backup` in VS Code too |
+| C2 | VS Code parity: `/instructions`, `/commands`, `/skills`, `/connect backup` | Built |
+| C3 | A browser through a user-added MCP server | Checked; screenshots reach the model; the opt-in keep-alive is built (#209, [`MCP_KEEP_RUNNING_DESIGN.md`](MCP_KEEP_RUNNING_DESIGN.md)) |
+| C4 | A model per `/team` role | Approved by the owner 2026-12-12: a paid comparison of about 200 requests, pre-registered first |
+| C5 | The correction judge turned on | Approved by the owner 2026-12-12: a paid comparison of about 200 requests, pre-registered first |
+| D1 | Memory: the outcome of an earlier task on the same files offered to a new one | Approved 2026-12-12: a design first, for the owner's approval, then a paid comparison of about 300 requests |
+| D2 | `/team` against a single agent | Approved by the owner 2026-12-12: a paid comparison of about 200 requests, pre-registered first |
+| E1 | Scheduled jobs, the rest of [`SCHEDULER.md`](SCHEDULER.md)'s "Not built": applying a job's proposed changes, desktop notifications, runs while logged out | Designed in [`SCHEDULER_NEXT_DESIGN.md`](SCHEDULER_NEXT_DESIGN.md). The owner chose applying a job's changes (built 2026-12-12, `mochiii jobs apply`); notifications and logged-out runs are not built |
+| E2 | Messaging channels, as thin adapters over headless runs (P4) | Threat model written ([`CHANNELS_THREAT_MODEL.md`](CHANNELS_THREAT_MODEL.md)); the owner decided "not now" on 2026-12-12 |
+
+A release is proposed only after the owner says the roadmap is done.

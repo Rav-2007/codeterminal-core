@@ -3583,6 +3583,11 @@
     // key, and this returns before the text reaches the transcript, the host
     // (so the log) or the daemon. The popup is asked for through the message the
     // button already sends (pages.js, page:command), so the host is unchanged.
+    // "/mcp-server keep <name> [off]" is a command, answered in the chat
+    // (localCommands.ts), not a marketplace search.
+    if (m[1] === 'mcp-server' && /^keep(?:\s|$)/.test(m[2] || '')) {
+      return false;
+    }
     if (m[1] === 'mcp-server' && /^add(?:\s|$)/.test(m[2] || '')) {
       vscode.postMessage({ type: 'page:command', name: 'mcpAdd' });
       return true;

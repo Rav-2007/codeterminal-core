@@ -197,3 +197,27 @@ TURNS=50 PACE=0.2s SAMPLE_EVERY=1s MCP_SERVER=echo scripts/agent-cost-bench.sh
 
 Every mode of the misbehaving server is one `argv[1]` value; see
 `daemon/mcp/testdata/badserver/main.go` for the list and what each is for.
+
+---
+
+## Kept servers (added 2026-12-12)
+
+A server the user marks with `/mcp-server keep` stays running between the
+messages of one chat instead of starting for each request
+(`MCP_KEEP_RUNNING_DESIGN.md`, `daemon/mcpkeep.go`). These rows are what that
+changes.
+
+| # | A kept server … | Risk | Answer | Test |
+|---|---|---|---|---|
+| K1 | carries a page's text into the next request | Text injected in one turn, by a hostile page for example, is still loaded in the next. | Only within the same chat. Approvals are unchanged and live on the turn. The result frame and every defence on result text still apply. The list says the server is kept, and `keep off` ends it. | `TestAKeptCopyEnds/keep_off` |
+| K2 | crosses chats or clients | State from one chat, a login for example, is reachable from another. | Lent only to the same client session and chat id; any other stops the copy first (or when the turn using it ends). A request without a chat id keeps nothing. | `TestAKeptCopyEnds/a_new_chat`, `/another_client`, `TestARequestWithoutAChatKeepsNothing`, `TestANewChatRetiresTheOldChatsCopyWhenItsTurnEnds` |
+| K3 | lives longer with the user's full rights | An unconfined process is around for minutes, not seconds. | Opt-in per server, never from a project's `.mcp.json`; at most 4; stopped after 15 idle minutes; the whole process tree killed on every end; on Linux `Pdeathsig`, so it dies with a daemon killed outright. | `TestAKeptCopyEnds/idle`, `TestTheFifthKeptServerStopsTheOneIdleLongest`, `TestAKeptServerDiesWithAKilledDaemon`, `TestAProjectCannotKeepAServerRunning` |
+| K4 | is reached in plan mode | A process used in the mode that promised not to act. | Never borrowed or started there: the early return stays first. | `TestPlanModeNeverBorrowsOrStartsAKeptServer` |
+| K5 | runs with an old configuration | The user changes the command or a key, and the old one keeps running. | A digest of the whole launch, values included, is compared on every borrow; `update`, `disable` and `remove` stop it at once. | `TestAKeptCopyEnds/a_changed_key`, `/a_changed_block`, `/remove`, `/disable` |
+| K6 | holds memory | An idle browser holds about 200 MB or more. | The idle stop, the cap of 4, and the list showing it running. | `TestTheKeepCommand` |
+
+```sh
+go test ./daemon/ -run 'Kept|KeepCommand|PlanModeNeverBorrows|ARequestWithoutAChat|ASecondTurnWhile|TheFifthKept|ANewChatRetires|AgentTurnLends|AProjectCannotKeep' -count=1
+go test ./daemon/mcp/ -run TestAKeptServerDiesWithAKilledDaemon -count=1
+```
+

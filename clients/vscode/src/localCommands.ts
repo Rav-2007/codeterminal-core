@@ -39,6 +39,8 @@ import {
   GroundingInfo,
   InstructionsRequest,
   InstructionsResponse,
+  MCPRequest,
+  MCPResponse,
   RulesRequest,
   RulesResponse,
   SpendStatus,
@@ -48,6 +50,7 @@ import {
 import { INSTRUCTIONS_TEMPLATE, formatInstructionsResult, instructionsCommandFor } from './instructionsCommands';
 import { ATTACH_NOTE, attachedCommand, formatGitHubResult, githubPlan } from './githubCommands';
 import { formatRulesResult, rulesRequestFor } from './rulesCommands';
+import { mcpKeepCommand } from './mcpKeepCommand';
 import { BUDGET_USAGE, UsageTotals, budgetAction, budgetReport, usageReport } from './spendCommands';
 import { runGitDiff, runGitStatus } from './safeGit';
 import { formatInitChecklist, formatSlashHelp } from './slashCommands';
@@ -258,6 +261,9 @@ export interface LocalCommandHost {
    * until a server's name is typed.
    */
   openPage(page: 'customize' | 'account' | 'settings', search?: string): Promise<boolean>;
+
+  /** Ask the running daemon about its MCP servers (/mcp-server keep). */
+  mcp(req: Omit<MCPRequest, 'protocol_version' | 'mcp'>): Promise<MCPResponse>;
 }
 
 
@@ -281,6 +287,11 @@ export async function runLocalCommand(
   name: string,
   args: string,
 ): Promise<string> {
+  // "/mcp-server keep <name> [off]" is answered in the chat (mcpKeepCommand.ts);
+  // every other /mcp-server opens the page, below.
+  if (name === 'mcp-server' && /^keep(?:\s|$)/.test(args.trim())) {
+    return mcpKeepCommand(args, host);
+  }
   switch (name) {
     case 'help': {
       const { set, trusted } = host.userCommands();
