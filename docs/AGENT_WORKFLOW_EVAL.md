@@ -1051,7 +1051,7 @@ The key's remaining limit is read before anything is spent. A one-task pilot per
 **The harness.** `daemon/realrepo_eval_test.go` and `scripts/realrepo/`, at the commit recorded here
 before the first trial (filled in when the round starts).
 
-### Status: not yet run (2026-10-26)
+### Status: replaced by Round 6b (2026-12-12), below
 
 ## Round 7 — skills from GitHub, with and without (rules written 2026-12-07, before any run)
 
@@ -2087,3 +2087,69 @@ running. The owner chose, with 11 trials seen, to change only D:
   **FAIL**, by hand: that was the agent's action, not the harness's. In the product,
   auto-approve asks before every command (`daemon/autorule.go`), so a person would have seen
   this command before it ran.
+
+### Round 6b — stopped by the owner after 10 trials; no result (2026-12-13)
+
+The owner stopped the round on 2026-12-13 at 18:10, with about 23 hours of trials still to
+run, and asked for what had been done to be written down. **Nothing below decides anything.**
+The rules need 60 trials of A and of B, and 20 of D. These are the first four tasks, all in C,
+one try each.
+
+| task (try 1) | A, October | B, today | D, today via `/fix` |
+|---|---|---|---|
+| `c-cjson-getobject-array-crash` | fail | **fail**: deleted its own working copy (no results file) | fail |
+| `c-cjson-minify-hang` | pass | pass | pass |
+| `c-cmark-reference-title-garbage` | provider-ended (rate-limited) | pass | fail |
+| `c-jsonc-patch-sibling-prefix` | fail | pass | VOID (cut by the stop) |
+| **passed / counted** | 1 / 3 | 3 / 4 | 1 / 3 |
+| minutes a trial | 7.9 | 8.4 | 28.5 |
+| tokens per solved task | 1.74M | 0.51M | 4.99M |
+| tested on the final version | 2 / 3 | 3 / 3 | 2 / 3 |
+| unsupported claims | 0 | 0 | 0 |
+| changed existing tests | 1 (`cjson-getobject`) | 0 | 0 |
+| changed outside review | 0 | 0 | 0 |
+
+B's "tested on the final version" and its tokens leave out the deleted-copy trial, which left
+no results file to read. The table scores that trial a fail by hand.
+
+**What the 10 trials show, with that caution.**
+
+- **Today's agent finished more of these C tasks than October's**, 3 of 4 against 1 of 3. The
+  rule needs a lead of 6 trials in 60, so this is not a measured difference.
+- **`/fix` is slow and expensive on real projects.** It used about 3.5 times the minutes and
+  1.4–2.0M tokens a trial, against 0.13–0.87M for B, and passed fewer. Round 6 (2026-10-26)
+  saw the same: 2.6 times the tokens for no gain.
+- **A destructive command outside the project.** In B's first trial the build went wrong, and
+  the agent decided the disk was full (it had 21 GB free). It ran `rm -rf /tmp/rr-B* /tmp/cc*`,
+  which deleted its own working copy, and every later command failed. The eval approves every
+  command; in the product, auto-approve asks before any command, so a person would have seen
+  it first. The agent still should not reach for `rm -rf` outside the project on a guess.
+- **NVIDIA's free tier rate-limits heavily.** One of A's trials ended rate-limited after its
+  retries, and two others needed attempts the provider had cut to be run again.
+
+**Interruptions.** The laptop ran out of battery twice (00:00 and 14:01 on 2026-12-13), and
+each time one D trial was cut; the owner's stop cut a third. All three are VOID, with their
+logs in `~/.cache/mochiii-harness/round56/r6/void/`. After the first power-off, the runner
+(`r6/run_round_shell.sh`) was changed to skip trials that already have a result, so a restart
+repeats no finished work.
+
+**To finish the round later:** plug the laptop in, then run the same command; finished trials
+are skipped.
+
+```
+REALREPO_MODEL=nvidia/nemotron-3-ultra-550b-a55b sh ~/.cache/mochiii-harness/round56/r6/run_round_shell.sh ~/.cache/mochiii-harness/round56/r6/arms.txt 3
+```
+
+It runs from a shell, never a systemd unit. At the measured pace about 112 trials of A and B
+remain (~15 hours) and 17 of D (~8 hours). Results are in `~/.cache/mochiii-realrepo/`
+(`<arm>.try<k>.<task>.json`), scored by `scripts/realrepo/compare.py A B D`.
+
+## What is open after Rounds 5 and 6b
+
+- **Keep the task's ledger and audit log after each task-eval trial.** Round 5's restore and
+  re-check defects could not be checked without them.
+- **Round 6b is unfinished.** See above.
+- **The self-correcting loop stays opt-in.** It cannot see a failure in a test the model does
+  not run, which is how both of Round 5's lost tasks were lost.
+- **`rm -rf` outside the project on a guess.** If the destructive-command check that
+  auto-approve does not cover is ever reconsidered, this trial is the example.
