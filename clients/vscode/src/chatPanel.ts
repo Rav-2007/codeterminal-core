@@ -105,7 +105,7 @@ import {
 import { ICONS, chatPagesMarkup, chatPagesStyles, headerPageButtons } from './chatPages/markup';
 import { ChatPagesHost, currentPagesContext } from './chatPages/pagesHost';
 import { McpPopupHost, mcpPopupHost, setMcpPopupHost } from './mcpPopup';
-import { answerFontFaces, chatLookStyles } from './chatLook';
+import { answerFontFaces, answerFontPreload, chatLookStyles } from './chatLook';
 import { mcpMarketplaceStyles } from './mcpMarketplace';
 import { editorContextForPrompt, withoutEditorState } from './editorContext';
 import { DAEMON_TASK_MODES, taskEndLine, taskSegmentLine } from './huntTask';
@@ -3542,6 +3542,7 @@ export class ChatPanel {
 <meta charset="UTF-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src ${webview.cspSource} https: data:; style-src ${webview.cspSource} 'unsafe-inline'; font-src ${webview.cspSource}; script-src 'nonce-${nonce}';">
 <title>Mochiii Chat</title>
+${answerFontPreload(fontsUri.toString())}
 <style>
 ${answerFontFaces(fontsUri.toString())}
 ${chatPanelStyles()}
