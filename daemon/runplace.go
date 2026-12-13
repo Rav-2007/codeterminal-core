@@ -52,7 +52,7 @@ import (
 // it. Whatever a command changes in the real project anyway -- through git, an
 // installer, or a path the mapping below cannot see -- is found by comparing
 // the project before and after, and reported to the model and in the review
-// (WorkingCopyInfo.OutsideReview): named, though not undone.
+// (WorkingCopyInfo.OutsideReview): named, and kept for /undo (outsideundo.go).
 
 // auditRefusedByTool and denyByTool record a call its own tool refused before
 // anyone was asked (mcp.Builtin.Place).
@@ -304,12 +304,14 @@ func (s *Server) runInProject(ctx context.Context, raw json.RawMessage, proposal
 	_ = json.Unmarshal(raw, &args)
 	root, _ := s.realWorkspaceRoot()
 	before, complete := projectStates(root)
+	snap, noCopy := s.snapshotFor(ctx, root, before, complete, args.Command) // for /undo (outsideundo.go)
 	res, err := s.builtinRunCommand(ctx, raw)
 	if err != nil || res.IsError {
+		snap.discard()
 		return res, err
 	}
 	if complete {
-		res.Content += proposals.noteOutsideReview(statesChanged(before, projectStatesOnly(root)), args.Command)
+		res.Content += proposals.afterOutside(snap, noCopy, statesChanged(before, projectStatesOnly(root)), args.Command)
 	}
 	if files := proposals.editedFiles(); len(files) > 0 {
 		res.Content += "\n[Mochiii: this ran in the user's real project, which does not have " + editsSaid(proposals) +
@@ -363,7 +365,7 @@ func (s *Server) runInCopy(ctx context.Context, raw json.RawMessage, st *stagedW
 			strings.Join(firstN(created, 5), ", ") + "). If your change needs a new file, create it with propose_edit.]"
 	}
 	if complete {
-		res.Content += proposals.noteOutsideReview(statesChanged(realBefore, projectStatesOnly(st.real)), args.Command)
+		res.Content += proposals.afterOutside(nil, "", statesChanged(realBefore, projectStatesOnly(st.real)), args.Command)
 	}
 	return res, nil
 }

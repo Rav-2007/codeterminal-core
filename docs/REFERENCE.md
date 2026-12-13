@@ -2060,8 +2060,8 @@ questions, newest first. Choose one with enter, then:
 
 The files are what Mochiii's review applied (restored, or removed if the edit
 made them), and what the agent deleted or moved for this chat. A file changed
-since is never overwritten; it is named and left as it is. Changes made outside
-review (a command's own writes, git, your editing) are not undone. The chosen
+since is never overwritten; it is named and left as it is. What a git or installer
+command changed in the project comes back too; git's history and your own editing do not. The chosen
 question comes back to the prompt.
 
 `/undo` puts back the files the last answer changed and keeps the conversation.
@@ -2085,3 +2085,25 @@ GPS. A model that refuses images is remembered, and a question with one to it th
 anything is sent: choose another with `/model`. `/team` phases and long-task segments each carry them. Pictures
 go to the provider as they are; the secret scrubber reads text, not pictures. Design:
 [`IMAGES.md`](IMAGES.md).
+
+## Keeping an MCP server running between messages
+
+Every MCP server starts at the top of a request and stops at its end. A browser
+server then loses its page between "open the site" and "click login". For a
+server you added, you can keep it running between the messages of one chat:
+
+```text
+/mcp-server keep browser       # keep it running in this chat
+/mcp-server keep browser off   # start it fresh for each request again
+/mcp-server                    # its line says "· kept running · idle 3 min"
+```
+
+The same command works in the terminal and in VS Code. It stops when you start
+a new chat, open or rewind to another, change or remove the server, when the
+daemon stops, or after 15 minutes unused (`mcp.keep_idle_minutes`, 1 to 120);
+quitting the client leaves it to the last two. At most 4
+servers are kept at once. Plan mode never uses a kept server, every call still
+asks as before, and a project's `.mcp.json` cannot keep a server running. Text
+a page gave the server in one message is still there in the next. The design
+and its threat rows are in `docs/MCP_KEEP_RUNNING_DESIGN.md`.
+

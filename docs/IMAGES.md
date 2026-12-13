@@ -68,7 +68,7 @@ How the chips behave:
    - The picture is never dropped to answer anyway: an answer about an image the model never saw is worse than no answer.
 9. **Not taken:**
    - nothing refuses for being `/team` or a long task: since 2026-12-11 they take pictures (see the end of this page);
-   - headless runs don't attach pictures.
+   - headless runs take them by `--image` or an `@` name ([HEADLESS.md](HEADLESS.md)).
    - A daemon too old for images is not sent them, and the line says so.
 
 ## Cost
@@ -104,7 +104,7 @@ Pictures go to the model provider as they are. The key scrubber reads text; it c
 ## Not in this PR
 
 - VS Code.
-- Headless runs.
+- Headless runs (added 2026-12-12: `--image` and `@` names, see [HEADLESS.md](HEADLESS.md)).
 - OCR for text-only models.
 - WebP (added 2026-12-11, below).
 - Pictures in `/team` and long tasks (added 2026-12-11, below).

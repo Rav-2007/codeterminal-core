@@ -50,6 +50,7 @@ import {
   sendGitHub,
   sendRules,
   sendBudget,
+  sendMCP,
   sendInstructions,
   daemonHasFeature,
   FEATURE_SKILLS,
@@ -110,7 +111,7 @@ import { editorContextForPrompt, withoutEditorState } from './editorContext';
 import { DAEMON_TASK_MODES, taskEndLine, taskSegmentLine } from './huntTask';
 import { isProtectedPath, isSecretName, projectTree } from './projectTree';
 import { GITHUB_CONNECT_CANCELLED, GITHUB_NO_TOKEN, GITHUB_TOKEN_PROMPT, attachedNames, formatGitHubResult } from './githubCommands';
-import { CLIENT_SESSION, UsageTotals, sessionUsage } from './spendCommands';
+import { CLIENT_SESSION, UsageTotals, newConversationId, sessionUsage } from './spendCommands';
 import { SLASH_CATALOG, lookupSlash, parseModelCommand, parseSlash, parseTeamCommand, steeredPrompt, unknownCommandNote } from './slashCommands';
 import {
   SpecGrants,
@@ -327,6 +328,9 @@ export class ChatPanel {
   // daemon, and fetching meanwhile could bring the old chat back.
   private chatSync = false;
   private chatRev = '';
+  // This chat's id (protocol Conversation), new on "+" and on opening a chat
+  // from history: an MCP server kept running is lent only to its turns.
+  private conversation = newConversationId();
   private chatQuiet = false;
   private resetPending = false;
   private catchUpInFlight = false;
@@ -1268,6 +1272,7 @@ export class ChatPanel {
   // appending to one endless chat and the next window rehydrated all of it.
   private async onNewChat(): Promise<void> {
     this.inFlight?.abort();
+    this.conversation = newConversationId(); // a kept server stays with the chat it served
     this.inFlight = undefined;
     this.clearPendingApproval();
     this.clearPendingReview();
@@ -1684,6 +1689,7 @@ export class ChatPanel {
       chatUsage: this.chatUsage,
       sessionUsage,
       budget: (action) => sendBudget(CLIENT_NAME, CLIENT_SESSION, action),
+      mcp: async (req) => (await sendMCP(CLIENT_NAME, req)).resp,
       openPage: async (page, search) => {
         this.postSafe({
           type: 'page:open',
@@ -2515,6 +2521,7 @@ export class ChatPanel {
         chatRevision: sentRev || undefined,
         attached: sentAttached.length > 0 ? sentAttached : undefined,
         session: CLIENT_SESSION,
+        conversation: this.conversation,
         task: resumeDaemonTask,
         taskAction: resumeDaemonTask ? 'resume' : undefined,
         skill: this.taskPlanMode.skill,
@@ -3427,6 +3434,7 @@ export class ChatPanel {
       this.clearPendingReview();
       this.forgetTask();
       this.showTurns(turnsFromWire(r.turns), `Opened “${r.entry?.title ?? 'chat'}” from history`);
+      this.conversation = newConversationId(); // a kept server stays with the chat it served
       // The resumed chat IS the shared chat now, as of this revision.
       this.chatRev = r.chat_revision ?? '';
       this.chatQuiet = false;

@@ -10,7 +10,7 @@ esc twice with nothing running and nothing typed, or `/rewind`:
 Rewind to before which question?
 > "add retry to the client" · 3 min ago · 2 files
   "why does retry give up" · 9 min ago
-enter choose · esc cancel · changes made outside review are not put back
+enter choose · esc cancel · your own edits and git history stay
 ```
 
 enter on a question offers what goes back:
@@ -83,7 +83,7 @@ The daemon accepts only sessions inside the project's own `.mochiii/backups` (`i
 - Not during a turn, a review, or with a panel or a question waiting.
 - Past the summary a fold or `/compact` wrote only while the messages it replaced are kept (see the end of this page). A chat resumed from history, or one whose kept file is gone or does not match, stops at the summary.
 - Questions from before this window opened (a resumed chat) rewind the conversation only: another window's reviews made their backups.
-- Changes made outside review are not undone.
+- Your own editing, git's history (commits, branches, the stash) and what a command changed outside the project are not undone. What a git or installer command changed in the project is (see the end).
 
 ## Tests and checks
 
@@ -124,7 +124,7 @@ The daemon accepts only sessions inside the project's own `.mochiii/backups` (`i
 
 - The VS Code extension. Its review applies edits through the daemon, so its sessions would have to be recorded the same way first.
 - Rewinding past a fold (added 2026-12-11, below).
-- Undoing changes made outside review.
+- Undoing git's history, or what a command changed outside the project. What it changed inside the project is put back since 2026-12-12 (below).
 
 ## Past a fold (2026-12-11)
 
@@ -151,3 +151,56 @@ A fold or `/compact` writes the chat again as a summary and its newest messages.
   - the bounds;
   - the files put back are only those changed since the exchange before the chosen question.
 
+## What a command changed outside review (2026-12-12)
+
+A git command that writes (`git checkout -- a.go`, `git stash`, `git merge`) and a package installer (`npm install`, `pip install`) run in your real project, not in the turn's working copy. What they changed there was named under the answer but could not be put back. Now it can.
+
+```text
+Changed in your real project, outside review: a.go (git checkout -- a.go). /undo or /rewind puts them back (not git's commits or branches: git reflog has those).
+```
+
+**How it works** (`daemon/outsideundo.go`):
+
+- **Before the command:** the project's files are copied aside, under `.mochiii/snapshots`. These are the files Mochiii compares to find what a command changed, so not:
+  - `.gitignored` files;
+  - `.git` or `.mochiii`;
+  - the linked folders an installer is meant to change (`node_modules`, `.venv`, `vendor`).
+- **After it, what changed is kept and the rest of the copy is removed:**
+  - a file the command changed or created goes into a backup session of its own, shaped like a review's, with a `command.json` naming the chat;
+  - a file it deleted goes into Mochiii's trash, like the delete tool's.
+- **A command that changed nothing** leaves no session behind, so it never pushes a review's backup out of the five kept.
+- **`/undo` and `/rewind`:** the daemon's rewind finds both by itself, by chat and by time, as it already found the chat's deletes and moves, so the client needs no change.
+- **Undo is guarded as always:**
+  - a file changed since is left and named;
+  - a created file is removed only if it is still as the command left it;
+  - a deleted file comes back only if its place is still free.
+
+**Not kept, and said so in the line under the answer:**
+
+- git's own state (commits, branches, the stash); `git reflog` has those;
+- anything outside the project (an installer's global packages);
+- files in the linked folders;
+- a project past 20,000 files or 256 MB, where no copy is made;
+- what any other command changed in the real project. Only git and installer commands get a copy first; other commands run in the working copy, or, with the working copy turned off, every command runs in place.
+
+**Cost:** one copy of the project's compared files per git or installer command, removed after it. Mochiii's own project (2,033 such files, 19 MB) copied in 0.23 s on the development machine, while an eval was running beside it.
+
+**Tests** (`daemon/outsideundo_test.go`, 9):
+
+- `git checkout -- a.go` over uncommitted work, then undo: the work is back and an unchanged file is untouched;
+- an installer's changed, created and deleted files all go back, and the session keeps only the changed and created ones;
+- a file edited by hand after the command is left and named;
+- past the bound, no copy is made and the line says why;
+- a command that changed nothing keeps nothing;
+- another chat's command is not undone by this chat's `/undo`;
+- a command that gets no copy says its changes are not kept;
+- the copy never reads through a file that became a link;
+- a command from before the question is not undone.
+
+**Removal checks (18):** each guard above, taken out on a copy of the tree, makes a test fail. One of them is undo's own guard, which compares a file with what the command left.
+
+**Drill:** a pty run of the real client, with a scratch home and a stand-in provider (no network, no spend):
+- the agent ran `git checkout -- a.txt && git rm -q c.txt && git checkout side -- new.txt` over uncommitted work in `a.txt`;
+- the record under the answer said `/undo` puts the files back, and that git's history is not undone;
+- `/undo` then put back the uncommitted work and `c.txt`, removed `new.txt`, and said "3 files put back";
+- no copy was left.

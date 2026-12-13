@@ -628,6 +628,8 @@ func main() {
 	os.Remove(lockPath)
 
 	srv.lspBridge.Close()
+	// The MCP servers kept running between messages stop with the daemon (mcpkeep.go).
+	srv.stopAllKept()
 }
 
 // reclaimStaleSocket checks whether a file already exists at path. If a
