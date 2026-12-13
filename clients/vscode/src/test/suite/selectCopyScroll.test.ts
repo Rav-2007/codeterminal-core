@@ -109,16 +109,32 @@ suite('E2E chat — select, copy, paste and scroll with a real mouse and keyboar
       }
       return null; })()`);
     assert.ok(p, `"${needle}" is not in the chat`);
+    // Text scrolled out of the chat is not under the mouse: a press there lands
+    // on whatever is drawn instead (the header's logo, which a press can start
+    // dragging, and a drag that never ends swallows every later test's input).
+    const t = await box('transcript');
+    assert.ok(p[1] >= t.top && p[1] <= t.bottom, `"${needle}" is outside the chat (y ${Math.round(p[1])}, the chat is ${Math.round(t.top)}-${Math.round(t.bottom)})`);
     return { x: p[0], y: p[1] };
   }
 
   /** Scrolls the chat so the needle is in the middle of it, as a reader scrolls to what they want. */
+  // The needle's own text is centred, not the element holding it. A streaming
+  // answer is one element: once it is taller than the chat (the Garalde's
+  // larger type made it so, 2026-12-13), centring the element put its first
+  // lines above the chat, and the press meant for them landed on the header.
   async function reveal(needle: string): Promise<void> {
     await dt.chatEval(`(() => {
-      const w2 = d.createTreeWalker(d.getElementById('transcript'), NodeFilter.SHOW_TEXT);
+      const t = d.getElementById('transcript');
+      const w2 = d.createTreeWalker(t, NodeFilter.SHOW_TEXT);
       let n;
       while ((n = w2.nextNode())) {
-        if (n.data.includes(${JSON.stringify(needle)})) { n.parentElement.scrollIntoView({ block: 'center' }); return true; }
+        const i = n.data.indexOf(${JSON.stringify(needle)});
+        if (i < 0) continue;
+        const r = d.createRange();
+        r.setStart(n, i); r.setEnd(n, i + ${needle.length});
+        const b = r.getBoundingClientRect(), tb = t.getBoundingClientRect();
+        t.scrollTop += (b.top + b.height / 2) - (tb.top + tb.height / 2);
+        return true;
       }
       return false; })()`);
     await sleep(250);

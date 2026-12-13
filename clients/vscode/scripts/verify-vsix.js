@@ -122,6 +122,14 @@ const MUST_CONTAIN = [
   // the icon slot renders as a blank square -- so the one entry point to the
   // whole product looks like a rendering bug. Nothing errors.
   'extension/media/activity-icon.svg',
+  // The conversation's typeface (EB Garamond) and its licence. Another silent
+  // absence: without the files the answers fall back to a system serif and
+  // nothing errors; without OFL.txt the package breaks the font's licence.
+  'extension/media/fonts/eb-garamond-latin-wght-normal.woff2',
+  'extension/media/fonts/eb-garamond-latin-wght-italic.woff2',
+  'extension/media/fonts/eb-garamond-latin-ext-wght-normal.woff2',
+  'extension/media/fonts/eb-garamond-latin-ext-wght-italic.woff2',
+  'extension/media/fonts/OFL.txt',
   // vsce NORMALISES the licence filename: a staged `LICENSE` arrives as
   // `LICENSE.txt`. Found by this gate on its first run, which is the argument
   // for asserting on contents rather than on an exit code.

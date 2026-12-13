@@ -15,6 +15,48 @@
 // not. Every button class below therefore sets its own padding, and an icon
 // never shrinks.
 
+// The conversation's typeface: EB Garamond, shipped in media/fonts (SIL Open
+// Font License, media/fonts/OFL.txt), then any Garalde the machine has, then
+// a serif. The bundled face has its own family name so a different "EB
+// Garamond" installed on the machine never stands in for it.
+export const ANSWER_FONT_STACK =
+  `'Mochiii Garalde', 'EB Garamond', Garamond, 'Adobe Garamond Pro', Sabon, ` +
+  `'Palatino Linotype', Palatino, 'Book Antiqua', Georgia, serif`;
+
+// The four files and the characters each covers, as Fontsource cuts them
+// (@fontsource-variable/eb-garamond 5.3.1). One variable file per style holds
+// every weight from 400 to 800, so bold is the same file. A character outside
+// both ranges (Greek, Cyrillic, Devanagari...) falls to the next family in the
+// stack; nothing is fetched for it.
+const LATIN_RANGE =
+  'U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,' +
+  'U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD';
+const LATIN_EXT_RANGE =
+  'U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,' +
+  'U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,' +
+  'U+2C60-2C7F,U+A720-A7FF';
+export const ANSWER_FONT_FILES: ReadonlyArray<{ file: string; style: 'normal' | 'italic'; range: string }> = [
+  { file: 'eb-garamond-latin-wght-normal.woff2', style: 'normal', range: LATIN_RANGE },
+  { file: 'eb-garamond-latin-wght-italic.woff2', style: 'italic', range: LATIN_RANGE },
+  { file: 'eb-garamond-latin-ext-wght-normal.woff2', style: 'normal', range: LATIN_EXT_RANGE },
+  { file: 'eb-garamond-latin-ext-wght-italic.woff2', style: 'italic', range: LATIN_EXT_RANGE },
+];
+
+// @font-face rules for the bundled files. fontsBase is the webview URI of
+// media/fonts (asWebviewUri), so the CSP's font-src must allow cspSource.
+export function answerFontFaces(fontsBase: string): string {
+  const base = fontsBase.replace(/\/+$/, '');
+  return ANSWER_FONT_FILES.map((f) => `
+  @font-face {
+    font-family: 'Mochiii Garalde';
+    font-style: ${f.style};
+    font-weight: 400 800;
+    font-display: swap;
+    src: url('${base}/${f.file}') format('woff2');
+    unicode-range: ${f.range};
+  }`).join('');
+}
+
 export function chatLookStyles(): string {
   return `
   .icon-btn, .composer-icon, .menu-item, .send-btn, .recent-row {
@@ -224,6 +266,28 @@ export function chatLookStyles(): string {
   }
   .msg.user .card .body { font-size: 13px; }
   .msg.assistant { margin-top: 2px; }
+
+  /* THE CONVERSATION IS SET IN A GARALDE (owner's choice, 2026-12-12): the
+     old-style serif of Garamond, bundled as EB Garamond (answerFontFaces).
+     Only the conversation itself: your messages and the replies. The panel's
+     own words (header, buttons, menus, error bubbles, the footer under an
+     answer) stay in the sans-serif, and code stays monospace (.md code and
+     .code-block name their own family). A Garamond's x-height is about four
+     fifths of a UI sans's, so the sizes go up by about that much to read at
+     the same size; the headings move with the body or an h3 would be smaller
+     than the paragraph under it. */
+  .msg.user .body, .msg.assistant .body {
+    font-family: ${ANSWER_FONT_STACK};
+    font-size: 15.5px;
+    line-height: 1.55;
+    font-variant-numeric: oldstyle-nums proportional-nums;
+  }
+  .msg.user .card .body { font-size: 15px; }
+  .msg.user .body .md h1, .msg.assistant .body .md h1 { font-size: 21px; }
+  .msg.user .body .md h2, .msg.assistant .body .md h2 { font-size: 18.5px; }
+  .msg.user .body .md h3, .msg.assistant .body .md h3 { font-size: 17px; }
+  .msg.user .body .md h4, .msg.assistant .body .md h4 { font-size: 15.5px; }
+  .msg.user .body .md table, .msg.assistant .body .md table { font-size: 14.5px; font-variant-numeric: lining-nums tabular-nums; }
   .msg .code-block { border: 1px solid var(--ct-border); }
   /* The block's language and its Copy are the panel's words, not the answer's:
      a selection across the block copied "python" and "Copy" with the code. */
