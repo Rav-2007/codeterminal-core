@@ -306,10 +306,6 @@ func formatSlashHelp() string {
 	}
 	b.WriteString("  ctrl+↑ ctrl+↓  the prompts you sent before (alt+↑ alt+↓ too)\n")
 	b.WriteString("  ↑ ↓ in a long prompt  move between its rows; the rules count the rows out of sight\n")
-	if helpInline {
-		b.WriteString("  wheel, drag on a long prompt  walk its rows, select in it; until it is sent,\n")
-		b.WriteString("                 shift+drag is the terminal's selection\n")
-	}
 	b.WriteString("  shift+← → ↑ ↓  select in the prompt (ctrl+shift for words, shift+home/end to an end);\n")
 	b.WriteString("                 backspace or delete removes it, typing or pasting replaces it\n")
 	b.WriteString("  drag           select text; " + copyKey() + " copies it (the terminal's own copy)\n")

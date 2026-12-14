@@ -32,6 +32,16 @@ import (
 //     to an end), drawn highlighted; backspace or delete removes it, and typing
 //     or pasting replaces it.
 //
+// NOT WITH THE MOUSE, BY THE OWNER'S CHOICE (2026-12-14). A wheel and a drag
+// that select in the prompt were built: they need the program to hold the
+// mouse, and while it does a plain drag no longer selects for the terminal. In
+// the owner's terminal that selection is the ONLY way to the clipboard (VTE
+// ignores OSC 52, and no clipboard program is installed), so text selected by
+// the program could never be copied. Asked to choose, the owner said a drag
+// always copies -- "all prompt and anything inside must be copiable". So the
+// mouse stays the terminal's (ADR-001), and the prompt is walked and cut from
+// the keyboard.
+//
 // The text input still owns the text and the cursor; this file only moves the
 // cursor and cuts ranges out of the value.
 
