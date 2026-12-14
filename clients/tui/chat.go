@@ -179,6 +179,8 @@ type chatModel struct {
 	// promptMouse is the other capture: on only while a long prompt of an
 	// inline chat has rows out of sight, so the wheel walks it (promptwheel.go).
 	promptMouse bool
+	// promptDrag is true from a press in the prompt until the button is let go.
+	promptDrag bool
 
 	// Prompt history for up/down (see prompthistory.go).
 	promptHistory []string
@@ -933,7 +935,7 @@ func (m chatModel) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 }
 
 func (m chatModel) handleMouse(msg tea.MouseMsg) (tea.Model, tea.Cmd) {
-	if m.wheelWalksPrompt(msg) { // a long prompt's rows first (promptwheel.go)
+	if m.promptMouseSelect(msg) || m.wheelWalksPrompt(msg) { // a long prompt first (promptwheel.go)
 		return m, nil
 	}
 	var cmd tea.Cmd

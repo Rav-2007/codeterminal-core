@@ -5,6 +5,8 @@ import (
 	"testing"
 
 	tea "github.com/charmbracelet/bubbletea"
+	"github.com/charmbracelet/x/ansi"
+	"github.com/mattn/go-runewidth"
 )
 
 func wheel(m chatModel, b tea.MouseButton, times int) chatModel {
@@ -101,5 +103,96 @@ func TestThePromptsCaptureIsOnlyForInlineWithoutMouse(t *testing.T) {
 	cmd = nil
 	if !m.syncPromptMouse(&cmd) || !m.promptMouse || cmd == nil {
 		t.Fatalf("/mouse off with a long prompt: the wheel did not come back to the prompt")
+	}
+}
+
+// promptWordAt is the screen cell where word starts in the prompt as drawn.
+func promptWordAt(t *testing.T, m chatModel, word string) (x, y int) {
+	t.Helper()
+	lines := strings.Split(ansi.Strip(m.View()), "\n")
+	for i, l := range lines {
+		if at := strings.Index(l, word); at >= 0 {
+			return runewidth.StringWidth(l[:at]), m.height - len(lines) + i
+		}
+	}
+	t.Fatalf("%q is not on screen", word)
+	return 0, 0
+}
+
+func mouse(m chatModel, a tea.MouseAction, b tea.MouseButton, x, y int) chatModel {
+	next, _ := m.Update(tea.MouseMsg{X: x, Y: y, Action: a, Button: b})
+	return next.(chatModel)
+}
+
+// A DRAG SELECTS IN A LONG PROMPT (owner, 2026-12-14: "the mouse selection
+// isn't working"): press on a word, drag to its end, let go, backspace -- the
+// word is gone and nothing else. On the welcome screen too, where the prompt
+// sits in the middle of the window, not at its bottom.
+//
+// Neuter check: drop the promptMouseSelect call in handleMouse -- the drag
+// selects nothing and backspace takes one character.
+func TestADragSelectsInALongPrompt(t *testing.T) {
+	for _, welcome := range []bool{false, true} {
+		m := inlineWithLongPrompt(t)
+		if welcome {
+			m.inline.welcome, m.inline.welcomeTurns = true, len(m.turns)
+			if !m.welcoming() {
+				t.Fatalf("could not reach the welcome screen")
+			}
+		}
+		rows, _ := m.inputLayout()
+		m = pressN(m, tea.KeyUp, len(rows)) // FIRSTWORD on screen
+		x, y := promptWordAt(t, m, "FIRSTWORD")
+		m = mouse(m, tea.MouseActionPress, tea.MouseButtonLeft, x, y)
+		m = mouse(m, tea.MouseActionMotion, tea.MouseButtonLeft, x+len("FIRSTWORD"), y)
+		m = mouse(m, tea.MouseActionRelease, tea.MouseButtonNone, x+len("FIRSTWORD"), y)
+		if s, e, ok := m.selRange(); !ok || s != 0 || e != len("FIRSTWORD") {
+			t.Fatalf("welcome=%t: the drag selected [%d,%d) ok=%t", welcome, s, e, ok)
+		}
+		m = pressN(m, tea.KeyBackspace, 1)
+		if want := strings.TrimPrefix(longPrompt(), "FIRSTWORD"); m.input.Value() != want {
+			t.Fatalf("welcome=%t: backspace after the drag left %q…", welcome, m.input.Value()[:30])
+		}
+	}
+}
+
+// A click puts the cursor where it is and selects nothing; a drag past the
+// top of the rows shown scrolls the prompt up under it, a row at a time.
+func TestAClickPlacesTheCursorAndADragScrolls(t *testing.T) {
+	m := inlineWithLongPrompt(t)
+	x, y := promptWordAt(t, m, "LASTWORD")
+	m = mouse(m, tea.MouseActionPress, tea.MouseButtonLeft, x, y)
+	m = mouse(m, tea.MouseActionRelease, tea.MouseButtonNone, x, y)
+	if _, _, ok := m.selRange(); ok {
+		t.Fatalf("a click selected something")
+	}
+	if want := len([]rune(longPrompt())) - len("LASTWORD"); m.input.Position() != want {
+		t.Fatalf("the click put the cursor at %d, want %d", m.input.Position(), want)
+	}
+
+	above, _ := m.inputHiddenRows()
+	m = mouse(m, tea.MouseActionPress, tea.MouseButtonLeft, x, y)
+	for range above + 8 {
+		m = mouse(m, tea.MouseActionMotion, tea.MouseButtonLeft, x, 0) // the top of the window
+	}
+	m = mouse(m, tea.MouseActionRelease, tea.MouseButtonNone, x, 0)
+	if s, _, ok := m.selRange(); !ok || s != 0 {
+		t.Fatalf("dragging above the prompt did not select up to its start (start %d, ok=%t)", s, ok)
+	}
+	if got := strings.Join(promptBetweenRules(t, m), "\n"); !strings.Contains(got, "FIRSTWORD") {
+		t.Fatalf("the prompt did not scroll up under the drag:\n%s", got)
+	}
+}
+
+// A press outside the prompt is not the prompt's, and lets go of a selection.
+func TestAPressOutsideThePromptIsNotItsOwn(t *testing.T) {
+	m := inlineWithLongPrompt(t)
+	m = pressN(m, tea.KeyShiftLeft, 3)
+	m = mouse(m, tea.MouseActionPress, tea.MouseButtonLeft, 0, 0)
+	if m.promptDrag {
+		t.Fatalf("a press at the top of the window started a drag in the prompt")
+	}
+	if _, _, ok := m.selRange(); ok {
+		t.Errorf("a press outside the prompt kept its selection")
 	}
 }
