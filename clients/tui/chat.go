@@ -250,6 +250,9 @@ type chatModel struct {
 	// and it is dropped at the next key once the box is empty again.
 	pasteCut bool
 
+	// promptSel is the prompt's keyboard selection (promptselect.go).
+	promptSel promptSelection
+
 	// What decides whether a letter may answer a question (promptguard.go):
 	// when the question appeared, when a character was last typed, and the
 	// character before this one. clock is nil outside tests.
@@ -776,6 +779,12 @@ func (m chatModel) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 			return next, cmd
 		}
 	}
+	// A long prompt's ↑/↓ and the selection keys (promptselect.go), ahead of
+	// the chat's own use of ↑/↓ and esc.
+	var edited bool
+	if m, edited = m.handlePromptEditKey(msg); edited {
+		return m, nil
+	}
 	switch msg.String() {
 	case "esc":
 		// ESC NEVER QUITS THE PROGRAM. It means "stop what is happening
@@ -839,7 +848,8 @@ func (m chatModel) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		}
 	case "up", "down":
 		// UP AND DOWN SCROLL THE CHAT: with mouse capture off (2026-10-25) the
-		// wheel arrives as these keys. Prompt history is ctrl/alt+up/down,
+		// wheel arrives as these keys. Inside a prompt of several rows they
+		// move between its rows first (promptselect.go). Prompt history is ctrl/alt+up/down,
 		// below. The slash popup keeps them, to walk its highlighted command.
 		if m.promptLive() {
 			matches := m.slashMatches()
@@ -3115,9 +3125,9 @@ func (m chatModel) view() string { // View (inline.go) draws nothing once quitti
 	} else {
 		popupStr, _ := m.renderSlashPopup()
 		if popupStr != "" {
-			bottomLine = popupStr + "\n" + m.promptBox(m.inputView())
+			bottomLine = popupStr + "\n" + m.promptBoxInput()
 		} else {
-			bottomLine = m.promptBox(m.inputView()) // a long prompt over several rows (promptinput.go)
+			bottomLine = m.promptBoxInput() // a long prompt over several rows (promptinput.go), its hidden rows counted on the rules
 		}
 		if m.turnInFlight() {
 			help = helpStyle.Render(interruptHelpText)
