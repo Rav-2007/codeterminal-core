@@ -40,7 +40,8 @@ import (
 // the program could never be copied. Asked to choose, the owner said a drag
 // always copies -- "all prompt and anything inside must be copiable". So the
 // mouse stays the terminal's (ADR-001), and the prompt is walked and cut from
-// the keyboard.
+// the keyboard -- and backspace also removes a drag's selection, read back
+// from the terminal without taking the mouse (primarycut.go).
 //
 // The text input still owns the text and the cursor; this file only moves the
 // cursor and cuts ranges out of the value.
@@ -107,6 +108,14 @@ func (m chatModel) handlePromptEditKey(msg tea.KeyMsg) (chatModel, bool) {
 		}
 	}
 	m.promptSel.on = false
+
+	if k == "backspace" || k == "delete" || k == "ctrl+h" {
+		// What the mouse selected in the prompt since the last key (primarycut.go).
+		if start, end, ok := m.mouseSelectionInPrompt(); ok {
+			m.cutPrompt(start, end)
+			return m, true
+		}
+	}
 
 	if k == "up" || k == "down" {
 		rows, cur := m.inputLayout()

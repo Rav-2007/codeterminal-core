@@ -253,6 +253,13 @@ type chatModel struct {
 	// promptSel is the prompt's keyboard selection (promptselect.go).
 	promptSel promptSelection
 
+	// primary reads the mouse's selection (xprimary.go); nil in tests and
+	// wherever main.go does not set it. primarySeen is that selection as it
+	// was after the last key, so backspace removes only a new one
+	// (primarycut.go).
+	primary     func() (string, bool)
+	primarySeen string
+
 	// What decides whether a letter may answer a question (promptguard.go):
 	// when the question appeared, when a character was last typed, and the
 	// character before this one. clock is nil outside tests.
@@ -551,7 +558,8 @@ func inputWidthFor(terminalWidth int, prompt string) int {
 }
 
 func (m chatModel) Init() tea.Cmd {
-	return tea.Batch(textinput.Blink, refreshConnCmd(m.clientName))
+	// The selection already made before the program started is not one to cut.
+	return tea.Batch(textinput.Blink, refreshConnCmd(m.clientName), m.snapshotPrimary())
 }
 
 func (m chatModel) update(msg tea.Msg) (tea.Model, tea.Cmd) { // Update (inline.go) prints what became final after it
@@ -560,7 +568,15 @@ func (m chatModel) update(msg tea.Msg) (tea.Model, tea.Cmd) { // Update (inline.
 		return m.handleWindowSize(msg)
 
 	case tea.KeyMsg:
-		return m.keyOrCopyView(runesAreText(msg)) // a typed word is text (typedpaste.go); copyview.go, then handleKey
+		next, cmd := m.keyOrCopyView(runesAreText(msg)) // a typed word is text (typedpaste.go); copyview.go, then handleKey
+		if snap := m.primaryAfterKey(msg); snap != nil {
+			cmd = tea.Batch(cmd, snap) // the mouse's selection as of this key (primarycut.go)
+		}
+		return next, cmd
+
+	case primarySnapshotMsg:
+		m.primarySeen = msg.text
+		return m, nil
 
 	case tea.MouseMsg:
 		return m.handleMouse(msg)

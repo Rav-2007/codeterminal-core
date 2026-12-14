@@ -308,6 +308,8 @@ func formatSlashHelp() string {
 	b.WriteString("  ↑ ↓ in a long prompt  move between its rows; the rules count the rows out of sight\n")
 	b.WriteString("  shift+← → ↑ ↓  select in the prompt (ctrl+shift for words, shift+home/end to an end);\n")
 	b.WriteString("                 backspace or delete removes it, typing or pasting replaces it\n")
+	b.WriteString("  drag, then backspace  removes the words the drag selected in the prompt\n")
+	b.WriteString("                 (a Linux desktop; the drag still copies with " + copyKey() + ")\n")
 	b.WriteString("  drag           select text; " + copyKey() + " copies it (the terminal's own copy)\n")
 	b.WriteString(fmt.Sprintf("  %-15spaste (the terminal's own); a picture's path, or one dragged in, attaches it\n", pasteKey()))
 	b.WriteString(fmt.Sprintf("  %-15sopen a link (the terminal's own; a plain click only selects)\n", linkKey()))
