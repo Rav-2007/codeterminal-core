@@ -14,10 +14,9 @@ import (
 func promptBetweenRules(t *testing.T, m chatModel) []string {
 	t.Helper()
 	lines := strings.Split(ansi.Strip(m.View()), "\n")
-	rule := strings.Repeat(promptRule, m.promptWidth())
 	var at []int
 	for i, l := range lines {
-		if strings.TrimSpace(l) == rule {
+		if isPromptRule(l, m.promptWidth()) {
 			at = append(at, i)
 		}
 	}
@@ -25,6 +24,17 @@ func promptBetweenRules(t *testing.T, m chatModel) []string {
 		t.Fatalf("no prompt rules on screen:\n%s", strings.Join(lines, "\n"))
 	}
 	return lines[at[len(at)-2]+1 : at[len(at)-1]]
+}
+
+// isPromptRule reports whether a screen line is one of the prompt's rules: all
+// rule, or rule with a count of hidden rows near its end (promptselect.go).
+func isPromptRule(line string, width int) bool {
+	l := strings.TrimSpace(line)
+	if l == strings.Repeat(promptRule, width) {
+		return true
+	}
+	return lipgloss.Width(l) == width && strings.HasPrefix(l, strings.Repeat(promptRule, 4)) &&
+		strings.HasSuffix(l, " "+strings.Repeat(promptRule, 2)) && strings.Contains(l, " more row")
 }
 
 // A LONG PROMPT GROWS DOWNWARDS (owner, 2026-11-21: "the prompt is in single

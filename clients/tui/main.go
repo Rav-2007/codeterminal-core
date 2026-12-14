@@ -174,6 +174,7 @@ func runChat(workspace string, launch launchOptions) {
 	}
 
 	model := newChatModel("mochiii-tui", absWorkspace, workspaceRoot, persistedHistory)
+	model.primary = readXPrimary // backspace removes the mouse's selection in the prompt (primarycut.go)
 	// Carried from the handshake rather than asked for here. It holds a question
 	// back until a key is in force (beginConnectForPrompt in connect.go), and
 	// decides which screen the client opens on, just below.

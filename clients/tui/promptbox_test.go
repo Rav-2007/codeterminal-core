@@ -89,7 +89,8 @@ func TestTheBoxKeepsTheScreenTheSizeOfTheTerminal(t *testing.T) {
 			// long prompt (promptinput.go) -- directly above the status rows.
 			below, pr := 1+m.statusRows(), m.promptRows()
 			box := lines[len(lines)-pr-below : len(lines)-below]
-			if rule := strings.Repeat(promptRule, size.w); ansi.Strip(box[0]) != rule || ansi.Strip(box[pr-1]) != rule {
+			// A rule may carry the count of a long prompt's rows out of sight (promptselect.go).
+			if !isPromptRule(ansi.Strip(box[0]), size.w) || !isPromptRule(ansi.Strip(box[pr-1]), size.w) {
 				t.Errorf("%s at %dx%d: the rules are not the prompt's first and last rows above the status rows:\n%s", name, size.w, size.h, ansi.Strip(strings.Join(box, "\n")))
 			}
 			for _, row := range box {

@@ -118,17 +118,35 @@ func (m chatModel) inputRows() int {
 // front of the rest, the cursor where it is.
 func (m chatModel) inputView() string {
 	rows, cur := m.inputLayout()
-	if len(rows) <= 1 {
+	rs := []rune(m.input.Value())
+	selStart, selEnd, sel := m.selRange()
+	// One row is the input's own drawing, unless part of it is selected
+	// (promptselect.go): the input cannot draw that, so this does.
+	if len(rows) <= 1 && (!sel || rows[0] != [2]int{0, len(rs)}) {
 		return m.input.View()
 	}
-	rs := []rune(m.input.Value())
 	pos := min(max(m.input.Position(), 0), len(rs))
-	show := m.inputRowsMax()
-	first := 0
-	if len(rows) > show {
-		first = min(max(cur-show+1, 0), len(rows)-show)
+	first, show := m.inputWindow(rows, cur)
+	plain := m.input.TextStyle.Inline(true).Render
+	marked := m.input.TextStyle.Inline(true).Inherit(promptSelectStyle).Render
+	// paint draws the runes [from, to) of the value, the selected part highlighted.
+	paint := func(from, to int) string {
+		if from >= to {
+			return ""
+		}
+		if !sel || to <= selStart || from >= selEnd {
+			return plain(string(rs[from:to]))
+		}
+		a, b := max(from, selStart), min(to, selEnd)
+		out := marked(string(rs[a:b]))
+		if from < a {
+			out = plain(string(rs[from:a])) + out
+		}
+		if b < to {
+			out += plain(string(rs[b:to]))
+		}
+		return out
 	}
-	text := m.input.TextStyle.Inline(true).Render
 	lines := make([]string, 0, show)
 	for i := first; i < len(rows) && i < first+show; i++ {
 		r := rows[i]
@@ -137,16 +155,16 @@ func (m chatModel) inputView() string {
 			prefix = m.input.PromptStyle.Render(m.input.Prompt)
 		}
 		if i != cur {
-			lines = append(lines, prefix+text(string(rs[r[0]:r[1]])))
+			lines = append(lines, prefix+paint(r[0], r[1]))
 			continue
 		}
 		c := m.input.Cursor
 		char, after := " ", ""
 		if pos < r[1] {
-			char, after = string(rs[pos]), string(rs[pos+1:r[1]])
+			char, after = string(rs[pos]), paint(pos+1, r[1])
 		}
 		c.SetChar(char)
-		lines = append(lines, prefix+text(string(rs[r[0]:pos]))+c.View()+text(after))
+		lines = append(lines, prefix+paint(r[0], pos)+c.View()+after)
 	}
 	return strings.Join(lines, "\n")
 }
