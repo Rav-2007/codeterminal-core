@@ -3,6 +3,11 @@
 All notable changes to the Mochiii extension. The extension has its own version
 number; each release also says which Mochiii release it bundles.
 
+## [1.0.3] - 2026-12-14
+
+It bundles Mochiii 1.6.3. Nothing in the extension itself changed: 1.6.3's one
+change is to the terminal app's prompt.
+
 ## [1.0.2] - 2026-12-13
 
 It bundles Mochiii 1.6.2.

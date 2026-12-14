@@ -5,6 +5,27 @@ performance changes are not listed here unless you can observe them.
 
 ---
 
+## v1.6.3 — 2026-12-14
+
+One change, to the terminal app's prompt. Chat memory and the code index keep
+1.6.2's formats, so there is nothing to do before updating.
+
+### Editing a long prompt
+
+- **`↑` and `↓`** move between the rows of a prompt longer than one row. The
+  lines above and below the prompt say how many rows are out of sight. At the
+  first or last row, `↑` and `↓` scroll the chat as before.
+- **`shift` with the arrow keys** selects text in the prompt: `ctrl+shift` for
+  whole words, `shift+home` and `shift+end` to either end. `backspace` or
+  `delete` removes the selection, typing replaces it, and `esc` lets go of it.
+- **Drag, then `backspace`.** On a Linux desktop, words dragged over with the
+  mouse in the prompt are removed by `backspace`. The drag still copies with
+  `ctrl+shift+c`: Mochiii does not take the mouse from the terminal. This needs
+  X11, or Wayland with XWayland; elsewhere `backspace` removes one character as
+  before.
+
+---
+
 ## v1.6.2 — 2026-12-13
 
 Everything since 1.6.1. Chat memory and the code index keep 1.6.1's formats,
