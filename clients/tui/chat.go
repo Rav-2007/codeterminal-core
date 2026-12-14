@@ -176,6 +176,10 @@ type chatModel struct {
 	// copy key copies. See handleMouseToggle.
 	mouseCaptured bool
 
+	// promptMouse is the other capture: on only while a long prompt of an
+	// inline chat has rows out of sight, so the wheel walks it (promptwheel.go).
+	promptMouse bool
+
 	// Prompt history for up/down (see prompthistory.go).
 	promptHistory []string
 	historyIdx    int    // index into promptHistory while browsing; -1 when not
@@ -929,6 +933,9 @@ func (m chatModel) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 }
 
 func (m chatModel) handleMouse(msg tea.MouseMsg) (tea.Model, tea.Cmd) {
+	if m.wheelWalksPrompt(msg) { // a long prompt's rows first (promptwheel.go)
+		return m, nil
+	}
 	var cmd tea.Cmd
 	m.viewport, cmd = m.viewport.Update(msg)
 	m.noteApprovalShown()
@@ -3669,6 +3676,10 @@ func withThousands(n int) string {
 // docs/ADR-001-mouse-capture.md for each time the default was decided.
 func (m chatModel) handleMouseToggle() (tea.Model, tea.Cmd) {
 	m.mouseCaptured = !m.mouseCaptured
+	// The capture is the user's now, on or off: the prompt's own is over, and
+	// afterUpdate takes it up again after this if a long prompt still wants it
+	// (promptwheel.go), its enable sent after this toggle's disable.
+	m.promptMouse = false
 	var cmd tea.Cmd
 	var reply string
 	if m.mouseCaptured {
