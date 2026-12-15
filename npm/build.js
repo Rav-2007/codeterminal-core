@@ -71,7 +71,7 @@ function platformFields(target) {
 
 const common = (version) => ({
   version,
-  license: 'SEE LICENSE IN LICENSE',
+  license: 'Apache-2.0',
   // The npm page links to these. No repository: npm would show the source
   // and its issues there, and users are pointed at mochiii.in instead.
   homepage: 'https://www.mochiii.in',

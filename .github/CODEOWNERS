@@ -1,0 +1,14 @@
+# Code owners for Mochiii.
+#
+# With "Require review from Code Owners" turned on in the ruleset for main,
+# a pull request cannot be merged until an owner listed here approves it.
+# The last matching line wins, so the specific paths below override the first.
+
+*                   @Rav-2007
+
+# The files that decide what CI checks and who must review.
+/.github/           @Rav-2007
+/scripts/           @Rav-2007
+/.githooks/         @Rav-2007
+/Makefile           @Rav-2007
+/LICENSE            @Rav-2007

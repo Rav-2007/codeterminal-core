@@ -123,7 +123,7 @@ a refactor or fails loudly; a line number silently points at something else.
 | [`DECISION_PACK.md`](DECISION_PACK.md) | D1–D8 founder rulings, one page each. |
 | [`../BACKLOG.md`](../BACKLOG.md) | Forward-looking capability work only. |
 | [`../SECURITY_MODEL.md`](../SECURITY_MODEL.md) | The threat model and what each gate actually promises. |
-| [`../CONTRIBUTING.md`](../CONTRIBUTING.md) | The project is proprietary (see `../LICENSE`); each commit carries a DCO 1.1 sign-off (text included). The check is advisory until an owner makes it required. |
+| [`../CONTRIBUTING.md`](../CONTRIBUTING.md) | How to send a change, the rules for `main`, and the licence: contributions are made under Apache-2.0, and each commit carries a DCO 1.1 sign-off (text included). The sign-off check is advisory until an owner makes it required. |
 | [`MCP_MASTER.md`](MCP_MASTER.md) | Front door for agent mode / MCP; links to its own evidence. |
 | [`MCP_DEBUG_PLAYBOOK.md`](MCP_DEBUG_PLAYBOOK.md) | Operational: diagnosing a misbehaving MCP server. |
 | [`MCP_CONNECTION_FLAWS_2026-11-14.md`](MCP_CONNECTION_FLAWS_2026-11-14.md) | The MCP host's connection path run against public servers: six defects (paged tool lists, structured and resource results, the HTTP size bound, a forgotten session, a cold `npx` start), each reproduced by a test and fixed, with the evidence. |
