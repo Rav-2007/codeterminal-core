@@ -5,11 +5,27 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 
 	"mochiii/protocol"
 )
+
+// A nil config routes like an empty one instead of dereferencing nil. A
+// recovered nil dereference is not harmless on Windows: see routingFor and
+// golang/go#81238.
+func TestRoutingForANilConfigIsTheDefaultRouting(t *testing.T) {
+	var cfg *Config
+	got := cfg.routingFor("any-tier")
+	want := (&Config{}).routingFor("any-tier")
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("nil config routing = %+v, want the empty config's %+v", got, want)
+	}
+	if got.maxTokens != defaultMaxOutputTokens {
+		t.Errorf("nil config maxTokens = %d, want %d", got.maxTokens, defaultMaxOutputTokens)
+	}
+}
 
 // Every call carries an output cap: the default when the tier sets none, the
 // tier's own when it does, and never more than the managed proxy accepts.
