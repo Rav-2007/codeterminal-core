@@ -9,9 +9,9 @@
 </p>
 
 <p align="center">
-  <a href="https://marketplace.visualstudio.com/items?itemName=MochiiiAIAgent.mochiii-vscode"><img src="https://img.shields.io/visual-studio-marketplace/v/MochiiiAIAgent.mochiii-vscode?label=VS%20Code%20Marketplace&color=e86a92" alt="VS Code Marketplace version"></a>
-  <a href="https://marketplace.visualstudio.com/items?itemName=MochiiiAIAgent.mochiii-vscode"><img src="https://img.shields.io/visual-studio-marketplace/i/MochiiiAIAgent.mochiii-vscode?color=e86a92" alt="Installs"></a>
-  <img src="https://img.shields.io/badge/platforms-Linux%20%7C%20Windows-555" alt="Platforms: Linux and Windows">
+  <a href="https://marketplace.visualstudio.com/items?itemName=MochiiiAIAgent.mochiii-vscode"><img src="https://img.shields.io/badge/VS%20Code-Marketplace-e86a92?logo=visualstudiocode&logoColor=white" alt="Get it on the VS Code Marketplace"></a>
+  <a href="https://www.npmjs.com/package/mochiii"><img src="https://img.shields.io/npm/v/mochiii?label=npm&color=e86a92" alt="npm version"></a> <a href="LICENSE"><img src="https://img.shields.io/github/license/Rav-2007/codeterminal-core?color=555" alt="License: Apache-2.0"></a>
+  <img src="https://img.shields.io/badge/platforms-Linux%20%7C%20macOS%20%7C%20Windows-555" alt="Platforms: Linux, macOS and Windows">
 </p>
 
 <p align="center">
@@ -338,3 +338,7 @@ commit. [CONTRIBUTING.md](CONTRIBUTING.md) explains how to send a change and
 the rules every change to `main` must pass. Third-party code keeps its own
 licences, which are listed in
 [THIRD_PARTY_LICENSES.txt](THIRD_PARTY_LICENSES.txt).
+
+---
+
+<p align="center"><em>“Hands of love by India”</em></p>
