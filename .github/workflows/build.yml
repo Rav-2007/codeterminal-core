@@ -49,9 +49,12 @@ on:
   # WHICH JOBS ACTUALLY HONOUR THAT, because for a long time none did. Every job
   # carried a same-repo PR skip, and this repo is private with no forks, so
   # every PR skipped everything except `proxy-image` -- the merge-result run
-  # this comment describes never happened once. The `go` job now runs on
-  # same-repo PRs; lint, fuzz, cross, govulncheck and extension still skip,
-  # because their answers do not change under a merge. See the `go` job.
+  # this comment describes never happened once. The `go` job has run on
+  # same-repo PRs since 2026-12-01; since 2026-12-16 every job does, because
+  # the one required check, `all checks pass` at the end of this file, can only
+  # see the jobs of its own run. A same-repo PR therefore runs the suite twice,
+  # once for the push and once for the merge result. Standard runners are not
+  # billed on a public repository.
   #
   # NO paths-ignore ON THIS TRIGGER, since 2026-12-01. The comment at the top of
   # this file said a skipped workflow could not leave a required check pending
@@ -396,13 +399,8 @@ jobs:
     # Same explicit module matrix as the other Go jobs, for the same reason: there
     # is no root module, so a root-level ./... does not work.
     name: lint (${{ matrix.module }})
-    # A same-repo PR would otherwise run twice: once for the branch push and
-    # once for the merge result. Forks are the reason pull_request exists at
-    # all, and this repo is private with none -- so skip the PR copy when it
-    # comes from this very repository. Halves the Actions minutes a PR costs.
-    if: >-
-      github.event_name != 'pull_request' ||
-      github.event.pull_request.head.repo.full_name != github.repository
+    # Runs on every pull request, same-repo ones included, since 2026-12-16:
+    # the `all checks pass` job can only judge the jobs of its own run. See it.
     runs-on: ${{ vars.LINUX_RUNNER || 'ubuntu-latest' }}
     strategy:
       fail-fast: false
@@ -483,13 +481,8 @@ jobs:
     # One job rather than a per-module matrix: the whole run is a few minutes,
     # and a single job keeps the seed-corpus story in one place.
     name: fuzz
-    # A same-repo PR would otherwise run twice: once for the branch push and
-    # once for the merge result. Forks are the reason pull_request exists at
-    # all, and this repo is private with none -- so skip the PR copy when it
-    # comes from this very repository. Halves the Actions minutes a PR costs.
-    if: >-
-      github.event_name != 'pull_request' ||
-      github.event.pull_request.head.repo.full_name != github.repository
+    # Runs on every pull request, same-repo ones included, since 2026-12-16:
+    # the `all checks pass` job can only judge the jobs of its own run. See it.
     runs-on: ${{ vars.LINUX_RUNNER || 'ubuntu-latest' }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -535,10 +528,9 @@ jobs:
     # is cgo against onnxruntime and needs a toolchain story of its own; proxy is
     # excluded because it deploys to Linux and never ships to a desktop.
     name: cross (${{ matrix.os }}, ${{ matrix.module }})
-    if: >-
-      vars.HOSTED_RUNNERS_DISABLED != 'true' &&
-      (github.event_name != 'pull_request' ||
-      github.event.pull_request.head.repo.full_name != github.repository)
+    # Runs on every pull request, same-repo ones included, since 2026-12-16:
+    # the `all checks pass` job can only judge the jobs of its own run. See it.
+    if: vars.HOSTED_RUNNERS_DISABLED != 'true'
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
@@ -676,13 +668,8 @@ jobs:
 
   govulncheck:
     name: govulncheck (${{ matrix.module }})
-    # A same-repo PR would otherwise run twice: once for the branch push and
-    # once for the merge result. Forks are the reason pull_request exists at
-    # all, and this repo is private with none -- so skip the PR copy when it
-    # comes from this very repository. Halves the Actions minutes a PR costs.
-    if: >-
-      github.event_name != 'pull_request' ||
-      github.event.pull_request.head.repo.full_name != github.repository
+    # Runs on every pull request, same-repo ones included, since 2026-12-16:
+    # the `all checks pass` job can only judge the jobs of its own run. See it.
     runs-on: ${{ vars.LINUX_RUNNER || 'ubuntu-latest' }}
     strategy:
       fail-fast: false
@@ -709,14 +696,9 @@ jobs:
     # display; xvfb-run supplies one. Confirmed working -- this is the same
     # invocation used locally.
     name: vscode extension
-    # A same-repo PR would otherwise run twice: once for the branch push and
-    # once for the merge result. Forks are the reason pull_request exists at
-    # all, and this repo is private with none -- so skip the PR copy when it
-    # comes from this very repository. Halves the Actions minutes a PR costs.
-    if: >-
-      vars.HOSTED_RUNNERS_DISABLED != 'true' &&
-      (github.event_name != 'pull_request' ||
-      github.event.pull_request.head.repo.full_name != github.repository)
+    # Runs on every pull request, same-repo ones included, since 2026-12-16:
+    # the `all checks pass` job can only judge the jobs of its own run. See it.
+    if: vars.HOSTED_RUNNERS_DISABLED != 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -813,6 +795,42 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - name: Build proxy image
         run: docker build -t mochiii-proxy:ci ./proxy
+
+  all-checks:
+    # THE ONE CHECK main's ruleset requires from this workflow (with `offline
+    # gates` from gates.yml). It passes only when every job above passed, so the
+    # ruleset names one check instead of a list that goes stale whenever a job
+    # is added or renamed. Added 2026-12-16; the pattern hermes-agent uses.
+    #
+    # ITS NAME DEPENDS ON THE EVENT, on purpose. A same-repo PR runs this
+    # workflow twice on the same commit, once for the push and once for the pull
+    # request. Two check runs with one name on one commit leave it unclear which
+    # one the ruleset reads. So only the pull_request run is called `all checks
+    # pass`; a push run reports `all checks pass (push)`, which nothing requires.
+    # The pull_request trigger has no paths-ignore, so a markdown-only PR still
+    # gets this check and cannot hang waiting for it.
+    #
+    # `!cancelled()` rather than `always()`: a run cancelled by a newer push is
+    # replaced by that push's run, and should not report a verdict of its own.
+    # Skipped counts as passed only because the jobs above skip for one reason,
+    # an owner setting HOSTED_RUNNERS_DISABLED; a contributor cannot set it.
+    name: ${{ github.event_name == 'pull_request' && 'all checks pass' || format('all checks pass ({0})', github.event_name) }}
+    if: ${{ !cancelled() }}
+    needs: [go, lint, fuzz, cross, govulncheck, extension, proxy-image]
+    runs-on: ubuntu-latest
+    steps:
+      # The results pass through env rather than being pasted into the script,
+      # so nothing from the run is parsed as shell.
+      - name: Every job passed
+        env:
+          RESULTS: ${{ toJSON(needs) }}
+        run: |
+          echo "$RESULTS" | jq -r 'to_entries[] | "\(.key): \(.value.result)"'
+          bad=$(echo "$RESULTS" | jq -r '[to_entries[] | select(.value.result != "success" and .value.result != "skipped") | .key] | join(", ")')
+          if [ -n "$bad" ]; then
+            echo "::error::these jobs did not pass: $bad"
+            exit 1
+          fi
 
   eval:
     # NOT per-PR. The -tags eval suite downloads a real embedding model and

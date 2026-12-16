@@ -68,12 +68,14 @@ linked worktree (they did once, on 2026-10-16).
 | Workflow | Runs on | Jobs |
 |---|---|---|
 | `gates.yml` | every push and pull request | **`offline gates`**, `corpus holds no answer key`, `builds outside the workspace` |
-| `build.yml` | every push **that changes more than markdown**, every pull request to `main`, and a schedule | Go tests per module, lint, fuzz, `cross` (the tests on Windows and macOS), govulncheck, the VS Code extension, the proxy image; on a pull request only the Go tests and the proxy image run, because the others' answers do not change under a merge |
+| `build.yml` | every push **that changes more than markdown**, every pull request to `main`, and a schedule | Go tests per module, lint, fuzz, `cross` (the tests on Windows and macOS), govulncheck, the VS Code extension, the proxy image, then **`all checks pass`**, which fails if any of them did not pass. A pull request runs every job on the merge result; only that run's check is called `all checks pass` (a push run's is `all checks pass (push)`) |
 | `retrieval-eval.yml` | every pull request to `main`, every push, and Monday mornings | `locate eval scope`, then the locate eval in one of two roles (below) |
 
 **What `main` requires before a merge:** a pull request, one approval, and four green
 checks: `offline gates` and the three daemon jobs `go (daemon, race 1/2)`,
-`go (daemon, race 2/2)` and `go (daemon, coverage)`. Read the live rules with
+`go (daemon, race 2/2)` and `go (daemon, coverage)`. `all checks pass` covers those
+three and every other `build.yml` job, so requiring it instead of them is the owner's
+ruleset change to make. Read the live rules with
 `gh api repos/Rav-2007/codeterminal-core/rules/branches/main`; they can change without a
 commit.
 
