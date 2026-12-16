@@ -68,6 +68,7 @@ func TestWaitForDrain_WaitsForInFlightRequests(t *testing.T) {
 		embedder:      emb,
 		store:         emptyStore{},
 		retrievalTopK: defaultK,
+		counters:      &counters{},
 	}
 
 	addr := testAddress(t)
@@ -116,6 +117,16 @@ func TestWaitForDrain_WaitsForInFlightRequests(t *testing.T) {
 	if !srv.WaitForDrain(10 * time.Second) {
 		t.Fatal("WaitForDrain never completed after the in-flight request finished; shutdown " +
 			"would always burn its full grace period and report an incomplete drain")
+	}
+
+	// The parked request must finish without a panic. It used to reach
+	// routingFor on a nil config, and handleConn's recover() swallowed the nil
+	// dereference, so the test stayed green. On a Windows CI runner with
+	// AVX-512/AMX that recovered fault killed the whole test binary instead
+	// (golang/go#81238; see routingFor).
+	if n := srv.counters.panicsRecovered.Load(); n != 0 {
+		t.Fatalf("the in-flight request panicked (%d recovered panic(s)); a recovered hardware "+
+			"fault crashes the daemon's tests on Windows, see routingFor", n)
 	}
 }
 

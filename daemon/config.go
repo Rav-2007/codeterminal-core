@@ -61,7 +61,20 @@ var reasoningEfforts = []string{"low", "medium", "high"}
 // ZDR routing every request carries, with that tier's own sort and reasoning
 // effort applied. A tier that is not in the config (a -model override, a test
 // config with no tiers) gets the ZDR routing unchanged.
+//
+// A nil config gets the default ZDR routing rather than a nil dereference. A
+// Server built without a config (the tests do it) reached this on nil, and the
+// fault was caught by handleConn's recover(). That is not harmless on Windows:
+// a recovered hardware fault there makes Windows write the exception record
+// below the goroutine's stack on AVX-512/AMX hosts (golang/go#81238), and since
+// go1.26.12 the runtime throws "exception dispatched below goroutine stack
+// bottom" instead of carrying on with a corrupted heap.
 func (c *Config) routingFor(tier string) providerRouting {
+	if c == nil {
+		routing := ZDRConfig{}.resolvedProviderRouting()
+		routing.maxTokens = defaultMaxOutputTokens
+		return routing
+	}
 	routing := c.ZDR.resolvedProviderRouting()
 	routing.maxTokens = defaultMaxOutputTokens
 	t, ok := c.Tiers[tier]
