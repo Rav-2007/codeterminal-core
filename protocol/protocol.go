@@ -200,7 +200,8 @@ type HandshakeResponse struct {
 	// provider's 401 teaches the user nothing about what to do next.
 	//
 	// THE DAEMON OWNS THIS JUDGEMENT because only the daemon knows all three
-	// inputs. It is false when a key is configured, and false for a LOOPBACK
+	// inputs. It is false when a key is configured (one stored, or one the
+	// daemon was launched with), and false for a LOOPBACK
 	// api_base -- a local OpenAI-compatible server that wants no Authorization
 	// header is a supported setup, and nagging it would be wrong.
 	//
@@ -647,7 +648,8 @@ type TurnUsage struct {
 // says a key handed over with a ConnectRequest would be the one the very next
 // request uses -- so a client can ask for a new key there and then, instead of
 // leaving the user to find /connect behind an error that will repeat on every
-// prompt. False when a key in the daemon's environment outranks a stored one. The daemon owns this
+// prompt. False when a key in the daemon's environment outranks a stored one,
+// because a new stored key would not be used. The daemon owns this
 // judgement for the same reason it owns HandshakeResponse.NeedsAPIKey. Additive:
 // older clients ignore it and show Error, as before.
 // History, when set, rides on the same pre-token message as Grounding and
@@ -1118,9 +1120,8 @@ const (
 	// Unlike the two above, this reason does NOT come from the provider's
 	// finish_reason vocabulary -- it is signalled by the gateway's own terminal
 	// chunk, {"error":"budget_exceeded","truncated":true}, which carries no
-	// choices and therefore no finish_reason to reuse. Kept after the managed
-	// proxy that first sent it was removed (2026-12-16): chats saved with it
-	// still name it. It shares the vocabulary anyway so clients keep one
+	// choices and so no finish_reason to reuse; saved chats still name it. It
+	// shares the vocabulary anyway so clients keep one
 	// branch point for "this answer is not whole", and it is equally
 	// provider-neutral: it names a limit this product imposed, never a host,
 	// account, or upstream string.
