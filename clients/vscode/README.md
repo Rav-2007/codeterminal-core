@@ -82,4 +82,4 @@ problems only to [mochiiijuly@gmail.com](mailto:mochiiijuly@gmail.com).
 
 ## Licence
 
-Proprietary. See the licence file included with the extension.
+Apache License 2.0. See the licence file included with the extension.

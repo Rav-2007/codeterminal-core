@@ -5,6 +5,16 @@ performance changes are not listed here unless you can observe them.
 
 ---
 
+## Unreleased
+
+### Mochiii is open source again, under Apache-2.0
+
+**What changed.** Mochiii's licence was a proprietary notice, "all rights
+reserved", from 1.6.0 on. It is now the Apache License 2.0, and the npm
+packages and the VS Code extension say so. Contributions are welcome:
+`CONTRIBUTING.md` says how to send one and the rules every change to `main`
+must pass.
+
 ## v1.6.3 — 2026-12-14
 
 One change, to the terminal app's prompt. Chat memory and the code index keep

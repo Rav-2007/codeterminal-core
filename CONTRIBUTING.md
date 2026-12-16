@@ -1,22 +1,73 @@
 # Contributing to Mochiii
 
-Thank you for helping. This page covers the two things every contribution needs:
-the licence it is made under, and a sign-off on each commit.
+Thank you for helping. Mochiii is open source under the
+[Apache License 2.0](LICENSE), and anyone may send a change. This page covers
+how to send one, the rules every change to `main` must pass, the licence your
+contribution is made under, and the sign-off each commit needs.
 
 For how the code is laid out and how to work on it, start with
-[`docs/HANDOFF.md`](docs/HANDOFF.md). Before you open a pull request, run
-`make check`, the local gate suite.
+[`docs/HANDOFF.md`](docs/HANDOFF.md).
 
-## Licence
+## How to send a change
 
-Mochiii is proprietary software; see [LICENSE](LICENSE). The terms for outside
-contributions are still to be set by the owner. The sign-off below is the only
-other thing you are asked for.
+1. **Talk first about anything bigger than a small fix.** Open an issue that
+   says what you want to change and why, and wait for a maintainer to answer
+   before you write a lot of code. A pull request that nobody asked for may be
+   closed, however good it is.
+2. **Fork the repository and branch from `main`.** One topic per pull request.
+   Two unrelated fixes go in two pull requests.
+3. **Run `make check` before you push.** It is the same gate suite CI runs.
+   `make hooks` installs a pre-push hook that runs it for you.
+4. **Add or change tests with the code.** A change in behaviour comes with a
+   test that fails without it. A bug fix comes with a test that reproduces the
+   bug.
+5. **Sign off every commit** (see below).
+6. **Open the pull request against `main`** and fill in the template. Say what
+   changed, why, and how you tested it.
+
+The first time you contribute, a maintainer must approve before CI runs on
+your pull request. This is a GitHub rule for pull requests from forks.
+
+## The rules for `main`
+
+`main` is what users install, so nobody pushes to it directly, maintainers
+included. Every change goes through a pull request, and GitHub refuses the
+merge until all of these hold:
+
+- **At least one approving review from a code owner.** The owners are listed
+  in [`.github/CODEOWNERS`](.github/CODEOWNERS). The author of a pull request
+  cannot approve it.
+- **A fresh approval after every new push.** Pushing new commits after an
+  approval cancels it, and a maintainer reviews again.
+- **Every review conversation resolved.**
+- **The required checks are green**, `offline gates` among them.
+- **No force-push to `main` and no deleting it.**
+
+On top of what GitHub enforces, maintainers keep to these rules:
+
+- **A pull request is merged only when every CI job is green**, the build and
+  test matrix included, not only the required checks.
+- **Changes to `.github/`** (workflows, CODEOWNERS, these templates),
+  **`scripts/`**, the `Makefile` and `.githooks/` change what the gates check,
+  so they get the closest review. A change that weakens a gate must say so,
+  and say why, in its description.
+- **No secrets, keys or `.env` files** in a commit, a test fixture or a log.
+  If you pushed one by mistake, say so at once. Removing it from the branch is
+  not enough: the key must be revoked.
+- **Security problems are reported privately**, never in a public issue or
+  pull request. See [`.github/SECURITY.md`](.github/SECURITY.md).
+
+## Your contribution is licensed under Apache-2.0
+
+By submitting a contribution, you agree that it is licensed under the
+[Apache License, Version 2.0](LICENSE), as section 5 of the licence describes.
+There is no separate contributor licence agreement. The sign-off below is the
+only other thing you are asked for.
 
 Third-party code keeps its own licence. If your change adds a dependency, or
 copies code from another project, add its licence text to
 [`THIRD_PARTY_LICENSES.txt`](THIRD_PARTY_LICENSES.txt) and say so in the pull
-request.
+request. Its licence must allow it to be distributed with Apache-2.0 code.
 
 ## Sign off every commit (DCO 1.1)
 

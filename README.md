@@ -332,7 +332,9 @@ To run the terminal app from a checkout instead of an install, you need
 
 ## License
 
-Proprietary. All rights reserved. See [LICENSE](LICENSE). Contribution rules,
-including the DCO sign-off on each commit, are in
-[CONTRIBUTING.md](CONTRIBUTING.md). Third-party code keeps its own licences,
-which are listed in [THIRD_PARTY_LICENSES.txt](THIRD_PARTY_LICENSES.txt).
+Mochiii is open source under the [Apache License 2.0](LICENSE). Contributions
+are welcome. They are made under the same licence, with a DCO sign-off on each
+commit. [CONTRIBUTING.md](CONTRIBUTING.md) explains how to send a change and
+the rules every change to `main` must pass. Third-party code keeps its own
+licences, which are listed in
+[THIRD_PARTY_LICENSES.txt](THIRD_PARTY_LICENSES.txt).
