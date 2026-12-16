@@ -13,7 +13,7 @@ import (
 // compiled programs must agree on, and nothing checked that they still did.
 //
 // It is also the package where P1-1 was invisible as a GAP: chatCompletionChunk
-// had no field for the proxy's budget_exceeded signal, and no test anywhere
+// had no field for a gateway's budget_exceeded signal, and no test anywhere
 // pinned what the wire can and cannot express. The round-trip tables below are
 // written to make an unrepresentable message obvious.
 
@@ -314,7 +314,7 @@ func TestSentinelValues(t *testing.T) {
 	}
 }
 
-// IncompleteBudgetExceeded is signalled by the PROXY, not by a provider
+// IncompleteBudgetExceeded is signalled by a GATEWAY, not by a provider
 // finish_reason, so it is the one sentinel with no upstream vocabulary behind it
 // (see its doc comment). It must not collide with the finish_reason values, or a
 // real provider reason would be reported as a spending cutoff.

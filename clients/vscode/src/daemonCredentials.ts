@@ -23,7 +23,7 @@ export const CREDENTIALS_FROM_STDIN_FLAG = '--credentials-from-stdin';
  * because none of those processes needs one in its environment: the daemon gets
  * its key on stdin, and `mcp list`, `download-model` and git need none at all.
  */
-export const CREDENTIAL_ENV_NAMES: readonly string[] = ['MOCHIII_API_KEY', 'MOCHIII_PROXY_KEY'];
+export const CREDENTIAL_ENV_NAMES: readonly string[] = ['MOCHIII_API_KEY'];
 
 /** A copy of env with every credential variable removed. */
 export function withoutCredentials(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
@@ -37,7 +37,6 @@ export function withoutCredentials(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
 /** The line written to the daemon's stdin. Fields are omitted, never empty. */
 export interface DaemonCredentials {
   api_key?: string;
-  proxy_key?: string;
   /** Values for variables the user's MCP servers read (mcpSecrets.ts). */
   mcp_env?: Record<string, string>;
 }
@@ -56,9 +55,6 @@ export interface DaemonCredentials {
  * travels as MOCHIII_API_BASE, and a key sent without a base is used with
  * whatever base is in force -- exactly MOCHIII_API_KEY's semantics -- so every
  * existing setup resolves the same base, with the same error messages, as before.
- *
- * The proxy key travels in a field of its own, never as api_key: the daemon
- * keeps provider and proxy keys apart so neither is sent to the other's host.
  */
 export function daemonCredentials(
   storedKey: string | undefined,
@@ -72,10 +68,6 @@ export function daemonCredentials(
   const key = (storedKey ?? '').trim() || (inherited.MOCHIII_API_KEY ?? '').trim();
   if (key) {
     out.api_key = key;
-  }
-  const proxy = (inherited.MOCHIII_PROXY_KEY ?? '').trim();
-  if (proxy) {
-    out.proxy_key = proxy;
   }
   return out;
 }

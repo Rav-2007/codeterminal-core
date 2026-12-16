@@ -438,8 +438,8 @@ func isStructuralKeyword(word string) bool {
 //   - v2 grouped by directory and truncated within a directory -- which fixed
 //     the file-name half and left the directory half untouched. Measured, it
 //     gave daemon/ 4,205 of the 8,192-byte path budget for its 228 test files
-//     and then died at "editapply/": helper/, mcp-servers/, protocol/, proxy/
-//     and testdata/ were absent from the map, while the header above them said
+//     and then died at "editapply/": helper/, mcp-servers/, protocol/ and
+//     testdata/ were absent from the map, while the header above them said
 //     "518 files in 45 directories". A model asked where the wire protocol
 //     lives would read that map, find no protocol/, and invent a path -- the
 //     precise failure this file exists to prevent, reproduced by the fix for it.

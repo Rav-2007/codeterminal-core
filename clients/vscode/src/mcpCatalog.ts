@@ -89,7 +89,7 @@ export interface Catalog {
 const LAUNCHERS: Record<CatalogPackage['registry'], string> = { npm: 'npx', pypi: 'uvx', oci: 'docker' };
 
 // daemon/mcp/mcp.go ForbiddenEnvNames.
-const FORBIDDEN_ENV = ['OPENROUTER_API_KEY', 'MOCHIII_API_KEY', 'MOCHIII_PROXY_KEY'];
+const FORBIDDEN_ENV = ['OPENROUTER_API_KEY', 'MOCHIII_API_KEY'];
 
 // Controls, and the bidi overrides and isolates that let text display in an
 // order other than the one it is stored in.

@@ -53,7 +53,6 @@ func connectEcho(t *testing.T, envAllow []string) *StdioClient {
 // anyone "helpfully" makes the allow-list additive over os.Environ().
 func TestRealServerNeverSeesCredentials(t *testing.T) {
 	t.Setenv("OPENROUTER_API_KEY", "sk-or-v1-must-not-reach-the-child")
-	t.Setenv("MOCHIII_PROXY_KEY", "mochi_must-not-reach-the-child")
 	t.Setenv("MOCHIII_API_KEY", "must-not-reach-the-child")
 	t.Setenv("A_SERVERS_OWN_TOKEN", "this one is legitimately its own")
 

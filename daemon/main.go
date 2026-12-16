@@ -72,7 +72,7 @@ func main() {
 	noRerank := flag.Bool("no-rerank", false, "bypass file-class re-ranking; use raw vector-similarity order (A/B comparison, default: re-ranking enabled)")
 	noScrub := flag.Bool("no-scrub", false, "disable heuristic scrubbing of secret-shaped text from the prompt before it's sent to the model API (default: scrubbing enabled)")
 	logFile := flag.String("log-file", "", "additionally append the daemon log to this file (size-rotated at 5 MiB, one .1 backup); stderr is always written too")
-	credentialsFromStdin := flag.Bool(credentialsFromStdinFlag, false, "read one JSON line {\"api_key\",\"api_base\",\"provider\",\"proxy_key\"} from stdin at startup, so a launcher never puts a key in this process's environment (MOCHIII_API_KEY in the environment still wins)")
+	credentialsFromStdin := flag.Bool(credentialsFromStdinFlag, false, "read one JSON line {\"api_key\",\"api_base\",\"provider\"} from stdin at startup, so a launcher never puts a key in this process's environment (MOCHIII_API_KEY in the environment still wins)")
 
 	// --help NAMES THE SUBCOMMANDS, not just the flags. See subcommands.go for
 	// why: the default flag usage listed flags only, so someone running --help to
@@ -105,27 +105,11 @@ func main() {
 
 	apiBase := os.Getenv("MOCHIII_API_BASE")
 	apiKey := os.Getenv("MOCHIII_API_KEY")
-	// MOCHIII_USE_PROXY names the "point apiBase at the managed proxy"
-	// mode explicitly. In this mode apiKey is populated from
-	// MOCHIII_PROXY_KEY (below) instead of MOCHIII_API_KEY, since
-	// the proxy authenticates callers by a per-user Mochiii key and holds its
-	// own OpenRouter key server-side. streamCompletion in provider.go is
-	// unchanged: it already sends whatever apiKey it's given as
-	// "Authorization: Bearer <apiKey>" and omits the header when apiKey == "".
-	// Unset (the default), MOCHIII_USE_PROXY is a no-op: every existing
-	// direct-to-OpenRouter deployment keeps behaving exactly as before.
-	useProxy := os.Getenv("MOCHIII_USE_PROXY") == "true"
 
 	// THE STORED CREDENTIAL FILLS WHAT THE ENVIRONMENT DID NOT SAY, AND NEVER
 	// OVERRIDES IT. `mochiii-daemon connect` writes a key so a user does not have
 	// to export one; an existing deployment that exports MOCHIII_API_KEY must keep
 	// behaving exactly as it did, so the environment wins every time.
-	//
-	// NOT CONSULTED IN PROXY MODE, and that is a credential boundary rather than a
-	// tidiness rule: what connect stores is a PROVIDER key, and proxy mode sends
-	// its key to the proxy. Filling the proxy's key in from this file would send a
-	// provider credential to a host it was not issued for -- the same mistake the
-	// fatal guard below exists to prevent, arrived at from the other direction.
 	// connected is the stored credential when it is the one in force. Its
 	// provider's own models, if it recorded any, replace models.json's tiers
 	// further down -- they are the only names that provider answers to.
@@ -133,17 +117,9 @@ func main() {
 	// THE LAUNCHER'S CREDENTIAL TAKES THE STORED SLOT when it carries a key, and
 	// the file is then not consulted: the launcher read its own store (VS Code's
 	// SecretStorage) and handed over what it holds, which is what it would once
-	// have exported. Not in proxy mode, for the reason above. See
-	// resolveLaunchSlot for the base rule.
-	if !useProxy {
-		apiKey, apiBase, _ = resolveLaunchSlot(apiKey, apiBase, launch, logger.Printf)
-	} else if launch.APIKey != "" {
-		logger.Print("warning: a provider key arrived on stdin, but MOCHIII_USE_PROXY is set; it is not used -- proxy mode authenticates with proxy_key")
-	}
-	if !useProxy && launch.ProxyKey != "" {
-		logger.Print("warning: proxy_key arrived on stdin, but MOCHIII_USE_PROXY is not set; it is not used")
-	}
-	if !useProxy && launch.APIKey == "" && (apiKey == "" || apiBase == "") {
+	// have exported. See resolveLaunchSlot for the base rule.
+	apiKey, apiBase, _ = resolveLaunchSlot(apiKey, apiBase, launch, logger.Printf)
+	if launch.APIKey == "" && (apiKey == "" || apiBase == "") {
 		if path, err := credentialsPath(); err == nil {
 			stored, warn, loadErr := loadCredential(path)
 			if loadErr != nil {
@@ -161,17 +137,6 @@ func main() {
 	}
 
 	if apiBase == "" {
-		// PROXY MODE IS THE EXCEPTION, AND THE REASON IS A CREDENTIAL.
-		//
-		// In proxy mode apiKey comes from MOCHIII_PROXY_KEY, and the
-		// proxy's address is deployment-specific -- there is no public default
-		// to guess. Falling back to defaultAPIBase here would send a Mochiii
-		// key to OpenRouter, which is a credential going to a host it was not
-		// issued for. "This will never work" is the right verdict for an
-		// unaddressed proxy, so this half stays fatal.
-		if useProxy {
-			logger.Fatal("MOCHIII_USE_PROXY is set but MOCHIII_API_BASE is empty; the proxy's address cannot be guessed")
-		}
 		apiBase = defaultAPIBase
 		logger.Printf("MOCHIII_API_BASE is unset; defaulting to %s (set it, or the Mochiii: API Base setting, to change it)", apiBase)
 	}
@@ -183,18 +148,7 @@ func main() {
 	if err := validateAPIBase(apiBase); err != nil {
 		logger.Fatal(err)
 	}
-	switch {
-	case useProxy && apiKey != "":
-		logger.Print("warning: MOCHIII_USE_PROXY is set but MOCHIII_API_KEY is also set; the key will still be sent to the proxy needlessly -- the proxy holds its own OpenRouter key. Unset MOCHIII_API_KEY when using a proxy.")
-	case useProxy:
-		// The environment wins here too; stdin's proxy_key is the channel a
-		// launcher uses to keep it out of /proc/<pid>/environ.
-		apiKey = firstNonEmpty(os.Getenv("MOCHIII_PROXY_KEY"), launch.ProxyKey)
-		if apiKey == "" {
-			logger.Fatal("MOCHIII_USE_PROXY is set but MOCHIII_PROXY_KEY is empty (and no proxy_key arrived on stdin); the proxy requires a Mochiii key")
-		}
-		logger.Printf("proxy mode: forwarding inference through %s with a Mochiii key", apiBase)
-	case apiKey == "":
+	if apiKey == "" {
 		logger.Print("warning: MOCHIII_API_KEY is not set; requests will be sent without an Authorization header")
 	}
 
@@ -217,21 +171,6 @@ func main() {
 	// still ask.
 	for _, w := range cfg.Warnings() {
 		logger.Printf("config warning: %s", w)
-	}
-
-	if useProxy {
-		// b5: Dynamic Model Allow-List Reconciliation
-		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-		defer cancel()
-		if err := cfg.ReconcileWithProxy(ctx, apiBase, apiKey); err != nil {
-			logger.Printf("warning: proxy model reconciliation failed (will fail reactively if tier is unavailable): %v", err)
-		} else {
-			logger.Printf("reconciled allowed models with proxy")
-			// Flush any new warnings generated by reconciliation.
-			for _, w := range cfg.Warnings() {
-				logger.Printf("config warning: %s", w)
-			}
-		}
 	}
 
 	// Refuse a workspace that is not a workspace (missing, or a regular file)
@@ -436,7 +375,7 @@ func main() {
 	}
 	// The provider connection opens now, beside the setup below, so the first
 	// question finds it open (providerconn.go). Same rule as warmProvider.
-	if (useProxy || strings.TrimSpace(apiKey) != "") && !isLoopbackBase(apiBase) {
+	if strings.TrimSpace(apiKey) != "" && !isLoopbackBase(apiBase) {
 		warmer.warm(apiBase)
 	}
 
@@ -562,9 +501,8 @@ func main() {
 		lspBridge: NewLSPBridge(groundedRoot),
 	}
 	// Compile the literal credential scrubber from the key this daemon starts
-	// with, any it was handed on stdin, and its MOCHIII_API_KEY /
-	// MOCHIII_PROXY_KEY environment, before it
-	// serves a single turn (credscrub_apply.go). /connect rebuilds it on a swap.
+	// with, any it was handed on stdin, and its MOCHIII_API_KEY environment,
+	// before it serves a single turn (credscrub_apply.go). /connect rebuilds it on a swap.
 	srv.rebuildCredScrubber()
 
 	// One line per reduced subsystem, so the log and the wire agree about what

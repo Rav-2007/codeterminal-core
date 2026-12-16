@@ -28,7 +28,7 @@ func TestRoutingForANilConfigIsTheDefaultRouting(t *testing.T) {
 }
 
 // Every call carries an output cap: the default when the tier sets none, the
-// tier's own when it does, and never more than the managed proxy accepts.
+// tier's own when it does, and never more than the most a tier may set.
 func TestEveryCallCarriesAnOutputCap(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "models.json")
 	cfgJSON := `{"config_version":1,"default_tier":"plain","tiers":{

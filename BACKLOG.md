@@ -36,7 +36,7 @@ stops; closure is the owner's call.
 | 4 | **The `/team` Coder cannot run a build or a test** | Its tool list has no `sandbox_exec` (`roleCoder`, `daemon/roles.go`); only the Tester role has it. Measured in Round 15 (2026-12-13, [`docs/TEAM_ROUNDS.md`](docs/TEAM_ROUNDS.md)): it asked for a command 21 times in 7 of 10 trials, and lost one task to a build error it could not see | A decision to give it `sandbox_exec`, then a re-run |
 | 5 | **The secret-name rule refuses some of this repository's own source files** | It matches on the file's name alone (`MatchesSecretName`, `editapply/secret.go`) | A decision to loosen it |
 | 6 | **The retrieval eval re-embeds the whole repository on every run** | See debt (k) below: designed, not built, and a cross-machine question must be settled first | A decision on the cache's mixing hazard |
-| 7 | **errcheck runs as a ratchet, not a gate** | See debt (j) below. Current ceilings, from `scripts/errcheck-ceilings.txt`: `daemon` 87, `proxy` 25, `editapply` 9, `helper` 4, `protocol` 0, `clients/tui` 0 | A triage pass |
+| 7 | **errcheck runs as a ratchet, not a gate** | See debt (j) below. Current ceilings, from `scripts/errcheck-ceilings.txt`: `daemon` 87, `editapply` 9, `helper` 4, `protocol` 0, `clients/tui` 0 | A triage pass |
 | 8 | **`daemon/edit_eval_test.go` has four cases, one short of its target of five** | Case `2ee3545` is excluded because it no longer reverts cleanly against the current tree | Resolving that revert, or a clean fifth defect-fix commit |
 
 ## Outside the code
@@ -47,12 +47,6 @@ stops; closure is the owner's call.
 - **The manual TUI session** in
   [`docs/TUI_PRODUCTION_READINESS_2026-09-04.md`](docs/TUI_PRODUCTION_READINESS_2026-09-04.md)
   was written and never handed to a tester.
-- **The hosted proxy** answered 404 "Application not found" when probed on
-  2026-10-12. Not re-probed since. Using your own key does not depend on it.
-- **Per-model ZDR live verification** for the managed proxy's models beyond
-  `deepseek-v4-flash`. Parked: it is blocked on OpenRouter, and it matters only
-  for the managed proxy. The enforcement is per-request and fail-closed
-  whatever the model, so what is missing is confirmation, not protection.
 - **The pilot** (E7): 10–25 outside users. Nobody outside the project has used
   the product as a pilot user yet.
 
@@ -218,7 +212,7 @@ already learned that a check nobody must pass is a check that drifts.
 >
 > Non-test only (`-ignoretests`), deliberately: an unchecked error in a test is a real
 > problem but a different one, and sharing a budget would let each hide behind the
-> other. Current ceilings — `daemon` 112, `proxy` 25, `editapply` 12, `helper` 11,
+> other. Current ceilings — `daemon` 112, `editapply` 12, `helper` 11,
 > `clients/tui` 10, `protocol` 0.
 >
 > **The triage above is still the way to close (j).** This does not do it; it stops the

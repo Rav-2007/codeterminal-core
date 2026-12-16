@@ -404,7 +404,7 @@ func formatInitChecklist(workspace, instructions string) string {
 	return strings.TrimSpace(fmt.Sprintf(`workspace init checklist:
   workspace: %s
   1. Daemon running (it finds models.json beside its own binary)
-  2. A provider key: /provider (any major provider), or MOCHIII_API_KEY, or run-proxy.sh
+  2. A provider key: /provider (any major provider), or MOCHIII_API_KEY
   3. Optional: ./daemon/mochiii-daemon index %s
   4. /model to pick a model; /account to see what is connected; /mcp-server for agent tools
   5. %s

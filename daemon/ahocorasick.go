@@ -3,8 +3,8 @@ package main
 // A compact Aho-Corasick multi-pattern matcher, used by the literal credential
 // scrubber (credscrub.go) to find any of many credential forms in one pass over
 // text that can be 512 KiB per turn. Implemented here rather than pulled in as a
-// dependency: the algorithm is small and well understood, and proxy/ aside this
-// repo keeps its dependency surface deliberately narrow.
+// dependency: the algorithm is small and well understood, and this repo keeps
+// its dependency surface deliberately narrow.
 //
 // Byte-oriented, so it is exact over arbitrary key material (base64, hex,
 // %-escapes) with no notion of case or Unicode -- the credential forms are

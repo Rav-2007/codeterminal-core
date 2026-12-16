@@ -430,7 +430,7 @@ var toolCallScenarios = []toolCallScenario{
 		"Find which file defines ProtectedDirNames, then read it. Start with the first step only.", "search_code",
 		[]argCheck{{"pattern", "string"}}, 1},
 	{"multistep/list_then_read", "multistep", allFiveTools(),
-		"Look at what's in the proxy directory so you can then open the main file. Do the first step.", "list_directory",
+		"Look at what's in the helper directory so you can then open the main file. Do the first step.", "list_directory",
 		[]argCheck{{"path", "string"}}, 1},
 	{"multistep/test_then_log", "multistep", allFiveTools(),
 		"Run the daemon tests, and if they fail check recent commits. Begin with the first action.", "run_tests",
@@ -454,9 +454,8 @@ func probeToolCalls(ctx context.Context, apiBase, apiKey, model string, routing 
 	ctx, cancel := context.WithTimeout(ctx, evalRequestTimeout)
 	defer cancel()
 
-	// stream:true is not a preference. The managed proxy REFUSES non-streaming
-	// requests outright (403 stream_required, proxy/main.go's streamRequested),
-	// so a buffered probe would measure the proxy's gate, not the model.
+	// stream:true, as the daemon itself always asks: a buffered probe would
+	// measure a different request than the one the product sends.
 	body, err := json.Marshal(evalRequest{
 		Model:    model,
 		Messages: []evalMessage{{Role: "user", Content: sc.prompt}},
@@ -679,9 +678,6 @@ func TestToolCallReliability(t *testing.T) {
 
 	apiBase := os.Getenv("MOCHIII_API_BASE")
 	apiKey := os.Getenv("MOCHIII_API_KEY")
-	if v := os.Getenv("MOCHIII_PROXY_KEY"); v != "" && os.Getenv("MOCHIII_USE_PROXY") == "true" {
-		apiKey = v
-	}
 	if apiBase == "" {
 		t.Skip("MOCHIII_API_BASE is unset -- this eval makes real billed calls and will not guess an endpoint")
 	}

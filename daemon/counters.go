@@ -8,8 +8,7 @@ import (
 
 // The daemon's counters.
 //
-// Parity with the proxy's (proxy/metrics.go), and for the same reason: the log
-// explains one request, the counters are how anyone notices that a whole class of
+// The log explains one request, the counters are how anyone notices that a whole class of
 // request has been failing since this morning. The daemon's log is stderr plus an
 // optional --log-file, so "how many applies were refused today" was previously a
 // grep over whatever happened to be captured -- if anything was.

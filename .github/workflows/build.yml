@@ -47,9 +47,9 @@ on:
   # against what landed meanwhile".
   #
   # WHICH JOBS ACTUALLY HONOUR THAT, because for a long time none did. Every job
-  # carried a same-repo PR skip, and this repo is private with no forks, so
-  # every PR skipped everything except `proxy-image` -- the merge-result run
-  # this comment describes never happened once. The `go` job has run on
+  # carried a same-repo PR skip, and this repo was private with no forks, so
+  # every PR skipped nearly everything -- the merge-result run this comment
+  # describes never happened once. The `go` job has run on
   # same-repo PRs since 2026-12-01; since 2026-12-16 every job does, because
   # the one required check, `all checks pass` at the end of this file, can only
   # see the jobs of its own run. A same-repo PR therefore runs the suite twice,
@@ -70,8 +70,8 @@ on:
   pull_request:
     branches: [main]
   # The eval job below is schedule/dispatch-only; these triggers exist so it has
-  # something to hang off. Everything else runs per-push; on a same-repo PR only
-  # `go` and `proxy-image` re-run (see above).
+  # something to hang off. Everything else runs per-push and on every PR (see
+  # above).
   schedule:
     - cron: "0 6 * * 1" # Mondays 06:00 UTC
   workflow_dispatch:
@@ -110,20 +110,19 @@ env:
 # whose runner is offline QUEUES rather than fails, so the escape hatch has to be
 # one click and not a commit.
 #
-# NOT every Linux job. `extension` needs xvfb-run and `proxy-image` needs docker,
-# and both would need root to install; they stay on hosted runners where those
-# are guaranteed. The 19 jobs that do move (go, lint, govulncheck x6 modules each,
-# plus fuzz) need only Go, which setup-go installs into the runner's own cache.
+# NOT every Linux job. `extension` needs xvfb-run, which would need root to
+# install; it stays on hosted runners where that is guaranteed. The 16 jobs
+# that do move (go, lint, govulncheck x5 modules each, plus fuzz) need only Go, which setup-go installs into the runner's own cache.
 #
 # THE OTHER SWITCH, `vars.HOSTED_RUNNERS_DISABLED`, is the quota escape hatch and
 # is meant to be TEMPORARY. Moving the Linux jobs onto a self-hosted runner does
 # not help while the account is at zero minutes, because the Windows `cross` jobs
 # still bill at 2x and would fail the run on their own. Setting this variable to
-# `true` skips every job that needs a hosted runner -- cross, extension,
-# proxy-image -- so a push can go fully green on the self-hosted runner alone.
+# `true` skips every job that needs a hosted runner -- cross and extension --
+# so a push can go fully green on the self-hosted runner alone.
 #
 # BE HONEST ABOUT WHAT THAT COSTS: with it set there is NO Windows or macOS
-# verification, no VS Code extension test and no proxy image build. That is a
+# verification and no VS Code extension test. That is a
 # real reduction in what CI proves, not a free win. Unset it when the monthly
 # quota resets, and do not leave it set on a run that is about to reach main.
 #
@@ -161,7 +160,7 @@ jobs:
     #
     # The skip used to be here too, which made the pull_request trigger
     # decorative: this repo is private with no forks, so EVERY PR is same-repo,
-    # so every job skipped and a PR ran nothing but `docker build ./proxy`. The
+    # so every job skipped and a PR ran almost nothing. The
     # trigger's own comment above said it existed to test the merge result --
     # the one thing it was then structurally unable to do.
     #
@@ -173,7 +172,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        module: [editapply, proxy, helper, protocol, clients/tui]
+        module: [editapply, helper, protocol, clients/tui]
         # DAEMON RUNS AS THREE JOBS, side by side. Its raced suite took 417-651s
         # on these runners, past go test's 10-minute default, because 1,855
         # tests run one after another (none is t.Parallel) and -race multiplies
@@ -405,7 +404,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        module: [daemon, editapply, proxy, helper, protocol, clients/tui]
+        module: [daemon, editapply, helper, protocol, clients/tui]
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
@@ -460,11 +459,11 @@ jobs:
         run: ./scripts/errcheck-ceiling.sh ${{ matrix.module }}
 
   fuzz:
-    # EIGHTEEN targets as of 2026-09-05, over FOUR trust boundaries: the
-    # request/SSE parsers in proxy (7); the edit-block parser, unified-diff
-    # reader and matcher in editapply (4); agent mode's readers in daemon (4);
-    # and the terminal client's escape sanitizer and incremental renderer in
-    # clients/tui (3).
+    # FOURTEEN targets as of 2026-12-16, over THREE trust boundaries: the
+    # edit-block parser, unified-diff reader and matcher in editapply (4); agent
+    # mode's readers, the reference-mark filter and the image decoder in daemon
+    # (6); and the terminal client's escape sanitizer, incremental renderer and
+    # answer renderer in clients/tui (4).
     #
     # THE LIST IN scripts/fuzz.sh IS AUTHORITATIVE. This comment is not, and it
     # has now drifted twice: it said "Nine" while the array held thirteen, and
@@ -525,8 +524,7 @@ jobs:
     # hold every platform seam, editapply holds the confinement gates whose
     # Windows path semantics are still unverified (junctions, ADS, 8.3 names),
     # and clients/tui is what a user actually runs. helper is excluded because it
-    # is cgo against onnxruntime and needs a toolchain story of its own; proxy is
-    # excluded because it deploys to Linux and never ships to a desktop.
+    # is cgo against onnxruntime and needs a toolchain story of its own.
     name: cross (${{ matrix.os }}, ${{ matrix.module }})
     # Runs on every pull request, same-repo ones included, since 2026-12-16:
     # the `all checks pass` job can only judge the jobs of its own run. See it.
@@ -574,9 +572,6 @@ jobs:
         # runtime itself: helper/embedleak_test.go skips when the model is not
         # cached, which on a CI runner is most of the time. helper's platform
         # coverage banner says so in its own log.
-        #
-        # proxy is still absent, deliberately: it ships only as a linux/amd64
-        # container image, so no Windows artifact of it exists to defend.
         module: [daemon, protocol, editapply, clients/tui, helper]
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -674,7 +669,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        module: [daemon, editapply, proxy, helper, protocol, clients/tui]
+        module: [daemon, editapply, helper, protocol, clients/tui]
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
@@ -785,17 +780,6 @@ jobs:
         run: xvfb-run -a npm test
         working-directory: clients/vscode
 
-  proxy-image:
-    # Builds the proxy Docker image exactly as Railway does (same Dockerfile,
-    # same build context) so a broken build context — e.g. a Dockerfile that
-    # fails to COPY a needed .go file — is caught here instead of at deploy.
-    if: vars.HOSTED_RUNNERS_DISABLED != 'true'
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-      - name: Build proxy image
-        run: docker build -t mochiii-proxy:ci ./proxy
-
   all-checks:
     # THE ONE CHECK main's ruleset requires from this workflow (with `offline
     # gates` from gates.yml). It passes only when every job above passed, so the
@@ -816,7 +800,7 @@ jobs:
     # an owner setting HOSTED_RUNNERS_DISABLED; a contributor cannot set it.
     name: ${{ github.event_name == 'pull_request' && 'all checks pass' || format('all checks pass ({0})', github.event_name) }}
     if: ${{ !cancelled() }}
-    needs: [go, lint, fuzz, cross, govulncheck, extension, proxy-image]
+    needs: [go, lint, fuzz, cross, govulncheck, extension]
     runs-on: ubuntu-latest
     steps:
       # The results pass through env rather than being pasted into the script,

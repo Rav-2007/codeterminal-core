@@ -1,6 +1,6 @@
 # Documentation index
 
-**112 documents: 100 in `docs/`, 4 in `docs/ARCHIVE/`, and 8 at the repository root.**
+**107 documents: 98 in `docs/`, 2 in `docs/ARCHIVE/`, and 7 at the repository root.**
 
 **This page says which four documents you need first, and then lists every
 other one.**
@@ -131,7 +131,6 @@ a refactor or fails loudly; a line number silently points at something else.
 | [`MCP_LANE_B_THREAT_MODEL.md`](MCP_LANE_B_THREAT_MODEL.md) | Why Lane B is **unconfined**, stated plainly. Read before touching agent mode. |
 | [`GITHUB_THREAT_MODEL.md`](GITHUB_THREAT_MODEL.md) | What Mochiii's GitHub connection holds, reads and sends: the bot token, the one host, text anyone can write. Grows with each phase. Coderefs-enforced. |
 | [`CHANNELS_THREAT_MODEL.md`](CHANNELS_THREAT_MODEL.md) | Messaging channels (roadmap P4, E2): thirteen threats a chat bot driving headless runs brings (a public bot, forged senders, hostile text, a taken-over account, code stored by the chat service, floods, old messages) and the rule each needs; email does not qualify, and a channel never writes files. **Threat model; the owner decided "not now" (2026-12-12).** |
-| [`MIGRATION_RUNBOOK_0000_0004.md`](MIGRATION_RUNBOOK_0000_0004.md) | Applying Supabase migrations by hand. Needs dashboard access. |
 | [`ENTERPRISE_QA_MASTER.md`](ENTERPRISE_QA_MASTER.md) | The whole-product QA campaign definition. |
 | [`SPEC_WORKFLOW.md`](SPEC_WORKFLOW.md) | The spec workflow: `/spec` writes one, then build to it and check the result against it, approving every change. |
 | [`EXECUTION_TRACE.md`](EXECUTION_TRACE.md) | The execution trace (`-tags trace`, `MOCHIII_TRACE=1`): how to run a traced daemon, what each emit point records, and the rules that keep text out of it. |
@@ -153,7 +152,6 @@ on every push**. Editing a status cell in one of them changes what CI asserts.
 
 | Document | Subsystem |
 |---|---|
-| [`../QUOTA_RESERVATION_DESIGN.md`](../QUOTA_RESERVATION_DESIGN.md) | Proxy quota reservation, including §5(e)'s stated dishonesty budget |
 | [`../RETRIEVAL_BUDGET_DESIGN.md`](../RETRIEVAL_BUDGET_DESIGN.md) | How the context budget is spent |
 | [`../SIGNAL_ESCALATION_DESIGN.md`](../SIGNAL_ESCALATION_DESIGN.md) | Degradation signalling |
 | [`MULTI_AGENT_DESIGN.md`](MULTI_AGENT_DESIGN.md) | Multi-agent orchestration: the pipeline, and the `/team` command that replaced automatic shape routing |
@@ -209,7 +207,6 @@ date attached.
 
 | Document | Measured |
 |---|---|
-| [`LATENCY_BASELINE.md`](LATENCY_BASELINE.md) | TTFT and index timings, with the harness |
 | [`INDEXING_PERFORMANCE_2026-08-26.md`](INDEXING_PERFORMANCE_2026-08-26.md) | Indexing throughput, measured 2026-08-26 |
 | [`ROBUSTNESS_BASELINE.md`](ROBUSTNESS_BASELINE.md) | The robustness numbers, promoted out of a scratchpad |
 | [`CHUNK_SCRUB_FIRE_RATE.md`](CHUNK_SCRUB_FIRE_RATE.md) | The 33%-of-chunks / zero-precision data that killed warn-mode Design B |
@@ -240,7 +237,7 @@ cite it with its date, and re-run it rather than re-reading it.
 | [`PRODUCTION_READINESS_2026-09-21.md`](PRODUCTION_READINESS_2026-09-21.md) | **The current one.** Five axes — gate system, security model, agent loop, QA reality, per-surface verdict — plus what the gates structurally cannot see. Written at `v0.0.3`; the rename and `v0.0.4` landed the same day, and the coverage incident it predicted is recorded in it. |
 | [`TUI_PRODUCTION_READINESS_2026-09-04.md`](TUI_PRODUCTION_READINESS_2026-09-04.md) | The terminal client alone, which ships with no daemon of its own and is the surface most often exercised by hand. |
 | [`ADVERSARIAL_PASS_2026-09-03.md`](ADVERSARIAL_PASS_2026-09-03.md) | Re-verification at `d1a82a5`: three cache-cleared shuffled `make check` runs, five gate neuters, three cold end-to-end runs with the provider request captured verbatim. Opened items 37–40. |
-| [`ADVERSARIAL_PASS_2026-09-09.md`](ADVERSARIAL_PASS_2026-09-09.md) | The same discipline turned on `daemon`, `editapply`, `helper` and `proxy`. |
+| [`ADVERSARIAL_PASS_2026-09-09.md`](ADVERSARIAL_PASS_2026-09-09.md) | The same discipline turned on `daemon`, `editapply`, `helper` and the managed proxy (removed 2026-12-16). |
 | [`../AGENT_SECURITY_AND_CAPABILITY_AUDIT.md`](../AGENT_SECURITY_AND_CAPABILITY_AUDIT.md) | The AI-agent axis at `efc611d`: consent truthfulness, tool-description injection, budget enforcement. Live findings are mirrored into `OPEN_ITEMS.md` 20–25 — **read the statuses there, not here.** |
 
 ---
@@ -311,8 +308,6 @@ evidence trail; the ones that are plans carry a `⛔ SUPERSEDED` banner.
 | [`ENTERPRISE_QA_REPORT_2026-08-03.md`](ENTERPRISE_QA_REPORT_2026-08-03.md) · [`-04`](ENTERPRISE_QA_REPORT_2026-08-04.md) · [`-05`](ENTERPRISE_QA_REPORT_2026-08-05.md) | Three consecutive QA passes on SHA `8979530`. |
 | [`ARCHIVE/BACKLOG_2026-07.md`](ARCHIVE/BACKLOG_2026-07.md) | 3,839 lines of verbatim July record: SHAs, transcripts, measured numbers. Moved, never summarised. |
 | [`ARCHIVE/BACKLOG_2026-12.md`](ARCHIVE/BACKLOG_2026-12.md) | Archived 2026-12-12. `BACKLOG.md` word for word as it stood before it was rewritten to hold only open work, with a list of the claims in it that had gone stale. |
-| [`ARCHIVE/PRODUCT_OVERVIEW.md`](ARCHIVE/PRODUCT_OVERVIEW.md) | Archived 2026-11-01. The old product overview. It describes a managed-proxy plan (key held on a server, zero data retention enforced there) that is not offered. Not current. |
-| [`ARCHIVE/PROJECT_INTELLIGENCE_BLUEPRINT.md`](ARCHIVE/PROJECT_INTELLIGENCE_BLUEPRINT.md) | Archived 2026-11-01. The old capability map and landing-page spec, written around the same managed-proxy plan. Not current. |
 
 ---
 
@@ -326,10 +321,8 @@ them.
 | Document | Describes |
 |---|---|
 | [`../clients/vscode/README.md`](../clients/vscode/README.md) | Building and packaging the extension |
-| [`../proxy/README.md`](../proxy/README.md) | Running the proxy |
 | [`../mcp-servers/README.md`](../mcp-servers/README.md) | The bundled MCP servers |
 | [`../daemon/CHUNK_SCRUB_DESIGN.md`](../daemon/CHUNK_SCRUB_DESIGN.md) | Chunk scrubbing, beside the code that does it |
-| [`../proxy/F1_ENFORCEMENT_DESIGN.md`](../proxy/F1_ENFORCEMENT_DESIGN.md) | F1 / ZDR enforcement, beside the proxy that enforces it |
 
 ---
 

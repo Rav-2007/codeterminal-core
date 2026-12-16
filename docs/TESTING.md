@@ -11,7 +11,7 @@ when their guard is removed, audits by execution) is
 ## On your machine
 
 Go is pinned (`go.work` names the version, and `scripts/go-toolchain-pinned.sh` checks
-every place that repeats it). The modules are `daemon`, `editapply`, `proxy`, `helper`,
+every place that repeats it). The modules are `daemon`, `editapply`, `helper`,
 `protocol` and `clients/tui`. The linters need `~/go/bin` on `PATH`;
 `scripts/install-tools.sh` installs them at the versions pinned in
 `scripts/tool-pins.txt`, the same list CI uses.
@@ -57,7 +57,7 @@ when SIGHUP is ignored.
 
 ### The pre-push hook
 
-`.githooks/pre-push` runs build, gofmt, vet and `go test -race` across all six modules,
+`.githooks/pre-push` runs build, gofmt, vet and `go test -race` across all five modules,
 plus three sub-second checks nothing else enforces: doc links, the cross-register claims,
 and action pinning. Expect several minutes. It clears git's environment before running
 anything, so the tests it starts cannot reach the shared repository when you push from a

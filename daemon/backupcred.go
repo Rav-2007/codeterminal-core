@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 	"net/http"
-	"os"
 	"strings"
 
 	"mochiii/protocol"
@@ -35,10 +34,6 @@ func (s *Server) connectBackupResult(ctx context.Context, req protocol.ConnectRe
 	path, err := backupCredentialsPath()
 	if err != nil {
 		return protocol.ConnectResponse{Error: err.Error()}
-	}
-	if os.Getenv("MOCHIII_USE_PROXY") == "true" {
-		// Saying so beats storing a key that would never be asked.
-		return protocol.ConnectResponse{Error: "Mochiii is running through the managed proxy, which has no backup; nothing was saved"}
 	}
 	switch {
 	case req.Forget:

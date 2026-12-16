@@ -30,7 +30,7 @@
 #
 # WHAT IT RUNS
 #
-# build, gofmt, vet, and `go test -race` across all six modules -- the four that
+# build, gofmt, vet, and `go test -race` across all five modules -- the four that
 # catch a broken push. Deliberately NOT the coverage ratchet, the linters, or
 # the fuzz targets: those add roughly a minute for checks whose failures are
 # advisory rather than "this push is broken", and a hook slow enough to be
@@ -87,7 +87,7 @@ fi
 
 # There is no root Go module -- only go.work -- so `./...` from the repo root
 # fails outright. Every module is named explicitly.
-MODULES=(daemon editapply proxy helper protocol clients/tui)
+MODULES=(daemon editapply helper protocol clients/tui)
 
 status=0
 for module in "${MODULES[@]}"; do
@@ -259,10 +259,9 @@ fi
 #
 # It exists because `toolchain go1.25.13` is a SELECTION HINT, not a floor.
 # Measured 2026-09-01: `daemon` carries that line and still built on go1.25.12
-# under GOTOOLCHAIN=local, with four reachable stdlib flaws; `proxy`, the
-# internet-facing one, had five. The hard floor is the `go` directive, and it now
-# has to agree across go.work and all six go.mod -- seven files, bumped by hand,
-# which is precisely the shape that drifts.
+# under GOTOOLCHAIN=local, with four reachable stdlib flaws. The hard floor is
+# the `go` directive, and it now has to agree across go.work and all five
+# go.mod -- six files, bumped by hand, which is precisely the shape that drifts.
 #
 # Its sibling scripts/govulncheck.sh stays OUT, unchanged: ~17s and it needs the
 # vulnerability database. This one is string comparison and runs on a train.

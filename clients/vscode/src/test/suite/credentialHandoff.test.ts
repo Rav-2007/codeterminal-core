@@ -11,25 +11,24 @@ import { lastDaemonSpawnForTest } from '../../extension';
 // inherited from a shell.
 //
 // The extension used to start the daemon with its SecretStorage key as
-// MOCHIII_API_KEY, and copied process.env wholesale, so any MOCHIII_API_KEY or
-// MOCHIII_PROXY_KEY VS Code had inherited went along too. A variable a process
-// starts with is readable in /proc/<pid>/environ for its whole life.
+// MOCHIII_API_KEY, and copied process.env wholesale, so any MOCHIII_API_KEY VS
+// Code had inherited went along too. A variable a process starts with is
+// readable in /proc/<pid>/environ for its whole life.
 //
 // This drives the REAL activated extension: a key goes into real SecretStorage
 // (through mochiii.test.storeApiKey, registered only in ExtensionMode.Test),
-// two more are planted in process.env as a shell would have, and the real
+// another is planted in process.env as a shell would have, and the real
 // mochiii.restartDaemon command spawns a real daemon. Asserted:
 //
 //   1. what the spawn call was GIVEN (lastDaemonSpawnForTest -- names only): the
-//      flag, no credential variable in the environment, both fields on stdin;
+//      flag, no credential variable in the environment, the key field on stdin;
 //   2. that the daemon took its key from stdin (its own log says so, masked);
 //   3. on Linux, the daemon process's actual /proc/<pid>/environ.
 
 const EXT_ID = 'MochiiiAIAgent.mochiii-vscode';
 const STORED = 'FAKE-vscode-secretstorage-0451-not-real';
 const SHELL_KEY = 'FAKE-inherited-shell-0451-not-real';
-const SHELL_PROXY = 'FAKE-inherited-proxy-0451-not-real';
-const CREDENTIAL_NAMES = ['MOCHIII_API_KEY', 'MOCHIII_PROXY_KEY'];
+const CREDENTIAL_NAMES = ['MOCHIII_API_KEY'];
 
 function workspaceRoot(): string {
   const folder = vscode.workspace.workspaceFolders?.[0];
@@ -117,9 +116,8 @@ suite('the daemon is handed its key on stdin, never in its environment', functio
   test('after activation with a key in SecretStorage, the spawned daemon is given no key in its environment', async () => {
     const root = workspaceRoot();
     await vscode.commands.executeCommand('mochiii.test.storeApiKey', STORED);
-    // As a shell that launched VS Code would have left them.
+    // As a shell that launched VS Code would have left it.
     process.env.MOCHIII_API_KEY = SHELL_KEY;
-    process.env.MOCHIII_PROXY_KEY = SHELL_PROXY;
 
     const before = lastDaemonSpawnForTest();
     await vscode.commands.executeCommand('mochiii.restartDaemon');
@@ -133,9 +131,9 @@ suite('the daemon is handed its key on stdin, never in its environment', functio
     }
     assert.ok(rec.envNames.length > 0, 'the spawn was given an empty environment, so its lack of a key proves nothing');
     assert.strictEqual(rec.stdin, 'pipe');
-    assert.deepStrictEqual([...rec.stdinFields].sort(), ['api_key', 'proxy_key']);
+    assert.deepStrictEqual([...rec.stdinFields].sort(), ['api_key']);
     const recorded = JSON.stringify(rec);
-    for (const v of [STORED, SHELL_KEY, SHELL_PROXY]) {
+    for (const v of [STORED, SHELL_KEY]) {
       assert.ok(!recorded.includes(v), 'the spawn record holds a key value; it must hold names only');
     }
 
@@ -145,7 +143,7 @@ suite('the daemon is handed its key on stdin, never in its environment', functio
       const text = fs.existsSync(logPath) ? fs.readFileSync(logPath, 'utf8') : '';
       return text.includes('using the key supplied on stdin') ? text : undefined;
     });
-    for (const v of [STORED, SHELL_KEY, SHELL_PROXY]) {
+    for (const v of [STORED, SHELL_KEY]) {
       assert.ok(!log.includes(v), 'the daemon log carries a raw key');
     }
 
@@ -163,7 +161,7 @@ suite('the daemon is handed its key on stdin, never in its environment', functio
         assert.ok(!names.includes(name), `/proc/${pid}/environ holds ${name}`);
       }
       const argv = fs.readFileSync(`/proc/${pid}/cmdline`, 'utf8');
-      for (const v of [STORED, SHELL_KEY, SHELL_PROXY]) {
+      for (const v of [STORED, SHELL_KEY]) {
         assert.ok(!argv.includes(v), `a key is on /proc/${pid}/cmdline`);
       }
     }

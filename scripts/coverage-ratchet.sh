@@ -3,8 +3,8 @@
 # coverage-ratchet.sh — fail if any package's test coverage dropped below its floor.
 #
 # Usage:
-#   scripts/coverage-ratchet.sh                 # all six modules
-#   scripts/coverage-ratchet.sh proxy daemon    # named modules only (CI does this)
+#   scripts/coverage-ratchet.sh                 # all five modules
+#   scripts/coverage-ratchet.sh helper daemon   # named modules only (CI does this)
 #
 # WHY THIS EXISTS
 #
@@ -32,7 +32,7 @@ floors_file="$repo_root/scripts/coverage-floors.txt"
 # fails outright ("directory prefix . does not contain modules listed in
 # go.work"). Every module is therefore entered and tested explicitly. Do not
 # "simplify" this to a root-level ./... ; it does not work.
-ALL_MODULES=(daemon editapply proxy helper protocol clients/tui)
+ALL_MODULES=(daemon editapply helper protocol clients/tui)
 
 if [ $# -gt 0 ]; then
   MODULES=("$@")
@@ -105,15 +105,15 @@ for module in "${MODULES[@]}"; do
   # `go test -cover` emits the package name in one of two columns depending on
   # whether the package had tests:
   #
-  #   ok  \tmochiii/proxy\t8.4s\tcoverage: 83.6% of statements
-  #       \tmochiii/proxy/testharness\t\tcoverage: 0.0% of statements
+  #   ok  \tmochiii/editapply\t8.4s\tcoverage: 88.6% of statements
+  #       \tmochiii/foo/harness\t\tcoverage: 0.0% of statements
   #   ?   \tmochiii/foo\t[no test files]
   #
   # The second shape -- leading TAB, no "ok" -- is what a package with no test
   # files looks like under -cover, and an earlier version of this parser matched
   # only the first and third. A newly added test-only-adjacent package therefore
   # slipped through the gate silently, which is precisely the failure this script
-  # claims to prevent. Found when proxy/testharness was added. Both shapes are
+  # claims to prevent. Found when a test-harness package was added. Both shapes are
   # normalised here by skipping a leading ok/?/FAIL token if there is one.
   while IFS= read -r line; do
     case "$line" in

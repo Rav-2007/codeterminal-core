@@ -19,9 +19,6 @@ git status --short
 
 # Peer / transport / scrub
 (cd daemon && go test ./... -count=1 -run 'Peer|Scrub|Secret|Protected|Path')
-
-# Proxy spend / ZDR-shaped tests
-(cd proxy && go test ./... -count=1)
 ```
 
 ## Phase 2 — correctness
@@ -40,24 +37,18 @@ See [docs/MCP_MASTER.md](../../../docs/MCP_MASTER.md). Only re-run if SHA change
 ```sh
 go test ./daemon/mcp/ -run 'Flooded|Hanging|ExitingMidCall|Teardown|Lying|Control|Injected' -count=1
 go test ./daemon/ -run 'ToolName|ControlSequences|ForgedApproval|HungServers|ServerDying|PrefixWriter' -count=1
-TURNS=50 PACE=0.2s SAMPLE_EVERY=1s MCP_SERVER=echo   scripts/agent-cost-bench.sh
-TURNS=50 PACE=0.2s SAMPLE_EVERY=1s MCP_SERVER=orphan scripts/agent-cost-bench.sh
 MCP_INTEROP=1 go test ./daemon/mcp/ -run TestInterop -v -count=1
 ```
 
-## Phase 4 — clients / proxy ops
+## Phase 4 — clients
 
 ```sh
 (cd clients/tui && go test ./... -count=1)
-make drill          # SIGTERM mid-stream
-DURATION=180 make soak   # short soak; full default is 30m
 ```
 
 ## Phase 5 — perf / cost (zero spend unless budgeted)
 
 ```sh
-scripts/agent-cost-bench.sh
-scripts/latency-bench.sh
 # Real-model eval: only with explicit spend cap
 ```
 

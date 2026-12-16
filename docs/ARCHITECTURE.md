@@ -44,8 +44,7 @@ VS Code (clients/vscode) ────┘   same user only        │     └─�
   (`daemon/lsp_bridge.go`, `daemon/mcp/stdioclient.go`). Remote MCP servers are reached
   over HTTP.
 - **The model** is whatever the user connected: a provider `/connect` lists, or a local
-  server on 127.0.0.1. `proxy/` is the managed tier's hosted relay in front of
-  OpenRouter. It is a separate deployment, not part of the local install.
+  server on 127.0.0.1.
 
 ## 2. One request, end to end
 

@@ -248,7 +248,7 @@ visible to other processes through `ps` and is written to your shell history.
 Environment variables still work, and a key in the environment still takes
 precedence over a stored one. A program that starts the daemon can instead hand
 it a key **on stdin**: `--credentials-from-stdin`, then one JSON line —
-`{"api_key": "…", "api_base": "…", "provider": "…", "proxy_key": "…"}`, every
+`{"api_key": "…", "api_base": "…", "provider": "…"}`, every
 field optional, `{}` for none. The VS Code extension starts the daemon exactly
 this way, so its key is never in the daemon's environment. A stdin key takes the
 stored credential's place: `MOCHIII_API_KEY` in the environment still wins over
@@ -346,7 +346,7 @@ a GitHub Actions sample. A run with no key stored stops before sending (`error:n
 | `--no-context` | Disable retrieval for the daemon's lifetime |
 | `--debug-context` | Log the full content of every retrieved chunk |
 | `--no-rerank` | Bypass fusion and class re-ranking; raw similarity order |
-| `--credentials-from-stdin` | Read one JSON line of credentials from stdin at startup — `{"api_key", "api_base", "provider", "proxy_key"}`, all optional — instead of a key in the environment, which stays readable in `/proc/<pid>/environ` for the daemon's whole life. The VS Code extension starts the daemon this way. `MOCHIII_API_KEY` in the environment still wins. A malformed line, or none within 5 s, is fatal; stdin is never read again. |
+| `--credentials-from-stdin` | Read one JSON line of credentials from stdin at startup — `{"api_key", "api_base", "provider"}`, all optional — instead of a key in the environment, which stays readable in `/proc/<pid>/environ` for the daemon's whole life. The VS Code extension starts the daemon this way. `MOCHIII_API_KEY` in the environment still wins. A malformed line, or none within 5 s, is fatal; stdin is never read again. |
 | `--no-scrub` | Disable the HEURISTIC secret scrubber (prefixed key shapes). It does **not** disable literal redaction of this daemon's OWN credentials — the key it holds, and its encodings, are always removed from tool results, chunks, prompts and logs, and an outbound web call carrying one is always refused. That is exact-value matching with no false positives, so there is nothing to silence. |
 
 ---
@@ -746,7 +746,8 @@ force; Esc there skips to the chat.
 
 **`/account` (TUI)** shows what the client is connected to: the provider and its
 address, the key in force (masked) and where it comes from — stored on this
-machine, the daemon's environment, or the proxy — the model, whether a restart
+machine, handed over by the program that started the daemon, or the daemon's
+environment — the model, whether a restart
 will remember it, and this session's and today's spend against their limits. It
 asks the daemon only; nothing is sent to the provider.
 
@@ -940,12 +941,9 @@ daemon/          the long-running process: index, retrieval, memory, agent loop
 helper/          embedder subprocess — CGO is confined entirely to here
 clients/tui/     the chat TUI, and the one-shot CLI path
 clients/vscode/  the VS Code extension (TypeScript)
-proxy/           the managed-tier proxy in front of OpenRouter
 ```
 
-`go.work` ties the first five Go modules together. **`proxy/` is a separate
-module with zero third-party dependencies, deliberately** — it is the only
-internet-facing component. `mcp-servers/` is still a stub; the built-in tools
+`go.work` ties the five Go modules together. `mcp-servers/` is still a stub; the built-in tools
 live in the daemon.
 
 ### A prompt's journey
@@ -1881,19 +1879,16 @@ gates with no auto-apply.
   was built, so the model can confidently describe the old shape of a file it
   "retrieved". The watcher keeps a running daemon current, but offline changes
   are invisible until you re-run `index`. This is the top known honesty gap.
-- **Proxy rate limits are per-instance.** They are in-memory, so across N
-  replicas the effective ceiling is N× the configured value. Quota itself is
-  atomic in Postgres and *is* correct across replicas.
 
 ---
 
 ## Development
 
 There is **no root module** — only `go.work` — so `go test ./...` from the repo
-root fails. Name the six modules explicitly; these are the exact commands CI runs.
+root fails. Name the five modules explicitly; these are the exact commands CI runs.
 
 ```bash
-for m in daemon editapply protocol clients/tui helper proxy; do
+for m in daemon editapply protocol clients/tui helper; do
   (cd "$m" && go build ./... && gofmt -l . && go vet ./... && go test -race ./...)
 done
 
@@ -1915,7 +1910,6 @@ make check    # fmt, vet, race, lint, coverage ratchet, errcheck ceiling
 make lint     # staticcheck + ineffassign + bodyclose
 make ratchet  # per-package coverage floors
 make fuzz     # 30s per target; FUZZTIME=5m to search harder
-make drill    # mid-stream SIGTERM drill against the real proxy binary
 ```
 
 **Ratchets only tighten.** [`scripts/coverage-floors.txt`](../scripts/coverage-floors.txt)

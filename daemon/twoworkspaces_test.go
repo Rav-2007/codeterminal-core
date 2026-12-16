@@ -170,7 +170,7 @@ func daemonEnv(runtimeDir string) []string {
 		"MOCHIII_API_BASE=http://127.0.0.1:1",
 	)
 	// Whatever the developer's shell holds must not reach a test daemon.
-	return append(env, "MOCHIII_API_KEY=", "MOCHIII_PROXY_KEY=", "OPENROUTER_API_KEY=")
+	return append(env, "MOCHIII_API_KEY=", "OPENROUTER_API_KEY=")
 }
 
 func startDaemon(t *testing.T, bin, runtimeDir, workspace string) (stop func()) {

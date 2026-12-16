@@ -18,9 +18,9 @@ delay.
 
 **Promoted in Phase 3** from the session scratchpad — where it was one `/tmp`
 sweep from taking the ability to reproduce any of these numbers with it — to
-[`proxy/testharness`](../proxy/testharness), tracked and configurable. Two
-scripts drive it: [`scripts/sigterm-drill.sh`](../scripts/sigterm-drill.sh)
-reproduces §3 on demand, and [`scripts/soak.sh`](../scripts/soak.sh) compares a
+`proxy/testharness` (removed 2026-12-16), tracked and configurable. Two
+scripts drive it: `scripts/sigterm-drill.sh` (removed 2026-12-16)
+reproduces §3 on demand, and `scripts/soak.sh` (removed 2026-12-16) compares a
 sustained run against §2 below.
 
 The fake Supabase implements the four calls the proxy actually makes:
@@ -121,7 +121,7 @@ authorize → reserve_usage           ← and nothing else, ever
 ```
 
 - The proxy died **instantly** — no drain, no in-flight completion. Confirmed
-  mechanically: [proxy/main.go:339](../proxy/main.go#L339) calls
+  mechanically: proxy/main.go:339 (removed 2026-12-16) calls
   `ListenAndServe` with no `signal.Notify` and no `srv.Shutdown` anywhere in the
   module.
 - `pending_id=1002` was opened and **never closed**. Corrections stayed at 1

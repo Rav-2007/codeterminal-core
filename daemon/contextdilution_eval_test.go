@@ -52,8 +52,8 @@
 //	export MOCHIII_API_BASE=https://openrouter.ai/api/v1 MOCHIII_API_KEY=...
 //	go test -tags eval -count=1 -timeout 60m -v -run TestContextDilutionEarnsItsTokens ./
 //
-// Direct to OpenRouter rather than the managed proxy, for the reason the other
-// live evals give: a quota exhaustion once voided a run partway through.
+// Direct to OpenRouter, for the reason the other live evals give: a quota
+// exhaustion once voided a run partway through.
 package main
 
 import (

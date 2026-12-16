@@ -45,10 +45,6 @@ import (
 // from a desktop icon carries no shell exports. Every test supplied the
 // variable; no install did.
 //
-// The value is not invented here: proxy/main.go has carried exactly this
-// constant as defaultUpstreamBase since it was written. The daemon lacking the
-// default its own proxy already had IS the defect, stated in one line.
-//
 // A default endpoint is not a default credential. With no key the daemon starts,
 // serves retrieval, apply, undo and search -- which this file's own reasoning
 // says work fine offline -- and reports the provider outcome per request, which

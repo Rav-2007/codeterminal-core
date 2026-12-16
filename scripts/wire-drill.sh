@@ -26,8 +26,7 @@
 # directly. Both skip the encode/decode boundary, which is precisely where the
 # fields were being lost — the bug was never in a gate, it was in what the
 # server chose to put in the struct it wrote to the wire. Only a real socket
-# round-trip can see that, and it is the same reason sigterm-drill.sh exists
-# next to proxy/integration_test.go.
+# round-trip can see that.
 #
 # The model is faked, deliberately: a local HTTP server returns a canned SSE
 # stream. The DAEMON is real, the socket is real, the gates are real, the parse

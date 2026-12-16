@@ -55,7 +55,7 @@ const (
 // not owed a notice about a field they did not set; telling them would be noise
 // on every turn with those providers.
 //
-// SILENT IN THE ROUTING DIALECT. OpenRouter and the proxy carry the effort in a
+// SILENT IN THE ROUTING DIALECT. OpenRouter carries the effort in a
 // "reasoning" object which is never adapted away (adapt returns early for
 // routing dialects), so the latch cannot be set there and the effort is always
 // sent.

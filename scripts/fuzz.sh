@@ -129,13 +129,6 @@ classify_fuzz_outcome() {
 # target is a deliberate act that shows up in review -- and so a target that
 # stops being run is visible as a deletion.
 TARGETS=(
-  "proxy:FuzzTopLevelFields"
-  "proxy:FuzzStreamRequested"
-  "proxy:FuzzZDRRoutingEnforced"
-  "proxy:FuzzPeekMaxTokens"
-  "proxy:FuzzPeekUsageTotal"
-  "proxy:FuzzStripSSEAccountMetadata"
-  "proxy:FuzzExtractUsageAndProvider"
   "editapply:FuzzParseEditBlocks"
   "editapply:FuzzFindSearch"
   # The unified-diff reader, added 2026-08-29 with ingestion. Same rule as the
@@ -220,10 +213,10 @@ fuzz: elapsed: 24s, execs: 239045 (9917/sec), new interesting: 174 (total: 181)
 fuzz: elapsed: 27s, execs: 240134 (363/sec), new interesting: 174 (total: 181)
 fuzz: elapsed: 30s, execs: 302618 (20841/sec), new interesting: 179 (total: 186)
 fuzz: elapsed: 31s, execs: 302618 (0/sec), new interesting: 179 (total: 186)
---- FAIL: FuzzStreamRequested (31.00s)
+--- FAIL: FuzzParseEditBlocks (31.00s)
     context deadline exceeded
 FAIL
-FAIL	mochiii/proxy	31.008s'
+FAIL	mochiii/editapply	31.008s'
 
 run_self_test() {
   echo "fuzz: self-test -- classify_fuzz_outcome against known answers"
@@ -282,7 +275,7 @@ FAIL'
   arm "clean pass" OK 0 30s \
 'fuzz: elapsed: 30s, execs: 314446 (10481/sec), new interesting: 12 (total: 40)
 PASS
-ok  	mochiii/proxy	30.100s'
+ok  	mochiii/editapply	30.100s'
   arm "ran but never fuzzed" NO_EXECS 0 30s \
 'fuzz: elapsed: 0s, gathering baseline coverage: 0/160 completed
 PASS

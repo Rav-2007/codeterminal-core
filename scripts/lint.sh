@@ -3,8 +3,8 @@
 # lint.sh — static analysis gate.
 #
 # Usage:
-#   scripts/lint.sh                 # all six modules
-#   scripts/lint.sh proxy daemon    # named modules only (CI does this)
+#   scripts/lint.sh                 # all five modules
+#   scripts/lint.sh helper daemon   # named modules only (CI does this)
 #
 # Tools, and why each earns its place rather than being here for completeness:
 #
@@ -26,7 +26,7 @@ repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 
 # No root Go module -- only go.work -- so `./...` from the root fails outright.
 # Every module is entered explicitly. Do not "simplify" this.
-ALL_MODULES=(daemon editapply proxy helper protocol clients/tui)
+ALL_MODULES=(daemon editapply helper protocol clients/tui)
 
 if [ $# -gt 0 ]; then
   MODULES=("$@")

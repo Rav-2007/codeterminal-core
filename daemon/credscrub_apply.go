@@ -17,11 +17,10 @@ import (
 // s.apiKey directly rather than through credentials(), which would re-lock.
 //
 // s.apiKey is whatever is in force -- the key `connect` stored, one set live, or
-// MOCHIII_PROXY_KEY in proxy mode -- so registering it covers the live
-// credential whatever its source. The two environment names are registered too:
-// they are the daemon's own, a child or tool that read them would hold the same
-// secret, and they can differ from s.apiKey (MOCHIII_API_KEY set while proxy
-// mode runs on the proxy key). The stored-but-overridden key on disk is NOT
+// the environment's -- so registering it covers the live credential whatever
+// its source. MOCHIII_API_KEY is registered too: it is the daemon's own, and a
+// child or tool that read it would hold the same secret. The
+// stored-but-overridden key on disk is NOT
 // here: it is not in model-reachable memory, and the read-tool denylist already
 // refuses ~/.mochiii/credentials.json (OPEN_ITEMS item 44).
 func (s *Server) credentialValuesLocked() []string {
@@ -29,7 +28,6 @@ func (s *Server) credentialValuesLocked() []string {
 	for _, v := range append([]string{
 		s.apiKey,
 		os.Getenv("MOCHIII_API_KEY"),
-		os.Getenv("MOCHIII_PROXY_KEY"),
 		s.githubTokenForScrub(), // githubcred.go: kept on disk, but the daemon holds it to use it
 		s.backupKeyForScrub(),   // fallback.go: the backup key, once read to be used
 	}, append(s.launchSecrets, s.mcpEnvValuesLocked()...)...) {

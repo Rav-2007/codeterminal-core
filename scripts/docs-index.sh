@@ -45,7 +45,7 @@ linked=$(grep -oE '\]\([^)]+\)' "$INDEX" \
 # The corpus, derived from the tree rather than from the index under test.
 #
 # SCOPE: docs/ plus the root-level design documents. A README that sits beside
-# the code it describes -- clients/vscode/, proxy/, mcp-servers/ -- is correct
+# the code it describes -- clients/vscode/, mcp-servers/ -- is correct
 # structure rather than an unindexed document, and so are the design notes kept
 # with their subsystem. Those are listed in the index for discoverability and
 # are deliberately NOT required to be, because the gate would then be an opinion
@@ -119,4 +119,4 @@ fi
 echo "docs-index: ${n_corpus} document(s), all reachable from ${INDEX}, which states ${stated}"
 echo "docs-index: NOT checked -- whether any row DESCRIBES its document correctly, the"
 echo "docs-index:                section it sits under, or any .md kept beside its own code"
-echo "docs-index:                (clients/, proxy/, daemon/, mcp-servers/, .cursor/)."
+echo "docs-index:                (clients/, daemon/, mcp-servers/, .cursor/)."

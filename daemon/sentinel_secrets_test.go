@@ -46,7 +46,7 @@ func sentinelFor(n int) string {
 // say which rows were actually exercised rather than implying all of them were.
 var a4Rows = map[int]string{
 	1:  "daemon env keys",
-	2:  "proxy env keys",
+	2:  "proxy env keys (RETIRED 2026-12-16: the managed proxy was removed)",
 	3:  "the TCP bearer token",
 	4:  "the user's prompt",
 	5:  "retrieved chunk text",
@@ -369,7 +369,7 @@ func TestSentinel_A4RowsAreAccountedFor(t *testing.T) {
 	// Where each row's evidence lives. "" means nothing drives it yet.
 	drivenBy := map[int]string{
 		1:  "TestSentinelRow1_APIKeyNeverLeavesTheAuthorizationHeader",
-		2:  "proxy/logging_test.go TestLogNeverContainsSecrets (ANOTHER MODULE)",
+		2:  "RETIRED: the managed proxy and its keys were removed on 2026-12-16; nothing holds them",
 		3:  "TestSentinelRow3_BearerTokenIsNotInTheRejection (LABELLED not load-bearing)",
 		4:  "TestSentinelRow4_TypedPromptIsScrubbedOutbound",
 		5:  "TestSentinel_RetrievedChunkIsScrubbedOnTheWireButNotInTheDebugLog",
@@ -393,11 +393,10 @@ func TestSentinel_A4RowsAreAccountedFor(t *testing.T) {
 		}
 	}
 
-	// Row 2's evidence is in another module and this package cannot run it, so
-	// it is named rather than counted as local coverage. Stated here because a
-	// sweep that silently absorbs another module's test overstates its reach.
-	if !strings.Contains(drivenBy[2], "ANOTHER MODULE") {
-		t.Error("row 2 must stay marked as covered outside this package")
+	// Row 2 is kept, numbered, so the other rows keep the numbers A.4 gives
+	// them; it is marked retired rather than claimed by a test.
+	if !strings.Contains(drivenBy[2], "RETIRED") {
+		t.Error("row 2 must stay marked as retired, not claimed by a test")
 	}
 }
 

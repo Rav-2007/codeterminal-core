@@ -45,7 +45,7 @@ if [ ! -f "$ceilings" ]; then
   exit 1
 fi
 
-modules="${*:-daemon editapply proxy protocol helper clients/tui}"
+modules="${*:-daemon editapply protocol helper clients/tui}"
 
 status=0
 for m in $modules; do

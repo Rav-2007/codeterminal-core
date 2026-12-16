@@ -30,8 +30,8 @@ import (
 //     and a "yes for this turn" covers that exact command only (ExecutesCode
 //     binds the grant to the arguments).
 //   - THIS PRODUCT'S KEYS ARE NOT IN ITS ENVIRONMENT. It gets the daemon's
-//     environment minus every credential the daemon holds (the model key, the
-//     proxy key) -- and MCP servers' keys were never in it.
+//     environment minus every credential the daemon holds (the model key) --
+//     and MCP servers' keys were never in it.
 //   - NOTHING CAN BE TYPED INTO IT. Its input is empty, so a command that waits
 //     for an answer gets end-of-file instead of hanging the turn; the model is
 //     told to pass non-interactive flags, and sudo cannot prompt.

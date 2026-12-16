@@ -71,9 +71,9 @@ func main() {
 				"separately as waited_ms so it never contaminates the latency figures.")
 		workspace = flag.String("workspace", ".", "workspace to send with the prompt")
 		pace      = flag.Duration("pace", 0,
-			"sleep between turns. The proxy's per-key limiter is 2 req/s with a burst of 20 "+
-				"(proxy/ratelimit.go) and ONE agent turn is several requests, so an unpaced run "+
-				"measures throttling rather than cost unless that is what you are measuring.")
+			"sleep between turns. A provider's rate limit counts requests, and ONE agent turn "+
+				"is several requests, so an unpaced run measures throttling rather than cost "+
+				"unless that is what you are measuring.")
 	)
 	flag.Parse()
 

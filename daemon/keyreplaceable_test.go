@@ -33,12 +33,9 @@ func TestKeyReplaceableOnlyForKeyFailuresTheStoredKeyCanFix(t *testing.T) {
 		{"BYOK, unknown", nil, ClassUnknown, false},
 		// The environment outranks a stored key, so a pasted one is not used.
 		{"env key", map[string]string{"MOCHIII_API_KEY": "sk-from-env"}, ClassAuth, false},
-		// Proxy mode authenticates with a different secret altogether.
-		{"proxy mode", map[string]string{"MOCHIII_USE_PROXY": "true"}, ClassQuotaExceeded, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Setenv("MOCHIII_API_KEY", "")
-			t.Setenv("MOCHIII_USE_PROXY", "")
 			for k, v := range tc.env {
 				t.Setenv(k, v)
 			}
@@ -66,7 +63,6 @@ func TestARejectedKeyIsReportedAsReplaceableOnTheWire(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Setenv("MOCHIII_API_KEY", tc.envKey)
-			t.Setenv("MOCHIII_USE_PROXY", "")
 			srv := &Server{
 				apiKey:        "sk-a-revoked-key",
 				apiBase:       provider.URL,

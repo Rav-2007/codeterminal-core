@@ -57,7 +57,7 @@ func TestDispatch_UnknownMethodIsRefused(t *testing.T) {
 
 // Case matters. The daemon sends the lowercase constants, and a helper that
 // accepted "EMBED" would be a second parser disagreeing with the first -- the
-// same class the proxy and daemon dispatchers were both hardened against.
+// same class the daemon's dispatcher was hardened against.
 func TestDispatch_MethodMatchIsCaseSensitive(t *testing.T) {
 	if resp := newTestServer().dispatch(helperproto.Request{Method: "HEALTH"}); resp.OK {
 		t.Error(`"HEALTH" was accepted as a health check; method matching must be exact`)
