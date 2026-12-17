@@ -746,8 +746,7 @@ force; Esc there skips to the chat.
 
 **`/account` (TUI)** shows what the client is connected to: the provider and its
 address, the key in force (masked) and where it comes from — stored on this
-machine, handed over by the program that started the daemon, or the daemon's
-environment — the model, whether a restart
+machine, handed over at the daemon's start, or its environment — the model, whether a restart
 will remember it, and this session's and today's spend against their limits. It
 asks the daemon only; nothing is sent to the provider.
 
@@ -943,7 +942,10 @@ clients/tui/     the chat TUI, and the one-shot CLI path
 clients/vscode/  the VS Code extension (TypeScript)
 ```
 
-`go.work` ties the five Go modules together. `mcp-servers/` is still a stub; the built-in tools
+`go.work` ties the five Go modules together: protocol, editapply, daemon,
+helper and clients/tui. Each is its own module with its own `go.mod`, so
+`go test ./...` works inside one of them, not from the repository root.
+`mcp-servers/` is still a stub; the built-in tools
 live in the daemon.
 
 ### A prompt's journey
@@ -1875,10 +1877,13 @@ gates with no auto-apply.
   decided where they always were, and a command it asks for still asks. It can
   still ask the model to do things you did not ask for, as any text the model
   reads can; a change after your yes is used and announced once, not asked again.
-- **A stale index still reports `grounded ✓`.** Nothing records when the index
-  was built, so the model can confidently describe the old shape of a file it
-  "retrieved". The watcher keeps a running daemon current, but offline changes
-  are invisible until you re-run `index`. This is the top known honesty gap.
+- **A stale index still reports `grounded ✓`.**
+  Nothing records when the index was built,
+  so the model can confidently describe
+  the old shape of a file it "retrieved".
+  The watcher keeps a running daemon current,
+  but offline changes are invisible until you re-run `index`.
+  This is the top known honesty gap.
 
 ---
 
@@ -1902,7 +1907,8 @@ done
 
 ### Make targets
 
-`make check` runs the same gates as CI, so green locally means green there.
+`make check` runs the same gates as CI,
+so green locally means green there.
 
 ```bash
 make hooks    # install tracked git hooks — once per clone

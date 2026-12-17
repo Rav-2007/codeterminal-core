@@ -43,7 +43,8 @@ VS Code (clients/vscode) ────┘   same user only        │     └─�
 - **Language servers and MCP servers** are child processes started on demand
   (`daemon/lsp_bridge.go`, `daemon/mcp/stdioclient.go`). Remote MCP servers are reached
   over HTTP.
-- **The model** is whatever the user connected: a provider `/connect` lists, or a local
+- **The model** is whatever the user connected:
+  a provider `/connect` lists, or a local
   server on 127.0.0.1.
 
 ## 2. One request, end to end
