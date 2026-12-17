@@ -886,9 +886,9 @@ function lastDaemonLogLines(logPath: string, max = 3): string {
 // handed one. It used to: the SecretStorage key went in as MOCHIII_API_KEY,
 // which left it readable in /proc/<daemon-pid>/environ for the daemon's whole
 // life (os.Unsetenv in the daemon cannot take that back). The key now goes on
-// the daemon's stdin -- see daemonCredentials.ts -- and MOCHIII_API_KEY and
-// MOCHIII_PROXY_KEY are REMOVED here even when VS Code inherited them from a
-// shell; spawnDaemon hands an inherited key over on stdin instead, so the
+// the daemon's stdin -- see daemonCredentials.ts -- and MOCHIII_API_KEY is
+// REMOVED here even when VS Code inherited it from a shell; spawnDaemon hands
+// an inherited key over on stdin instead, so the
 // from-source workflow the README documents keeps working.
 export function daemonEnvironment(): NodeJS.ProcessEnv {
   const env: NodeJS.ProcessEnv = withoutCredentials(process.env);

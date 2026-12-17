@@ -101,9 +101,8 @@ func (m chatModel) beginConnectBare() (tea.Model, tea.Cmd) {
 // was to already know that /connect exists and type it past the error.
 //
 // Called only when the daemon says a pasted key would actually be used
-// (TokenResponse.KeyReplaceable): in proxy mode, or with a key in the daemon's
-// environment, it could not take effect, and asking would be asking for the
-// wrong thing.
+// (TokenResponse.KeyReplaceable): with a key in the daemon's environment, it
+// could not take effect, and asking would be asking for the wrong thing.
 //
 // The question is held and asked again only when the failed turn did nothing but
 // ask -- no answer text, no tool run. A turn that failed partway is not re-run on
@@ -394,8 +393,8 @@ func formatConnectResult(msg connectResultMsg, chosen string) string {
 	// "connected" would be followed by the old key still being used, with nothing
 	// explaining it.
 	if r.EnvOverride {
-		b.WriteString("\n\nNOTE: this daemon was started with a key in its environment (MOCHIII_API_KEY, " +
-			"or proxy mode), and that takes precedence — so the stored key is NOT what it is sending. " +
+		b.WriteString("\n\nNOTE: this daemon was started with a key in its environment (MOCHIII_API_KEY), " +
+			"and that takes precedence — so the stored key is NOT what it is sending. " +
 			"Unset it and restart the daemon to use the stored one.")
 	}
 	return b.String()

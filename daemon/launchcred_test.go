@@ -39,7 +39,6 @@ func TestLaunchCredentialParsesWhatALauncherSends(t *testing.T) {
 			launchCredential{APIKey: launchFake, APIBase: p.APIBase, Provider: strings.ToUpper(p.ID)}},
 		{"a provider and its own base agree", `{"api_key":"` + launchFake + `","provider":"` + p.ID + `","api_base":"` + p.APIBase + `/"}`,
 			launchCredential{APIKey: launchFake, APIBase: p.APIBase + "/", Provider: p.ID}},
-		{"a proxy key in its own field", `{"proxy_key":"` + launchFake + `"}`, launchCredential{ProxyKey: launchFake}},
 		{"surrounding whitespace", "  \t{}\t ", launchCredential{}},
 		{"a server's key", `{"mcp_env":{"PERPLEXITY_API_KEY":" pplx-1 ","EMPTY":""}}`,
 			launchCredential{MCPEnv: map[string]string{"PERPLEXITY_API_KEY": "pplx-1"}}},
@@ -72,7 +71,7 @@ func TestLaunchCredentialRefusesMalformedLinesWithoutEchoingThem(t *testing.T) {
 		{"a number for the key", `{"api_key":4510}`, `field "api_key" must be a string`},
 		{"a space inside the key", `{"api_key":"` + launchFake + ` x"}`, "api_key on stdin contains whitespace"},
 		{"a control character in the key", `{"api_key":"` + launchFake + `\u0007"}`, "api_key on stdin contains whitespace or a control character"},
-		{"a header break in the proxy key", `{"proxy_key":"` + launchFake + `\r\nX-Evil: 1"}`, "proxy_key on stdin contains"},
+		{"a field this daemon no longer reads", `{"proxy_key":"` + launchFake + `"}`, "proxy_key"},
 		{"an unknown provider holding the key", `{"provider":"` + launchFake + `"}`, "provider on stdin is not one this daemon knows"},
 		{"provider and base disagree", `{"api_key":"` + launchFake + `","provider":"` + p.ID + `","api_base":"` + other + `"}`, "disagree"},
 		{"a base with no scheme", `{"api_key":"` + launchFake + `","api_base":"example.test/v1"}`, `api_base on stdin "example.test/v1" has no scheme`},
@@ -206,7 +205,6 @@ func TestLaunchCredentialSitsBelowTheEnvironment(t *testing.T) {
 // revert at the next restart. See launcherKeyWins.
 func TestALaunchKeyIsReportedAsALauncherOverride(t *testing.T) {
 	t.Setenv("MOCHIII_API_KEY", "")
-	t.Setenv("MOCHIII_USE_PROXY", "")
 	prev := launchKeySupplied.Load()
 	t.Cleanup(func() { launchKeySupplied.Store(prev) })
 
@@ -227,7 +225,6 @@ func TestALaunchKeyIsReportedAsALauncherOverride(t *testing.T) {
 // credential the daemon holds -- including one that lost to MOCHIII_API_KEY.
 func TestLaunchSecretsAreRegisteredWithTheScrubber(t *testing.T) {
 	t.Setenv("MOCHIII_API_KEY", "")
-	t.Setenv("MOCHIII_PROXY_KEY", "")
 	s := &Server{launchSecrets: launchCredential{APIKey: launchFake}.secrets()}
 	s.rebuildCredScrubber()
 	out, n := s.credRedact("the tool printed " + launchFake + " here")
@@ -257,7 +254,7 @@ func TestLaunchCredentialPipeHelper(t *testing.T) {
 		os.Exit(3)
 	}
 	// Masked: the parent asserts the key arrived without it crossing stdout.
-	fmt.Printf("OK key=%s base=%s proxy=%t\n", maskKey(c.APIKey), c.APIBase, c.ProxyKey != "")
+	fmt.Printf("OK key=%s base=%s\n", maskKey(c.APIKey), c.APIBase)
 	os.Exit(0)
 }
 
@@ -266,14 +263,14 @@ func TestLaunchCredentialOverARealPipe(t *testing.T) {
 	if err != nil {
 		t.Skipf("cannot re-execute the test binary: %v", err)
 	}
-	line := `{"api_key":"` + launchFake + `","api_base":"https://example.test/v1","proxy_key":"` + launchFake + `"}`
+	line := `{"api_key":"` + launchFake + `","api_base":"https://example.test/v1"}`
 	cases := []struct {
 		name, write string
 		keepOpen    bool
 		timeoutMS   int
 		want        string
 	}{
-		{"a line, then the pipe closes", line + "\n", false, 5000, "OK key=" + maskKey(launchFake) + " base=https://example.test/v1 proxy=true"},
+		{"a line, then the pipe closes", line + "\n", false, 5000, "OK key=" + maskKey(launchFake) + " base=https://example.test/v1"},
 		{"no newline before the close", line, false, 5000, "OK key=" + maskKey(launchFake)},
 		{"a CRLF line", line + "\r\n", false, 5000, "OK key=" + maskKey(launchFake)},
 		{"closed with nothing written", "", false, 5000, "ERR stdin closed without a credentials line"},

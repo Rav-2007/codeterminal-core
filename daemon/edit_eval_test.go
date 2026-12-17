@@ -67,7 +67,7 @@
 // matched that filter. One (2ee3545, "Fix embedding timeout: batch
 // buildIndex") does NOT revert cleanly — it conflicts with later rewrites
 // of daemon/index_cmd.go, the same "later commits rewrote the file" failure
-// mode the prior diagnosis hit on index_cmd.go/proxy/main.go. It is
+// mode the prior diagnosis hit on index_cmd.go. It is
 // EXCLUDED, not faked. The remaining four are real, revert cleanly (one
 // with a single doc-only conflict in BACKLOG.md, auto-resolved by keeping
 // HEAD's copy — the code files under test had no conflict), and are used

@@ -1,6 +1,6 @@
 # Indexing performance — measured 2026-08-26
 
-[`LATENCY_BASELINE.md`](LATENCY_BASELINE.md) priced the *prompt* path and found it
+`LATENCY_BASELINE.md` (removed 2026-12-16) priced the *prompt* path and found it
 already thin: retrieval CPU is ~0.44 ms of a ~1,450 ms turn, and the proxy money path
 went 228 → 136 ms with the auth cache. It also named, twice, what it had **not**
 measured — "the ONNX embedder call ... or the SQLite vector search", and nothing at all

@@ -24,8 +24,6 @@ clients/tui/tui
 # Windows build outputs (cross-compiled locally when checking the port).
 *.exe
 helper/mochiii-embedder-helper
-proxy/mochiii-proxy
-proxy/proxy
 .mochiii/
 /mochiii
 

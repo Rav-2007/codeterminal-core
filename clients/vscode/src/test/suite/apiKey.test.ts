@@ -111,13 +111,11 @@ suite('api key — the credential reaches the daemon, on stdin and never in its 
   });
 
   test('theDaemonEnvironmentNeverCarriesAKey', () => {
-    // Even when VS Code itself inherited both from a shell.
+    // Even when VS Code itself inherited one from a shell.
     process.env.MOCHIII_API_KEY = 'sk-from-the-shell';
-    process.env.MOCHIII_PROXY_KEY = 'mk-from-the-shell';
     const env = daemonEnvironment();
     assert.strictEqual(env.MOCHIII_API_KEY, undefined);
-    assert.strictEqual(env.MOCHIII_PROXY_KEY, undefined);
-    assert.ok(!('MOCHIII_API_KEY' in env) && !('MOCHIII_PROXY_KEY' in env), 'a credential name survived, even if empty');
+    assert.ok(!('MOCHIII_API_KEY' in env), 'a credential name survived, even if empty');
   });
 
   test('theKeyIsTrimmed', () => {
@@ -148,12 +146,13 @@ suite('api key — the credential reaches the daemon, on stdin and never in its 
     assert.strictEqual(daemonCredentials('sk-stored', process.env).api_key, 'sk-stored');
   });
 
-  // A proxy key travels in its own field: the daemon keeps provider and proxy
-  // keys apart, so neither is ever sent to the other's host.
-  test('aProxyKeyTravelsInItsOwnField', () => {
+  // The managed proxy is gone, and the daemon refuses a stdin field it does not
+  // read: a MOCHIII_PROXY_KEY left in a shell must not be handed over, or the
+  // daemon would refuse to start.
+  test('anOldProxyKeyInTheShellIsNotHandedOver', () => {
     delete process.env.MOCHIII_API_KEY;
     process.env.MOCHIII_PROXY_KEY = 'mk-from-the-shell';
-    assert.deepStrictEqual(daemonCredentials(undefined, process.env), { proxy_key: 'mk-from-the-shell' });
+    assert.deepStrictEqual(daemonCredentials(undefined, process.env), {});
   });
 
   test('theStdinLineIsOneJSONObjectAndANewline', () => {
@@ -164,7 +163,7 @@ suite('api key — the credential reaches the daemon, on stdin and never in its 
   });
 
   test('withoutCredentialsLeavesEverythingElse', () => {
-    const out = withoutCredentials({ MOCHIII_API_KEY: 'a', MOCHIII_PROXY_KEY: 'b', MOCHIII_API_BASE: 'c', PATH: 'd' });
+    const out = withoutCredentials({ MOCHIII_API_KEY: 'a', MOCHIII_API_BASE: 'c', PATH: 'd' });
     assert.deepStrictEqual(out, { MOCHIII_API_BASE: 'c', PATH: 'd' });
   });
 

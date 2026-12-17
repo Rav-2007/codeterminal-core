@@ -268,7 +268,7 @@ func startE2E(t *testing.T, model *e2eModel, files map[string]string, patch func
 		"XDG_STATE_HOME="+filepath.Join(home, ".local", "state"),
 		"XDG_CACHE_HOME="+filepath.Join(home, ".cache"),
 		"MOCHIII_API_BASE="+model.srv.URL+"/api/v1",
-		"MOCHIII_API_KEY=", "MOCHIII_PROXY_KEY=", "OPENROUTER_API_KEY=", "MOCHIII_USE_PROXY=",
+		"MOCHIII_API_KEY=", "OPENROUTER_API_KEY=",
 	)
 	// What a test adds to the daemon's environment, after the defaults above (the
 	// trace tests set MOCHIII_TRACE and plant a key to prove it is not recorded).

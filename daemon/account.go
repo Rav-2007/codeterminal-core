@@ -25,9 +25,7 @@ func (s *Server) shownInForce(stored storedCredential, resp protocol.ConnectResp
 
 	resp.ActiveAPIBase = firstNonEmpty(base, defaultAPIBase)
 	resp.KeySource = source
-	// The proxy's credential is not a provider key, and showing four characters
-	// of it under "API key" would say it was.
-	if source != protocol.KeySourceNone && source != protocol.KeySourceProxy {
+	if source != protocol.KeySourceNone {
 		resp.ActiveMaskedKey = maskKey(key)
 	}
 
@@ -60,12 +58,10 @@ func (s *Server) shownInForce(stored storedCredential, resp protocol.ConnectResp
 }
 
 // keySourceOf says where the key in force came from. The order is the daemon's
-// own order of precedence at start (main.go): proxy mode replaces the key
-// altogether, then the environment, then the stored credential.
+// own order of precedence at start (main.go): the environment, then the
+// stored credential.
 func keySourceOf(key string) string {
 	switch {
-	case os.Getenv("MOCHIII_USE_PROXY") == "true":
-		return protocol.KeySourceProxy
 	case strings.TrimSpace(os.Getenv("MOCHIII_API_KEY")) != "":
 		return protocol.KeySourceEnvironment
 	case launchKeySupplied.Load() && strings.TrimSpace(key) != "":

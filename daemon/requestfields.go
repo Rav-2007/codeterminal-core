@@ -9,20 +9,12 @@ import (
 
 // Exact-key request dispatch for the daemon socket.
 //
-// DELIBERATE DUPLICATION. proxy/main.go carries a near-identical topLevelFields
-// and hasDuplicateKeys. They are not shared through the protocol module because
-// the proxy must stay dependency-free: proxy/Dockerfile does `COPY go.mod ./`
-// and `COPY *.go ./` with no go.sum and no sibling modules, so anything the
-// proxy imports from this repo would have to be vendored into its image. Two
-// copies with one stated rule is the trade that was chosen; each names the other
-// so a change to one is a prompt to check its twin.
-//
 // WHY EXACT-KEY LOOKUP. Go's encoding/json "matches incoming object keys to the
 // keys used by Marshal (either the struct field name or its tag), IGNORING
 // CASE". Every sniffer here decoded into a json-tagged struct, so {"UNDO":true},
 // {"Undo":true}, {"SEARCH":true} and {"EDIT":{...}} all sniffed true. That is
-// the exact pattern 491e0f2 identified as defective and replaced in the proxy;
-// the daemon was never updated, which is how a defect class regresses.
+// the exact pattern 491e0f2 identified as defective and replaced elsewhere;
+// the daemon was not updated with it, which is how a defect class regresses.
 //
 // SEVERITY, STATED HONESTLY. This is NOT privilege escalation: the socket is a
 // local UNIX socket with owner-only permissions and SO_PEERCRED peer auth, so a
@@ -51,8 +43,7 @@ var discriminatorKeys = [...]string{"edit", "undo", "status", "search", "approva
 // requestFields decodes raw's top-level object for exact-key inspection,
 // reporting false when it is not a JSON object, when any object in it repeats a
 // key, or when it selects more than one request type. Values stay opaque
-// json.RawMessage and are never examined here, the same discipline the proxy's
-// topLevelFields keeps.
+// json.RawMessage and are never examined here.
 //
 // A false return sends the request down the prompt path, which is the
 // fail-safe direction: the prompt path answers or refuses, and never writes to
@@ -127,8 +118,7 @@ func countDiscriminators(fields map[string]json.RawMessage) int {
 }
 
 // hasDuplicateKeys reports whether raw contains any JSON object with the same
-// key twice, at any depth. See proxy/main.go's copy for the full rationale: Go
-// resolves duplicates last-wins and silently, so {"undo":null,"undo":true}
+// key twice, at any depth. Go resolves duplicates last-wins and silently, so {"undo":null,"undo":true}
 // sniffed as an undo with nothing rejecting it. An ambiguous request has no
 // single correct interpretation and must not be guessed at, least of all into a
 // destructive handler.

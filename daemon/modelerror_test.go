@@ -16,7 +16,7 @@ import (
 
 // This file is the before/after evidence for Fix 9: every upstream failure
 // collapsed into one string, "calling model API failed". A transient 502, an
-// exhausted quota, a rejected API key, a proxy quota rejection and a
+// exhausted quota, a rejected API key, a gateway quota rejection and a
 // conversation too long for the context window were indistinguishable, so the
 // user could not tell "wait a second" from "top up your account" from "start a
 // new session". Only the ZDR refusal kept a message of its own.
@@ -55,11 +55,11 @@ func TestModelError_ClassifiesEachFailureMode(t *testing.T) {
 			wantClass: ClassRateLimited, retryable: true,
 		},
 		{
-			// The managed proxy signals an exhausted allowance as 429 too, so the
+			// A gateway can signal an exhausted allowance as 429 too, so the
 			// body -- not the status -- is what separates "wait" from "you are out".
 			// Getting this wrong would have the retry layer back off against
 			// something that can never succeed.
-			name: "429 from the managed proxy's quota rejection", status: http.StatusTooManyRequests,
+			name: "429 from a gateway's quota rejection", status: http.StatusTooManyRequests,
 			body:      `{"error":"quota_exceeded"}`,
 			wantClass: ClassQuotaExceeded, retryable: false,
 		},
@@ -130,11 +130,11 @@ func TestModelError_ClassifiesEachFailureMode(t *testing.T) {
 			wantClass: ClassPrivacyRefused, retryable: false,
 		},
 		{
-			// The managed proxy's own F1 refusal (proxy/main.go). A 403 would
+			// A gateway's machine-readable ZDR refusal. A 403 would
 			// otherwise fall through to the status rule and classify as
 			// ClassAuth -- telling the user to check their API key for what is
 			// a privacy refusal.
-			name: "403 proxy zdr_required", status: http.StatusForbidden,
+			name: "403 gateway zdr_required", status: http.StatusForbidden,
 			body:      `{"error":"zdr_required"}`,
 			wantClass: ClassPrivacyRefused, retryable: false,
 		},

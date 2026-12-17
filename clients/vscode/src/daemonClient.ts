@@ -181,7 +181,7 @@ export interface ConnectResponse {
   // answers with: not always the stored ones -- a key in the daemon's
   // environment, or one VS Code handed over, outranks a stored key.
   active_api_base?: string;
-  key_source?: 'stored' | 'environment' | 'launcher' | 'proxy' | 'none' | string;
+  key_source?: 'stored' | 'environment' | 'launcher' | 'none' | string;
   active_masked_key?: string;
   model_slug?: string;
   model_saved?: boolean;

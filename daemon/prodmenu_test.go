@@ -375,13 +375,9 @@ type prodMenuCredential struct {
 // provider's own models when models.json was written for another; the model
 // the user chose. modelOverride, when set, wins as MOCHIII_MODEL does.
 func resolveProdMenuCredential(cfg *Config, getenv func(string) string, credPath, modelOverride string) prodMenuCredential {
-	useProxy := getenv("MOCHIII_USE_PROXY") == "true"
 	c := prodMenuCredential{apiBase: getenv("MOCHIII_API_BASE"), apiKey: getenv("MOCHIII_API_KEY"), keyVia: "MOCHIII_API_KEY"}
-	if useProxy {
-		c.apiKey, c.keyVia = getenv("MOCHIII_PROXY_KEY"), "MOCHIII_PROXY_KEY"
-	}
 	var connected storedCredential
-	if !useProxy && (c.apiKey == "" || c.apiBase == "") && credPath != "" {
+	if (c.apiKey == "" || c.apiBase == "") && credPath != "" {
 		stored, _, _ := loadCredential(credPath)
 		envKey := c.apiKey
 		c.apiKey, c.apiBase = fillFromStored(c.apiKey, c.apiBase, stored, func(string, ...any) {})
@@ -390,10 +386,6 @@ func resolveProdMenuCredential(cfg *Config, getenv func(string) string, credPath
 		}
 	}
 	if c.apiBase == "" {
-		if useProxy {
-			c.skip = "MOCHIII_USE_PROXY is set but MOCHIII_API_BASE is empty; the proxy's address cannot be guessed"
-			return c
-		}
 		c.apiBase = defaultAPIBase
 	}
 	if c.apiKey == "" && !connected.keylessLocal() {

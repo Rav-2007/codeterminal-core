@@ -24,11 +24,7 @@ import (
 // supply a key, which is exactly when there is no daemon up yet to ask.
 //
 // SCOPE: the direct provider key only (the one that becomes `Authorization:
-// Bearer` for inference). Proxy mode keeps its environment variables, because the
-// two credentials are NOT interchangeable -- a proxy key sent to the provider is a
-// credential going to a host it was not issued for, and main.go's existing fatal
-// guard is there for that mistake. Mixing them here would be the same bug with a
-// friendlier interface.
+// Bearer` for inference).
 
 // connectVerifyTimeout bounds the one live check, here and for /connect over the
 // socket. Short, because this is a human waiting at a prompt, and an unreachable

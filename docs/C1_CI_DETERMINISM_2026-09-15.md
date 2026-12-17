@@ -226,7 +226,7 @@ inline with no named constant", which was the shape of every daemon instance.
 ```
 proxy/clientstall_test.go:80    elapsed := time.Since(start)
 proxy/integration_test.go:199   elapsed := time.Since(start)
-proxy/stagetimer_test.go:154    total  := time.Since(start)
+proxy/stagetimer_test.go (line 154)    total  := time.Since(start)
 ```
 
 `git grep -lE 'timingliteral|testpolicy|raceEnabled|derived bound' -- 'proxy/*_test.go'` → **no
@@ -235,7 +235,7 @@ own directory. Whether those three assertions are *safe* is `(U)` — I counted 
 them. Converted nothing.
 
 Three representative examples from the 65, for the record: `clients/tui/acceptance_test.go:38`
-(`ds = append(ds, time.Since(start))`, the frame-budget storm), `proxy/stagetimer_test.go:154`,
+(`ds = append(ds, time.Since(start))`, the frame-budget storm), `proxy/stagetimer_test.go` line 154 (removed 2026-12-16),
 `daemon/timingliterals_test.go`'s own fixtures.
 
 ---

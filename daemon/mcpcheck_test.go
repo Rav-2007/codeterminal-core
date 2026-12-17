@@ -151,7 +151,7 @@ func TestATemplateCannotNameThisProductsKey(t *testing.T) {
 	for _, srv := range []MCPServerConfig{
 		{Command: "x", Args: []string{"--key", "${MOCHIII_API_KEY}"}},
 		{Command: "x", EnvMap: map[string]string{"K": "${openrouter_api_key}"}},
-		{Command: "x", EnvMap: map[string]string{"MOCHIII_PROXY_KEY": "v"}},
+		{Command: "x", EnvMap: map[string]string{"MOCHIII_API_KEY": "v"}},
 	} {
 		if err := validateServerBlock(srv); err == nil {
 			t.Errorf("accepted %+v", srv)

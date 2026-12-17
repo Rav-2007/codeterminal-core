@@ -20,9 +20,8 @@
 //	export MOCHIII_HELPER_BIN=$PWD/dist/mochiii-helper
 //	go test -tags eval -run TestOrchestrationLive -v -timeout 30m ./daemon
 //
-// Direct to the provider, not the managed proxy: a four-phase turn is roughly
-// four times the cost of a single-agent turn, and the proxy's quota is for
-// pilot users.
+// Direct to the provider: a four-phase turn is roughly four times the cost of a
+// single-agent turn.
 package main
 
 import (

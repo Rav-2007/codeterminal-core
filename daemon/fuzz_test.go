@@ -18,7 +18,7 @@ package main
 //   - SplitQualifiedName reads a tool name the MODEL supplied and it is the key
 //     dispatch happens on.
 //
-// As in editapply/fuzz_test.go and proxy/fuzz_test.go, the invariants are the
+// As in editapply/fuzz_test.go, the invariants are the
 // point -- this is not crash-hunting. Each target asserts a property whose
 // violation is a specific, nameable harm, stated at the assertion.
 

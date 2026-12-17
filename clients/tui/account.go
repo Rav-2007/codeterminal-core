@@ -143,7 +143,7 @@ func (m chatModel) accountFields() []accountField {
 		key.more = []string{"stored on this machine", verified}
 	case !c.inForceKnown():
 		key.value = "not the stored one"
-		key.more = []string{"this daemon's key comes from its environment, or it runs in proxy mode"}
+		key.more = []string{"this daemon's key comes from its environment"}
 	case r.KeySource == protocol.KeySourceStored:
 		key.value = sanitizeText(r.ActiveMaskedKey)
 		key.more = []string{"stored on this machine", verified}
@@ -159,9 +159,6 @@ func (m chatModel) accountFields() []accountField {
 		if stored {
 			key.more = append(key.more, "a stored key ("+sanitizeText(r.MaskedKey)+") is not the one in use")
 		}
-	case r.KeySource == protocol.KeySourceProxy:
-		key.value = "none on this machine"
-		key.more = []string{"proxy mode: the proxy holds the provider's key"}
 	case isLocalBase(r.ActiveAPIBase):
 		key.value = "none needed"
 		key.more = []string{"a model server on this machine asks for none"}

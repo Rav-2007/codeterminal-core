@@ -70,9 +70,6 @@ addresses it doesn't recognise.
 The drill found the second case: at first every remote backup was refused, because
 the rule was applied everywhere.
 
-In proxy mode (`MOCHIII_USE_PROXY`) nothing falls back, because the managed proxy
-is the provider. `/connect backup` says so and saves nothing.
-
 ## The backup key
 
 - Stored in `~/.mochiii/backup-credentials.json`, beside `credentials.json`, with

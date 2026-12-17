@@ -200,8 +200,8 @@ type HandshakeResponse struct {
 	// provider's 401 teaches the user nothing about what to do next.
 	//
 	// THE DAEMON OWNS THIS JUDGEMENT because only the daemon knows all three
-	// inputs. It is false when a key is configured, false in proxy mode (where the
-	// proxy key authenticates and is checked separately), and false for a LOOPBACK
+	// inputs. It is false when a key is configured (one stored, or one the
+	// daemon was launched with), and false for a LOOPBACK
 	// api_base -- a local OpenAI-compatible server that wants no Authorization
 	// header is a supported setup, and nagging it would be wrong.
 	//
@@ -648,8 +648,8 @@ type TurnUsage struct {
 // says a key handed over with a ConnectRequest would be the one the very next
 // request uses -- so a client can ask for a new key there and then, instead of
 // leaving the user to find /connect behind an error that will repeat on every
-// prompt. False in proxy mode (the proxy key is a different secret) and when a
-// key in the daemon's environment outranks a stored one. The daemon owns this
+// prompt. False when a key in the daemon's environment outranks a stored one,
+// because a new stored key would not be used. The daemon owns this
 // judgement for the same reason it owns HandshakeResponse.NeedsAPIKey. Additive:
 // older clients ignore it and show Error, as before.
 // History, when set, rides on the same pre-token message as Grounding and
@@ -1113,15 +1113,15 @@ const (
 	// mid-stream, so the answer is partial.
 	IncompleteContentFilter = "content_filter"
 
-	// IncompleteBudgetExceeded: the managed proxy killed the stream mid-flight
-	// because the request crossed its per-request spending ceiling, so the answer
-	// stops wherever generation had got to.
+	// IncompleteBudgetExceeded: a gateway killed the stream mid-flight because
+	// the request crossed its per-request spending ceiling, so the answer stops
+	// wherever generation had got to.
 	//
 	// Unlike the two above, this reason does NOT come from the provider's
-	// finish_reason vocabulary -- it is signalled by the proxy's own terminal
-	// chunk, {"error":"budget_exceeded","truncated":true} (proxy/main.go's
-	// writeBudgetExceeded), which carries no choices and therefore no
-	// finish_reason to reuse. It shares the vocabulary anyway so clients keep one
+	// finish_reason vocabulary -- it is signalled by the gateway's own terminal
+	// chunk, {"error":"budget_exceeded","truncated":true}, which carries no
+	// choices and so no finish_reason to reuse; saved chats still name it. It
+	// shares the vocabulary anyway so clients keep one
 	// branch point for "this answer is not whole", and it is equally
 	// provider-neutral: it names a limit this product imposed, never a host,
 	// account, or upstream string.
@@ -1131,7 +1131,7 @@ const (
 	// per-turn ceilings -- max iterations, wall clock, or cumulative tool
 	// output -- and stopped with whatever the model had produced by then.
 	//
-	// Distinct from IncompleteBudgetExceeded above, which is the proxy killing
+	// Distinct from IncompleteBudgetExceeded above, which is a gateway killing
 	// a single request on spend. This one is a local, configured limit on how
 	// far one user action may go (see the mcp.budget section of models.json),
 	// and it exists because a loop's natural failure mode is not stopping. The
@@ -1837,7 +1837,7 @@ type ConnectResponse struct {
 
 	// EnvOverride is set when a key from the daemon's LAUNCHER is what it is
 	// using -- MOCHIII_API_KEY in its environment, a key it read from stdin at
-	// start (--credentials-from-stdin), or proxy mode -- so a client can say
+	// start (--credentials-from-stdin) -- so a client can say
 	// which key is really in force rather than implying the one just stored.
 	// The name predates the stdin channel and is kept: renaming a wire field
 	// would be a protocol change, and the meaning a client acts on is the same.

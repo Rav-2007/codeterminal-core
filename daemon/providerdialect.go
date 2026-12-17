@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"io"
 	"net/http"
-	"os"
 	"strings"
 	"sync"
 
@@ -18,13 +17,13 @@ import (
 //
 // Until 2026-10-05 there was one wording, OpenRouter's, sent to every address:
 // a "provider" routing object on every request, a "reasoning" object, and
-// "max_tokens". OpenRouter and the managed proxy need exactly that. Most other
+// "max_tokens". OpenRouter needs exactly that. Most other
 // providers refuse it -- OpenAI answers 400 to a field it does not know, and
 // its newer models answer 400 to "max_tokens" itself -- so a key from anyone
 // but OpenRouter could be stored and could never complete a prompt.
 //
 // TWO DIALECTS, AND THE OLD ONE IS STILL THE DEFAULT. The routing dialect goes
-// to OpenRouter, to the managed proxy, and to every address this does not
+// to OpenRouter and to every address this does not
 // recognise (a local model server, a company gateway): those got it before and
 // their request body is byte-for-byte what it was. The plain dialect goes only
 // to a provider protocol.ProviderForBase knows by name and knows is not
@@ -68,13 +67,8 @@ var providerForBase = protocol.ProviderForBase
 
 // usesRoutingDialect reports whether requests to apiBase carry OpenRouter's
 // routing object -- true for everything except a named provider that is not
-// OpenRouter. Proxy mode is decided first and by the daemon's own setting, not
-// by the address: the proxy refuses a request without the object (403
-// zdr_required), wherever it happens to be hosted.
+// OpenRouter.
 func usesRoutingDialect(apiBase string) bool {
-	if os.Getenv("MOCHIII_USE_PROXY") == "true" {
-		return true
-	}
 	p, known := providerForBase(apiBase)
 	return !known || p.ID == protocol.ProviderOpenRouter
 }
@@ -193,7 +187,7 @@ const maxDialectAttempts = 7
 // and the result is remembered (dialectMemo) only if it then succeeds.
 //
 // The routing dialect is never adapted: nothing may be taken out of a request
-// to OpenRouter or the proxy because a response said so.
+// to OpenRouter because a response said so.
 func (d requestDialect) adapt(status int, body string, tierCap int) (requestDialect, bool) {
 	if d.routing {
 		return d, false
@@ -327,10 +321,10 @@ func openCompletion(ctx context.Context, apiBase, apiKey, model string, messages
 		// errors.Is checks are unaffected.
 		modelErr := classifyHTTPError(resp.StatusCode, resp.Status, bodyStr).withModelName(model)
 		modelErr.RetryAfter = parseRetryAfter(resp.Header)
-		// The managed proxy answers every request with an X-Request-Id, including
-		// the body-less 500 a contained panic produces. Carrying it into the
-		// operator detail is what turns "a user says it failed at about 3pm" into
-		// one id that resolves to one request's trail in the proxy's log.
+		// A gateway may answer every request with an X-Request-Id, including a
+		// body-less 500. Carrying it into the operator detail is what turns "a
+		// user says it failed at about 3pm" into one id that resolves to one
+		// request's trail in that gateway's log.
 		return nil, modelErr.withUpstreamRequestID(upstreamRequestID(resp.Header))
 	}
 }

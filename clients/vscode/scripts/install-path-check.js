@@ -197,10 +197,10 @@ const credMod = fs.readFileSync(path.join(root, 'src', 'daemonCredentials.ts'), 
 const launchGo = path.resolve(root, '..', '..', 'daemon', 'launchcred.go');
 const launchSrc = fs.existsSync(launchGo) ? fs.readFileSync(launchGo, 'utf8') : '';
 
-if (/\benv\.MOCHIII_(?:API|PROXY)_KEY\s*=/.test(extCode)) {
+if (/\benv\.MOCHIII_API_KEY\s*=/.test(extCode)) {
   fail(
-    'src/extension.ts assigns a credential into the daemon\'s environment (env.MOCHIII_API_KEY or ' +
-      'env.MOCHIII_PROXY_KEY). That leaves the key readable in /proc/<daemon-pid>/environ for the ' +
+    'src/extension.ts assigns a credential into the daemon\'s environment (env.MOCHIII_API_KEY). ' +
+      'That leaves the key readable in /proc/<daemon-pid>/environ for the ' +
       "daemon's whole life. Hand it over on stdin instead (daemonCredentials.ts).",
   );
 }
@@ -209,7 +209,7 @@ const envFn = envFnAt === -1 ? '' : ext.slice(envFnAt, envFnAt + 1500);
 if (!/withoutCredentials\(\s*process\.env\s*\)/.test(envFn)) {
   fail(
     'daemonEnvironment does not start from withoutCredentials(process.env), so a MOCHIII_API_KEY ' +
-      'or MOCHIII_PROXY_KEY that VS Code inherited from a shell is passed straight into the ' +
+      'that VS Code inherited from a shell is passed straight into the ' +
       "daemon's environment.",
   );
 }
@@ -241,7 +241,7 @@ if (!tsFlag || !goFlag) {
 } else if (tsFlag !== '--' + goFlag) {
   fail(`the extension passes ${tsFlag} but the daemon defines --${goFlag}; the daemon would refuse to start.`);
 }
-for (const field of ['api_key', 'proxy_key']) {
+for (const field of ['api_key']) {
   const inTs = new RegExp(`\\b${field}\\?:`).test(credMod);
   const inGo = launchSrc.includes(`json:"${field}"`);
   if (!inTs || !inGo) {
@@ -292,14 +292,6 @@ if (!fs.existsSync(daemonDir)) {
 // Every value the daemon reads that has no path from a user, with the reason.
 // Keyed by name so a stale entry is detectable against the derived set.
 const UNSUPPLIED = {
-  MOCHIII_USE_PROXY:
-    'opt-in advanced mode, off unless set to exactly "true" (daemon/main.go). The extension ' +
-    'deliberately offers no way to turn it on, so an ordinary install talks to the provider ' +
-    'directly and never reaches the proxy path.',
-  MOCHIII_PROXY_KEY:
-    'read ONLY in proxy mode (daemon/main.go), which the extension cannot enable -- see ' +
-    'MOCHIII_USE_PROXY. Unreachable from a packaged install by construction, not by accident. ' +
-    'One VS Code inherited from a shell is forwarded on stdin as proxy_key, never in the environment.',
   MOCHIII_TRACE:
     'read ONLY by a daemon built with -tags trace (daemon/traceenable.go), to turn the execution trace on. ' +
     'The daemon this extension ships is built without that tag and contains no code that reads it, so there is ' +
@@ -375,18 +367,6 @@ for (const name of Object.keys(UNSUPPLIED)) {
         'variable nothing reads is dead weight that could later excuse a real gap; remove it.',
     );
   }
-}
-
-// The coupling that makes the two current declarations safe. If the extension
-// ever learns to turn proxy mode on, it must also learn to supply the key that
-// mode requires -- the daemon calls logger.Fatal without it, so half the pair
-// is a daemon that cannot start.
-if (/\benv\.MOCHIII_USE_PROXY\s*=/.test(extCode) && !/\bproxy_key\?:/.test(credMod)) {
-  fail(
-    'src/extension.ts sets env.MOCHIII_USE_PROXY but hands over no proxy key on stdin (proxy_key). ' +
-      'In proxy mode the daemon requires the Mochiii key and calls logger.Fatal without it, so ' +
-      'enabling the mode without supplying the key ships a daemon that cannot start.',
-  );
 }
 
 // --- report ----------------------------------------------------------------

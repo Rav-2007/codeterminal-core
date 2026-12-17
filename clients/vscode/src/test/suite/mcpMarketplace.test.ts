@@ -114,7 +114,7 @@ suite('the MCP catalog is checked, not trusted', () => {
       ['a key with a GitHub prefix as a name', (s) => (s.env = [{ name: 'ghp_x', required: true, secret: true }])],
       ['a long run of letters and digits as a name', (s) => (s.env = [{ name: 'TOKEN_abcdef1234567890XY', required: true, secret: true }])],
       ["Mochiii's own credential in an argument", (s) => s.launch.args.push('--key', '${OPENROUTER_API_KEY}')],
-      ['the same with a default, in any case', (s) => s.launch.args.push('--key=${mochiii_proxy_key:-x}')],
+      ['the same with a default, in any case', (s) => s.launch.args.push('--key=${mochiii_api_key:-x}')],
     ];
     for (const [what, mutate] of variants) {
       const s = good();

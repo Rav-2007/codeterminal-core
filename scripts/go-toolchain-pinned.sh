@@ -26,7 +26,7 @@
 # Measured 2026-09-01 on a machine whose installed toolchain was go1.25.12:
 # `daemon`, which HAS `toolchain go1.25.13`, built rc=0 under
 # `GOTOOLCHAIN=local GOWORK=off` and govulncheck then reported FOUR reachable
-# stdlib flaws. `proxy` -- the only internet-facing component -- reported five.
+# stdlib flaws.
 # The hint was doing nothing and looked like a pin.
 #
 # WHY A SCRIPT AND NOT A ONE-TIME FIX. A floor spread across seven files is a
@@ -48,9 +48,7 @@
 # TO RAISE THE FLOOR: edit go.work's `go` and `toolchain` lines, then run
 #   sed -i 's/^go 1\.26\.9$/go <new>/' go.work */go.mod clients/tui/go.mod
 # and re-run this script; it names every file still disagreeing -- the workflows'
-# GO_VERSION / go-version lines among them. proxy/Dockerfile's image is NOT
-# checked here: raise it by hand (an image older than the go directive fails the
-# build loudly, because the official images set GOTOOLCHAIN=local).
+# GO_VERSION / go-version lines among them.
 set -uo pipefail
 # Resolved BEFORE the cd, because --self-test re-invokes this script from a
 # fixture directory and a relative $0 does not survive that.
@@ -59,7 +57,7 @@ cd "$(dirname "$0")/.."
 
 WORK="${GO_PINS_WORK:-go.work}"
 FLOOR_MIN="${GO_PINS_FLOOR:-7}"
-MODULES="${GO_PINS_MODULES:-daemon editapply proxy helper protocol clients/tui}"
+MODULES="${GO_PINS_MODULES:-daemon editapply helper protocol clients/tui}"
 
 # --self-test proves THIS SCRIPT still detects drift, on fixtures whose answer is
 # known. A checker that has only ever seen agreeing input cannot demonstrate it

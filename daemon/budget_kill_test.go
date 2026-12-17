@@ -12,16 +12,14 @@ import (
 	"mochiii/protocol"
 )
 
-// proxyBudgetKillChunk is the EXACT byte sequence proxy/main.go's
-// writeBudgetExceeded emits when the per-request spend ceiling kills a stream.
-// Copied verbatim rather than referenced, because the proxy is a separate module
-// this one cannot import (proxy/Dockerfile copies only *.go and go.mod, with no
-// go.sum and no sibling modules -- see TestSeam_ProxyBudgetKillReachesTheUser,
-// which pins the two together by running the real binary).
-const proxyBudgetKillChunk = `data: {"error":"budget_exceeded","truncated":true}` + "\n\n" +
+// gatewayBudgetKillChunk is the byte sequence a gateway emits when its
+// per-request spend ceiling kills a stream: an `error` and no choices. The
+// managed proxy that first sent it was removed on 2026-12-16; the daemon still
+// reads it, because a gateway in front of a provider can send it.
+const gatewayBudgetKillChunk = `data: {"error":"budget_exceeded","truncated":true}` + "\n\n" +
 	"data: [DONE]\n\n"
 
-// The P1-1 regression, at the parser. The proxy's kill chunk carries an `error`
+// The P1-1 regression, at the parser. The kill chunk carries an `error`
 // and NO choices. chatCompletionChunk had no Error field, so it decoded to an
 // entirely empty struct, the zero-choices guard skipped it, "[DONE]" arrived,
 // and incompleteInfoFor("") returned nil -- a stream cut off mid-answer was
@@ -39,7 +37,7 @@ func TestStreamCompletion_BudgetKillIsReportedAsIncomplete(t *testing.T) {
 		// Real content first: a budget kill happens mid-answer, so there is
 		// always output the user should keep.
 		fmt.Fprint(w, `data: {"choices":[{"delta":{"content":"partial answer"}}]}`+"\n\n")
-		fmt.Fprint(w, proxyBudgetKillChunk)
+		fmt.Fprint(w, gatewayBudgetKillChunk)
 	}))
 	defer srv.Close()
 
@@ -56,7 +54,7 @@ func TestStreamCompletion_BudgetKillIsReportedAsIncomplete(t *testing.T) {
 	}
 
 	if got != protocol.IncompleteBudgetExceeded {
-		t.Errorf("onFinish reason = %q, want %q. The proxy killed this stream for "+
+		t.Errorf("onFinish reason = %q, want %q. The gateway killed this stream for "+
 			"crossing its spending ceiling and the daemon reported nothing, so the "+
 			"answer reaches the user as a complete success that is silently truncated",
 			got, protocol.IncompleteBudgetExceeded)

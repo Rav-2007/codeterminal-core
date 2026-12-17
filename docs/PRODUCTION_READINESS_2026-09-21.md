@@ -145,7 +145,7 @@ interesting part is that most of them are enforced by something that fails.
 | The user's source vs. the wire | `scrub()` — a **structural** allow-list of vendor credential formats (`daemon/scrub.go:43`), not entropy or keyword matching | Enforced, and deliberately narrow. D5 rejected entropy/keyword redaction on measured false-positive grounds: 33% of chunks, zero precision |
 | Untrusted text vs. the model | A tag-family registry; page text is defused **before** wrapping, and attributes are no longer interpolated raw | Enforced. The ordering is the whole fix — neutralising after wrapping neutralises the fence too |
 | Third-party tools vs. the user's trust | `Confined` is **false for every Lane B tool, unconditionally** (`daemon/mcp/mcp.go:56`) | Enforced by refusing to be optimistic. That value is rendered on the approval prompt a human reads, so it may never overstate |
-| Prompts vs. a data-retaining provider | `zdrRoutingEnforced` (`proxy/main.go:2237`), the F1 gate | Enforced, verified on the wire (`403 zdr_required`), and **fuzzed** — a false positive there forwards a request that should have been refused |
+| Prompts vs. a data-retaining provider | `zdrRoutingEnforced` (`proxy/main.go` line 2237, removed 2026-12-16), the F1 gate | Enforced, verified on the wire (`403 zdr_required`), and **fuzzed** — a false positive there forwards a request that should have been refused |
 
 ### The pattern worth naming
 
@@ -168,7 +168,7 @@ why the severities are trustworthy.
 | 24 | The audit log records the decision, not the effect (`daemon/toolaudit.go:1`) | 3.8 | **No** — open *by documented design*, recorded so the limit is visible before an incident rather than during one |
 | 35 | No idle eviction for cached language servers — a live `gopls` measured at 295 MB RSS | 3.0 | **No.** Resource ceiling, deliberate cache, alternative is paying startup per lookup |
 | 34 | `web_fetch` can build an envelope larger than `max_tool_result_bytes`, truncating past `</web_content>` | 2.5 | **No.** An unterminated fence puts *more* text inside it, not less — degrades integrity without granting authority |
-| 36 | `keyPrefix` returns the whole key for ≤8-byte input while its comment says it never does (`proxy/main.go:1623`) | 1.5 | **No.** An 8-byte string is not a usable credential. What is wrong is that a stated invariant is false in the function whose job is that guarantee |
+| 36 | `keyPrefix` returns the whole key for ≤8-byte input while its comment says it never does (`proxy/main.go` line 1623, removed 2026-12-16) | 1.5 | **No.** An 8-byte string is not a usable credential. What is wrong is that a stated invariant is false in the function whose job is that guarantee |
 
 **Verdict on this axis: no open security finding blocks the release.** Item 36 is
 two lines and should be fixed on principle — a function that exists to make a

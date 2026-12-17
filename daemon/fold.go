@@ -90,7 +90,7 @@ const (
 	foldNextIn = "\n\nThe next messages:\n\n"
 
 	// minLearnedWindow: a refusal that names a window smaller than this is not
-	// believed. No chat model has one, and an error text (a proxy's, a broken
+	// believed. No chat model has one, and an error text (a gateway's, a broken
 	// provider's) that said 16 would have every question fold.
 	minLearnedWindow = 2048
 

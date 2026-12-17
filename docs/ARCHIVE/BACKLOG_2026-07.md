@@ -3018,7 +3018,7 @@ query.
 
 **Still founder-gated** (the SQL catalog is not reachable over PostgREST), now
 collected as one paste-in block in
-[`docs/MIGRATION_RUNBOOK_0000_0004.md`](../MIGRATION_RUNBOOK_0000_0004.md):
+`docs/MIGRATION_RUNBOOK_0000_0004.md` (removed 2026-12-16):
 `0004`'s revoke and its 4-function verify; the `prosecdef` containment check
 (*if any function is SECURITY DEFINER, `0004`'s severity is wrong and it is a
 live hole*); whether `api_keys.key_hash` carries a **UNIQUE** constraint (absent
@@ -3115,7 +3115,7 @@ the QA report and this file all now say so; the "merge gate" phrasing was wrong.
 
 CI blocker **CLOSED, fully verified**. Deploy **VERIFIED in production**. The
 migration blocker is unchanged: one five-minute paste-in at
-[`docs/MIGRATION_RUNBOOK_0000_0004.md`](../MIGRATION_RUNBOOK_0000_0004.md),
+`docs/MIGRATION_RUNBOOK_0000_0004.md` (removed 2026-12-16),
 still founder-gated because the SQL catalog is not reachable over PostgREST. **The
 FAIL verdict remains unretracted — that is the founder's call, not this entry's.**
 
@@ -3708,7 +3708,7 @@ blocked on it.
 ## 2026-07-31 — Performance: Stage A (instrument) + B.1 (auth cache); verified, NOT founder-closed
 
 A dimension the eight-dimension scorecard never had. Full write-up and every number:
-[`docs/LATENCY_BASELINE.md`](../LATENCY_BASELINE.md). Branch `perf/latency-baseline`,
+`docs/LATENCY_BASELINE.md` (removed 2026-12-16). Branch `perf/latency-baseline`,
 PR #3, CI green (21 pass, 1 schedule-only skip).
 
 **Headline: the money path went 228 ms → 136 ms, a 40% cut**, measured before and after

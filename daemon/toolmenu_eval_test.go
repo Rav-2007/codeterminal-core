@@ -11,7 +11,7 @@
 //
 // Run it the same way as its neighbour:
 //
-//	export MOCHIII_API_BASE=... MOCHIII_PROXY_KEY=... MOCHIII_USE_PROXY=true
+//	export MOCHIII_API_BASE=... MOCHIII_API_KEY=...
 //	go test -tags eval -run TestToolMenuSizeCurve -v ./daemon
 //
 // Three settings measure it somewhere else (2026-10-12, when 24 and 32 were
@@ -214,9 +214,6 @@ func TestToolMenuSizeCurve(t *testing.T) {
 
 	apiBase := os.Getenv("MOCHIII_API_BASE")
 	apiKey := os.Getenv("MOCHIII_API_KEY")
-	if v := os.Getenv("MOCHIII_PROXY_KEY"); v != "" && os.Getenv("MOCHIII_USE_PROXY") == "true" {
-		apiKey = v
-	}
 	if apiBase == "" {
 		t.Skip("MOCHIII_API_BASE is unset -- this eval makes real billed calls and will not guess an endpoint")
 	}
@@ -255,8 +252,8 @@ func TestToolMenuSizeCurve(t *testing.T) {
 		model = v
 	}
 	// Provider routing is OpenRouter's field, sent as the daemon sends it: to
-	// OpenRouter, or through the proxy, and to nobody else.
-	if !strings.Contains(apiBase, "openrouter.ai") && os.Getenv("MOCHIII_USE_PROXY") != "true" {
+	// OpenRouter, and to nobody else.
+	if !strings.Contains(apiBase, "openrouter.ai") {
 		routing = evalProviderRouting{}
 	}
 	sizes := []int{5, 8, 12}

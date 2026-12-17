@@ -478,10 +478,6 @@ var rerankEvalQueries = []rerankEvalQuery{
 		[]string{"daemon/toolresult.go"},
 		[]string{"func renderToolResult"}, shapeImpl},
 
-	{"how does the proxy limit how many requests a key can make",
-		[]string{"proxy/ratelimit.go"},
-		[]string{"func (l *rateLimiter) allow("}, shapeCross},
-
 	{"where does the workspace watcher avoid following a symlink out of the project",
 		[]string{"daemon/watcher.go"},
 		[]string{"IsLinkLike"}, shapeImpl},
@@ -621,10 +617,6 @@ var rerankEvalQueries = []rerankEvalQuery{
 		[]string{"clients/tui/chat.go"},
 		[]string{"func renderTranscript"}, shapeCross},
 
-	{"where does the proxy decide a model is allowed for this key",
-		[]string{"proxy/main.go"},
-		[]string{"func (p *proxy) modelAllowed"}, shapeCross},
-
 	{"how is the workspace index built and written to disk",
 		[]string{"daemon/index_cmd.go"},
 		[]string{"func buildIndex"}, shapeImpl},
@@ -680,17 +672,17 @@ var supersededGroundTruth = map[int]struct {
 		"named the budget field, which now appears in four chunks (its definition, its " +
 			"resolution, the build-mode budget, the stop); the stop is the answer",
 	},
-	36: {
+	35: {
 		[]string{"clients/tui/interrupt_test.go"}, []string{"func TestEscStopsTheTurnAndKeepsTheSession"},
 		"declared only the file's first test; every test in interrupt_test.go answers how interrupt " +
 			"behaviour is tested, and retrieval returned three of them",
 	},
-	39: {
+	38: {
 		[]string{"daemon/counters.go"}, []string{"func (c *counters)"},
 		"counted requests, tool calls, applies and searches -- never tokens, a word that appears nowhere in " +
 			"counters.go; it was the nearest thing before usage.go's per-turn tally, which is the answer",
 	},
-	41: {
+	40: {
 		[]string{"daemon/degraded.go"}, []string{"detailMemoryDown"},
 		"declared only the proactive degradation notice; handleSearch's explicit error is a " +
 			"second, equally user-facing answer to the same question",

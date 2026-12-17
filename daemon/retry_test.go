@@ -110,7 +110,7 @@ func TestRetry_NonRetryableClassesAreNotRetried(t *testing.T) {
 	}{
 		{"auth", http.StatusUnauthorized, `{"error":{"message":"Invalid API key"}}`, ClassAuth},
 		{"quota exhausted", http.StatusPaymentRequired, `{"error":{"message":"Insufficient credit"}}`, ClassQuotaExceeded},
-		{"proxy quota (429!)", http.StatusTooManyRequests, `{"error":"quota_exceeded"}`, ClassQuotaExceeded},
+		{"gateway quota (429!)", http.StatusTooManyRequests, `{"error":"quota_exceeded"}`, ClassQuotaExceeded},
 		{"context too large", http.StatusBadRequest, `{"error":{"message":"maximum context length exceeded"}}`, ClassContextTooLarge},
 		{"privacy refusal", http.StatusNotFound, `{"error":{"message":"No endpoints found matching your data policy (Zero data retention)."}}`, ClassPrivacyRefused},
 	}

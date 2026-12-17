@@ -6,8 +6,7 @@
 point*, not a synthesis of everything — that is what v5 through v8 tried to be,
 and it is why they went stale. Each version added a layer and removed none, so
 by v8 the same file claimed macOS refused every connection (it has not since
-`648d38b`), that the proxy did not enforce ZDR (it has since F1, verified live
-by wire probe), and that `models.json` was untracked (it is tracked, and always
+`648d38b`), and that `models.json` was untracked (it is tracked, and always
 has been).
 
 **This version keeps only what does not rot:** how to work on this project, what
@@ -52,7 +51,7 @@ plan without one, it is the current plan.
   the commit count and whether anything is unpushed, ask git:
   `git log --oneline -1 origin/main` and `git status -sb`. Do not trust a SHA
   written into a document.
-- **`make check` is the local gate** — gofmt, vet, cross-vet, `-race` on all six
+- **`make check` is the local gate** — gofmt, vet, cross-vet, `-race` on all five
   modules, lint, the coverage ratchet, the errcheck ceiling, evalguard, the
   supply-chain gates and the doc gates. CI runs the same ground in three
   workflows (`build`, `gates`, `retrieval eval`); for their current state, run
@@ -149,9 +148,9 @@ This discipline is why the codebase is in the shape it is. It is not optional.
    direction — a new unchecked error is fixed, never grandfathered.
 
 **Build notes**
-- `./...` fails from the repo root — the root is not a module. Name the six
+- `./...` fails from the repo root — the root is not a module. Name the five
   `go.work` modules explicitly: `daemon`, `editapply`, `protocol`,
-  `clients/tui`, `helper`, `proxy`.
+  `clients/tui`, `helper`.
 - `staticcheck`/`errcheck` live in `~/go/bin`; the Go toolchain is at
   `~/.local/go/bin`. A lint step that silently passes is usually a `PATH`
   problem — check that first.
@@ -161,8 +160,8 @@ This discipline is why the codebase is in the shape it is. It is not optional.
   extension drift from source otherwise.
 
 **Standing constraints**
-- Secrets live in `.env` and `proxy/.env`. Redact before printing:
-  `sed -E 's/(mochi_|sk-or-v1-)[A-Za-z0-9_-]+/\1[REDACTED]/g'`.
+- Secrets live in `.env` and `~/.mochiii/credentials.json`. Redact before
+  printing: `sed -E 's/(sk-or-v1-)[A-Za-z0-9_-]+/\1[REDACTED]/g'`.
 - `ForbiddenEnvNames` must never reach an MCP subprocess, however loudly a
   config asks.
 - **Lane B is unconfined.** The claim is "you approve every call and everything
@@ -216,11 +215,10 @@ held to safety-critical engineering standards.
   > terminal's auto-approve is on. The current architecture is
   > [`ARCHITECTURE.md`](ARCHITECTURE.md); each control's state is in
   > [`IMPLEMENTATION_STATUS.md`](IMPLEMENTATION_STATUS.md).
-- **Inference routing** — two paths to OpenRouter: direct (`daemon/provider.go`)
-  and a managed proxy (`proxy/main.go`, on Railway). Both send `zdr:true`,
+- **Inference routing** — the daemon talks to the provider the user connected
+  (`daemon/provider.go`). To OpenRouter it sends `zdr:true`,
   `data_collection:"deny"`, `allow_fallbacks:true`, `ignore:["DeepInfra"]`.
-  **The proxy enforces this** — a request lacking the routing block gets
-  `403 zdr_required` (F1, verified live by wire probe).
+  The managed proxy that also enforced this was removed on 2026-12-16.
 
 ---
 
@@ -272,15 +270,6 @@ answers a full handshake, and spawns one only when nothing does. It never
 deletes a stale lockfile — that belongs to `reclaimStaleSocket` alone. Restarts
 are bounded and back off; exit code 3 means "another window already serves this
 repo" and is adopted silently rather than charged to the budget.
-
-**Proxy** — `proxy/main.go` (auth → ZDR gate → model allow-list → quota
-reservation → stream), `proxy/ratelimit.go` (token buckets + in-flight
-semaphore; **per-instance**, so N replicas give one key N× its rate),
-`proxy/metrics.go` (`/admin/metrics` behind `PROXY_ADMIN_TOKEN`, ≥24 chars or
-the process fatals), `proxy/migrations/` (apply-by-hand via the Supabase SQL
-editor; 0002 and 0003 are applied and verified live).
-**`proxy/go.mod` has zero third-party requires — keep it that way.** It is the
-only internet-facing component.
 
 **Config** — root `models.json` (**tracked**; there is no `daemon/models.json`),
 `daemon/config.go`, `daemon/mcpconfig.go` (the polarity contract is stated at

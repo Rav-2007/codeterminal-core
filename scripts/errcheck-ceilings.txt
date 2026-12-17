@@ -97,7 +97,6 @@
 #
 daemon         87
 editapply       9
-proxy          25
 protocol        0
 helper          4
 clients/tui     0

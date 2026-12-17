@@ -14,7 +14,7 @@ import (
 // EVERY CHILD PROCESS GETS AN EXPLICIT ENVIRONMENT, NEVER THE DAEMON'S.
 //
 // cmd.Env == nil makes os/exec hand the child THE DAEMON'S OWN ENVIRONMENT
-// (os.Environ()), which can hold MOCHIII_API_KEY / MOCHIII_PROXY_KEY -- the
+// (os.Environ()), which can hold MOCHIII_API_KEY -- the
 // inference credential the daemon runs with. A build command run via
 // sandbox_exec can reach the network, so a child that also inherited that key
 // would be an exfiltration path; the same is true of any program the daemon

@@ -130,12 +130,11 @@ func TestEffortDegradationIsScopedToOneModel(t *testing.T) {
 	}
 }
 
-// OPENROUTER AND THE PROXY CANNOT REACH THIS STATE, and the notice must not
-// claim they can.
+// OPENROUTER CANNOT REACH THIS STATE, and the notice must not claim it can.
 //
 // Those addresses use the routing dialect, which carries the effort in a
 // "reasoning" object. adapt() returns early for a routing dialect -- nothing is
-// ever taken out of a request to OpenRouter or the proxy because a response
+// ever taken out of a request to OpenRouter because a response
 // said so -- so noReasoningEffort can never latch there and the effort is always
 // sent. dialectFor returns a fresh routing dialect for those bases regardless of
 // what is in the memo, which is what makes this hold.

@@ -36,8 +36,8 @@ Every anchor below was verified at HEAD `1013e1b` on 2026-09-14 by reading the n
 | TB8 | web content → daemon | `daemon/webfetch.go:207`; SSRF guard at `daemon/webfetch.go:129` `Dialer.Control` | B9 |
 | TB9 | workspace files → index → prompt | `daemon/index_cmd.go`, `daemon/context.go` renderChunk | B10 |
 | TB10 | chunk text → egress (scrub choke) | `daemon/scrub.go:134` `scrub` | B11 |
-| TB11 | client → proxy (API-key authz) | `proxy/authcache.go`, `proxy/main.go` | B12 |
-| TB12 | proxy → upstream (ZDR/F1 gate) | `proxy/main.go`, `FuzzZDRRoutingEnforced` | B13 |
+| TB11 | client → proxy (API-key authz) | **Removed 2026-12-16** with the managed proxy | B12 |
+| TB12 | proxy → upstream (ZDR/F1 gate) | **Removed 2026-12-16** with the managed proxy | B13 |
 
 **TB6 = MCP and TB7 = LSP, which is what the eight prose references already say.** That is the
 test this renumbering had to pass, and it passes exactly.

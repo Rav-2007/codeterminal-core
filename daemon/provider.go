@@ -124,10 +124,7 @@ type toolCallFunction struct {
 	Arguments string `json:"arguments"`
 }
 
-// toolSpec advertises one tool to the model, in the OpenAI-compatible shape the
-// proxy forwards byte-for-byte. Verified live on 2026-07-31: the proxy's
-// costSurfaceRefusal does not deny-list "tools", and zdrRoutingEnforced reads
-// only provider.zdr/data_collection, so this passes the managed tier unchanged.
+// toolSpec advertises one tool to the model, in the OpenAI-compatible shape.
 type toolSpec struct {
 	Type     string           `json:"type"` // always "function"
 	Function toolSpecFunction `json:"function"`
@@ -189,8 +186,7 @@ type reasoningParam struct {
 // streamOptions is OpenRouter's "stream_options" request object. Setting
 // IncludeUsage is what makes OpenRouter emit a final SSE chunk carrying
 // token-usage counts; without it, streamed responses never include usage at
-// all. Consumed by the managed proxy for per-key metering (see
-// proxy/main.go's extractUsage), and by this daemon for /usage: each call's
+// all. Consumed by this daemon for /usage: each call's
 // usage chunk is added to the turn's tally (usage.go).
 type streamOptions struct {
 	IncludeUsage bool `json:"include_usage"`
@@ -270,13 +266,13 @@ type chatCompletionChunk struct {
 
 	// Error carries a terminal error signalled INSIDE the SSE stream rather than
 	// by an HTTP status -- by the time the first chunk has been written the status
-	// line is long gone, so a mid-stream failure has nowhere else to go. The
-	// managed proxy uses it to announce a budget kill
+	// line is long gone, so a mid-stream failure has nowhere else to go. A
+	// gateway can use it to announce a budget kill
 	// ({"error":"budget_exceeded","truncated":true}); OpenRouter can also surface
 	// upstream errors this way.
 	//
-	// json.RawMessage, NOT string, deliberately: the value is a bare string in the
-	// proxy's chunk but an OBJECT in OpenRouter's ({"error":{"message":...,
+	// json.RawMessage, NOT string, deliberately: the value is a bare string in a
+	// gateway's chunk but an OBJECT in OpenRouter's ({"error":{"message":...,
 	// "code":...}}). Typing it as string would make the whole chunk fail to
 	// unmarshal on the object form and hit the `continue` in streamCompletion,
 	// silently discarding any content that chunk also carried. Keeping it raw
@@ -397,13 +393,11 @@ var ErrZDRRefused = errors.New("no provider satisfies the configured zero-data-r
 // verbatim in any refusal actually caused by this constraint and absent
 // from rate-limit/auth/outage error text.
 //
-// "zdr_required" is OUR OWN managed proxy's refusal, not OpenRouter's: when a
-// caller's request reaches the proxy without the required routing flags it
-// answers 403 `{"error":"zdr_required"}` (see proxy/main.go's F1 enforcement).
-// That status alone classifies as ClassAuth in classifyHTTPError, so without
-// this substring the user is told to check their API key for what is actually
-// a privacy refusal. Unlike the phrases above this one is a machine-readable
-// code we emit ourselves, so the match is exact and not brittle.
+// "zdr_required" is a gateway's machine-readable refusal of a request that
+// arrived without the required routing flags, answered as 403
+// `{"error":"zdr_required"}`. That status alone classifies as ClassAuth in
+// classifyHTTPError, so without this substring the user is told to check their
+// API key for what is actually a privacy refusal.
 var zdrRefusalSubstrings = []string{
 	"no allowed providers",
 	"no available model provider",
@@ -716,8 +710,8 @@ func streamCompletion(ctx context.Context, apiBase, apiKey, model string, messag
 	}
 
 	// How the request is worded, and what is done when a provider refuses the
-	// wording, is providerdialect.go's. To OpenRouter, the proxy and every
-	// address this does not know by name, the body is exactly what it always was.
+	// wording, is providerdialect.go's. To OpenRouter and every address this
+	// does not know by name, the body is exactly what it always was.
 	resp, err := openCompletion(stallCtx, apiBase, apiKey, model, messages, tools, routing,
 		func(err error) error { return stalledErr(classifyTransportError(err)) })
 	if err != nil {
@@ -791,7 +785,7 @@ func streamCompletion(ctx context.Context, apiBase, apiKey, model string, messag
 			billed = true
 			usageTallyFrom(ctx).add(*chunk.Usage, servedBy)
 		}
-		// Checked BEFORE the zero-choices guard below, not after: the proxy's
+		// Checked BEFORE the zero-choices guard below, not after: a gateway's
 		// budget-kill chunk carries an `error` and NO choices, so a check placed
 		// after that guard never runs -- which is exactly why the kill was
 		// invisible. The chunk decoded to an empty struct, `continue` skipped it,

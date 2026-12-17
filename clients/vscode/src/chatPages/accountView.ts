@@ -176,7 +176,7 @@ export function accountView(input: {
     provider: name,
     badge: (name.match(/[A-Za-z0-9]/)?.[0] ?? '?').toUpperCase(),
     base,
-    key: key || (show.key_source === 'proxy' ? 'none on this machine' : isLocalBase(base) ? 'none needed' : 'none'),
+    key: key || (isLocalBase(base) ? 'none needed' : 'none'),
     keyMore: keySourceText(show.key_source, isLocalBase(base)),
     model: model || 'the provider’s default',
     modelMore,

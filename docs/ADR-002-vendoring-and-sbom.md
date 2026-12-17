@@ -2,7 +2,7 @@
 
 **Status:** accepted — do not vendor; do not generate an SBOM yet.
 **Date:** 2026-09-04.
-**Scope:** all six Go modules.
+**Scope:** all five Go modules.
 
 ---
 
@@ -68,8 +68,8 @@ component an auditor would care most about.
 **What is in place instead**, and it covers the same ground for the same
 artifacts:
 
-- `go.sum` pins every dependency by hash across all six modules.
-- `scripts/govulncheck.sh` and the CI matrix scan all six against the Go
+- `go.sum` pins every dependency by hash across all five modules.
+- `scripts/govulncheck.sh` and the CI matrix scan all five against the Go
   vulnerability database, and **fail** on a reachable finding — verified
   empirically: `govulncheck` exits 3, measured against `golang.org/x/text
   v0.3.0`, so `run: govulncheck ./...` fails the build rather than reporting.

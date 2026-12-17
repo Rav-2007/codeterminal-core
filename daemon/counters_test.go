@@ -102,7 +102,7 @@ func TestUpstreamRequestIDRejectsAnythingItCannotTrust(t *testing.T) {
 		id   string
 		want string
 	}{
-		{"our proxy's shape", "0123456789abcdef", "0123456789abcdef"},
+		{"a hex id", "0123456789abcdef", "0123456789abcdef"},
 		{"trimmed", "  0123456789abcdef  ", "0123456789abcdef"},
 		{"absent", "", ""},
 		{"newline (log forging)", "abc\nmodel API error: all fine", ""},

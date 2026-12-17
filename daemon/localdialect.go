@@ -2,7 +2,6 @@ package main
 
 import (
 	"encoding/json"
-	"os"
 	"strings"
 )
 
@@ -11,7 +10,7 @@ import (
 // Every address no provider list names used to get OpenRouter's routing
 // dialect, a server on this machine included, and the routing dialect is never
 // adapted after a refusal (requestDialect.adapt): nothing may be taken out of a
-// request to OpenRouter or the proxy because a response said so. So a local
+// request to OpenRouter because a response said so. So a local
 // server that refused the output cap refused every question. vLLM does exactly
 // that when the input plus max_tokens exceeds the model's length, and the cap
 // was always defaultMaxOutputTokens, 32,768.
@@ -22,14 +21,11 @@ import (
 // "Identified" means a fit or a tool check found its kind (localKnown), and
 // only the terminal app asks for those. A loopback address nothing identified
 // -- a gateway that may forward to OpenRouter -- keeps the routing dialect byte
-// for byte, and so does every request in proxy mode.
+// for byte.
 
 // servedLocally reports whether apiBase is a model server on this machine that
 // a fit or a tool check identified.
 func servedLocally(apiBase string) bool {
-	if os.Getenv("MOCHIII_USE_PROXY") == "true" {
-		return false
-	}
 	_, ok := localKnown.kinds.Load(strings.TrimRight(apiBase, "/"))
 	return ok
 }

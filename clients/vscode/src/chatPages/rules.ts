@@ -104,8 +104,6 @@ export function keySourceText(source: string | undefined, localBase: boolean): s
       return 'from MOCHIII_API_KEY in the daemon’s environment';
     case 'launcher':
       return 'handed over by VS Code from its own key store';
-    case 'proxy':
-      return 'proxy mode: the proxy holds the provider’s key';
     default:
       return localBase ? 'a model server on this machine asks for none' : 'none yet: the next question will ask for one';
   }

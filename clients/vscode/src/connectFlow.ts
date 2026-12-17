@@ -334,7 +334,7 @@ export function formatConnectResult(r: ConnectResponse, extraNotes: string[] = [
   }
   if (r.env_override) {
     out +=
-      '\n\nNOTE: this daemon was started with a key in its environment (MOCHIII_API_KEY, or proxy mode), and that ' +
+      '\n\nNOTE: this daemon was started with a key in its environment (MOCHIII_API_KEY), and that ' +
       'takes precedence — so the stored key is NOT what it is sending. Unset it and restart the daemon to use the stored one.';
   }
   return out;

@@ -6,8 +6,8 @@ package protocol
 // WHY IT IS NOT THE SAME AS WHAT IS STORED. Show used to describe the stored
 // credential and nothing else, and for most users the two are one thing. They
 // come apart exactly when a user most needs to be told: a key in the daemon's
-// environment outranks the stored one, proxy mode uses neither, and a daemon
-// started with a local model server has no key at all. A client drawing "you
+// environment outranks the stored one, and a daemon started with a local
+// model server has no key at all. A client drawing "you
 // are connected to X" from the stored credential would name the wrong provider
 // in each of those, with nothing on screen to contradict it.
 //
@@ -30,8 +30,7 @@ type ConnectInForce struct {
 	KeySource string `json:"key_source,omitempty"`
 
 	// ActiveMaskedKey is the key in force, masked by the daemon like MaskedKey.
-	// Empty with KeySourceNone, and in proxy mode -- the proxy's credential is
-	// not a provider key and is not described as one.
+	// Empty with KeySourceNone.
 	ActiveMaskedKey string `json:"active_masked_key,omitempty"`
 
 	// ModelSlug is what the provider calls the model in force, when Model -- the
@@ -52,9 +51,6 @@ const (
 	// this was merged with the launch credential (2026-10-12): until then such
 	// a key was reported as stored, which named a file that did not hold it.
 	KeySourceLauncher = "launcher"
-	// KeySourceProxy: proxy mode. The daemon holds a proxy credential and no
-	// provider key.
-	KeySourceProxy = "proxy"
 	// KeySourceNone: no key is in force. Expected for a model server on this
 	// machine; otherwise the next prompt will be refused (NeedsAPIKey).
 	KeySourceNone = "none"

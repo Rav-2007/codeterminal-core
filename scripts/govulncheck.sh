@@ -21,7 +21,7 @@
 set -uo pipefail
 cd "$(dirname "$0")/.."
 
-MODULES=(daemon proxy helper editapply protocol clients/tui)
+MODULES=(daemon helper editapply protocol clients/tui)
 
 if ! command -v govulncheck >/dev/null 2>&1; then
   echo "FAIL  govulncheck is not on PATH."
@@ -79,8 +79,8 @@ done
 # ANTI-VACUITY. A renamed directory or an edited MODULES list would make this
 # print a pass over an empty scan, which is the failure mode every other gate in
 # this repo carries a floor against.
-if [ "$scanned" -lt 6 ]; then
-  echo "FAIL  scanned only $scanned module(s); go.work has 6. This verdict is meaningless."
+if [ "$scanned" -lt 5 ]; then
+  echo "FAIL  scanned only $scanned module(s); go.work has 5. This verdict is meaningless."
   exit 1
 fi
 

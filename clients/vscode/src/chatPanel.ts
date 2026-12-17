@@ -1646,8 +1646,8 @@ export class ChatPanel {
         return uri.fsPath;
       },
       // THE DAEMON OWNS THE KEY VERDICT, not this panel: needsApiKey is what the
-      // daemon said at the last handshake, and it accounts for proxy mode and a
-      // loopback api_base where no key is wanted at all (see
+      // daemon said at the last handshake, and it accounts for a loopback
+      // api_base where no key is wanted at all (see
       // protocol.HandshakeResponse.NeedsAPIKey).
       hasApiKey: async () => !this.needsApiKey,
       daemonReachable: () => probeDaemon(),

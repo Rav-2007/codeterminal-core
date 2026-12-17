@@ -279,7 +279,6 @@ func TestResolveConnectBase(t *testing.T) {
 // The routing dialect goes everywhere it always did. Only a provider known by
 // name, and known not to be OpenRouter, is spoken to differently.
 func TestOnlyANamedProviderGetsThePlainDialect(t *testing.T) {
-	t.Setenv("MOCHIII_USE_PROXY", "")
 	for base, want := range map[string]bool{
 		"https://openrouter.ai/api/v1":        true,
 		"http://localhost:11434/v1":           true,
@@ -294,13 +293,6 @@ func TestOnlyANamedProviderGetsThePlainDialect(t *testing.T) {
 			t.Errorf("usesRoutingDialect(%q) = %v, want %v", base, got, want)
 		}
 	}
-
-	// PROXY MODE IS DECIDED BY THE DAEMON'S SETTING, NOT THE ADDRESS. The proxy
-	// refuses a request without the routing object, wherever it is hosted.
-	t.Setenv("MOCHIII_USE_PROXY", "true")
-	if !usesRoutingDialect("https://api.openai.com/v1") {
-		t.Error("proxy mode dropped the routing object because of what the address looked like")
-	}
 }
 
 // THE BODY SENT TO OPENROUTER IS BYTE-FOR-BYTE WHAT IT WAS. Same literal as
@@ -310,7 +302,6 @@ func TestOnlyANamedProviderGetsThePlainDialect(t *testing.T) {
 //
 // Neuter check: drop Provider from requestDialect.body's routing branch.
 func TestTheRoutingDialectSendsExactlyWhatWasAlwaysSent(t *testing.T) {
-	t.Setenv("MOCHIII_USE_PROXY", "")
 	routing := (&ZDRConfig{}).resolvedProviderRouting()
 	messages := buildChatMessages("you are an assistant", []chatMessage{{Role: "user", Content: "earlier"}}, "hello")
 
@@ -514,7 +505,6 @@ func capsOf(bodies []map[string]any) []string {
 // An address not known by name gets the routing dialect, one request, and the
 // provider's refusal reported as it stands.
 func TestARoutingRequestIsSentOnceAndNeverReworded(t *testing.T) {
-	t.Setenv("MOCHIII_USE_PROXY", "")
 	p := (&fakeProvider{refuse: func(map[string]any) (int, string) {
 		return 400, `unknown field "provider"; max_tokens is too large; stream_options is not permitted`
 	}}).start(t)
@@ -863,7 +853,6 @@ func TestSetUpProviderDoesNotCallARateLimitProof(t *testing.T) {
 // OpenRouter and an address not known by name are checked exactly as before:
 // no model list, no test request, models.json's tiers kept.
 func TestSetUpProviderLeavesOpenRouterAndCustomAddressesAsTheyWere(t *testing.T) {
-	t.Setenv("MOCHIII_USE_PROXY", "")
 	for name, as := range map[string]*protocol.Provider{"OpenRouter": &openRouterLike, "a custom address": nil} {
 		srv := keyServer(t, http.StatusOK, http.StatusOK, `{"data":{"label":"laptop"}}`)
 		if as != nil {
@@ -1045,7 +1034,6 @@ func TestConnectAsksWhichProviderABareSkKeyIsFor(t *testing.T) {
 // force -- the provider's list is not left behind to name models OpenRouter
 // calls something else.
 func TestConnectingBackToOpenRouterRestoresTheConfiguredTiers(t *testing.T) {
-	t.Setenv("MOCHIII_USE_PROXY", "")
 	s, _ := onOpenRouter(t)
 	s.apiBase = "https://integrate.api.nvidia.com/v1"
 	s.tierCfg = providerTierConfig(s.cfg, "NVIDIA", fakeModels, nil, fakeModelFlash)
@@ -1209,7 +1197,6 @@ func TestConnectCommandTakesAProviderByName(t *testing.T) {
 // -- so the result says the connect did not finish, instead of leaving the next
 // prompt to fail on a model name.
 func TestConnectNotesSayWhenNoModelCouldBeChosen(t *testing.T) {
-	t.Setenv("MOCHIII_USE_PROXY", "")
 	const nvidia = "https://integrate.api.nvidia.com/v1"
 	unreachable := providerSetup{Check: verification{Outcome: verifyUnreachable, Detail: "did not answer"}}
 
@@ -1274,46 +1261,6 @@ func TestSetUpProviderDoesNotRefuseAKeyTheProviderAlreadyAccepted(t *testing.T) 
 	}
 	if len(got.Models) == 0 || got.DefaultModel == "" {
 		t.Error("the provider's models were dropped; /model would have nothing to offer")
-	}
-}
-
-// A PROVIDER KEY IS NEVER SENT TO THE PROXY. In proxy mode MOCHIII_API_BASE is
-// the proxy's address; with nothing stored it used to be where a key typed into
-// /connect was "verified" -- a provider credential handed to a host that did not
-// issue it.
-//
-// Neuter check: pass os.Getenv("MOCHIII_API_BASE") to resolveConnectBase as it was.
-func TestConnectInProxyModeNeverSendsAProviderKeyToTheProxy(t *testing.T) {
-	sentToProxy := 0
-	proxy := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
-		if r.Header.Get("Authorization") != "" {
-			sentToProxy++
-		}
-	}))
-	defer proxy.Close()
-	nvidia := (&fakeProvider{models: fakeModels, openModels: true}).start(t)
-	fake := nvidiaLike
-	fake.APIBase = nvidia.url()
-	keyPrefixNames(t, "nvapi-", fake)
-
-	s, path := connectServer(t)
-	t.Setenv("MOCHIII_USE_PROXY", "true")
-	t.Setenv("MOCHIII_API_BASE", proxy.URL)
-	s.apiBase, s.apiKey = proxy.URL, "mochi_the-proxy-key"
-
-	resp := s.connectResult(context.Background(), protocol.ConnectRequest{Connect: true, APIKey: nvidiaKey})
-
-	if sentToProxy != 0 {
-		t.Fatalf("the provider key was sent to the proxy %d time(s)", sentToProxy)
-	}
-	if resp.APIBase != nvidia.url() || resp.InUse || !resp.EnvOverride {
-		t.Errorf("base=%q in_use=%v env_override=%v; want the key stored for its own provider and NOT adopted", resp.APIBase, resp.InUse, resp.EnvOverride)
-	}
-	if key, base := s.credentials(); key != "mochi_the-proxy-key" || base != proxy.URL {
-		t.Errorf("proxy mode's own credential changed: %s at %q", maskKey(key), base)
-	}
-	if stored, _, _ := loadCredential(path); stored.APIBase != nvidia.url() {
-		t.Errorf("stored for %q, want the provider the key belongs to", stored.APIBase)
 	}
 }
 

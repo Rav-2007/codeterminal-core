@@ -26,7 +26,6 @@ func connectServer(t *testing.T) (*Server, string) {
 	credentialsPath = func() (string, error) { return path, nil }
 	t.Setenv("MOCHIII_API_KEY", "")
 	t.Setenv("MOCHIII_API_BASE", "")
-	t.Setenv("MOCHIII_USE_PROXY", "")
 	return &Server{
 		apiKey:  "sk-the-key-it-started-with",
 		apiBase: "https://old.example/v1",
@@ -252,12 +251,11 @@ func TestForgetDistinguishesARemovalFromThereBeingNothingToRemove(t *testing.T) 
 // false negative sends a question out to earn a provider's 401.
 func TestNeedsAPIKeyAnswersForEverySetup(t *testing.T) {
 	for _, tc := range []struct {
-		name     string
-		key      string
-		base     string
-		useProxy bool
-		want     bool
-		why      string
+		name string
+		key  string
+		base string
+		want bool
+		why  string
 	}{
 		{
 			name: "no key, remote provider", base: "https://openrouter.ai/api/v1",
@@ -280,10 +278,6 @@ func TestNeedsAPIKeyAnswersForEverySetup(t *testing.T) {
 			want: false, why: "::1 is loopback too",
 		},
 		{
-			name: "proxy mode", base: "https://proxy.example/v1", useProxy: true,
-			want: false, why: "proxy mode authenticates with a proxy key, not a provider key",
-		},
-		{
 			name: "no key, empty base",
 			want: true, why: "an unknown base must be assumed to want a credential, not assumed local",
 		},
@@ -299,9 +293,6 @@ func TestNeedsAPIKeyAnswersForEverySetup(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			s, _ := connectServer(t)
 			s.apiKey, s.apiBase = tc.key, tc.base
-			if tc.useProxy {
-				t.Setenv("MOCHIII_USE_PROXY", "true")
-			}
 			if got := s.needsAPIKey(); got != tc.want {
 				t.Errorf("needsAPIKey() = %v, want %v -- %s", got, tc.want, tc.why)
 			}

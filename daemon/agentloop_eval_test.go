@@ -22,9 +22,8 @@
 //	export MOCHIII_API_BASE=https://openrouter.ai/api/v1 MOCHIII_API_KEY=...
 //	go test -tags eval -run TestAgentLoopReliability -v ./daemon
 //
-// Direct to OpenRouter, not through the managed proxy: Phase 0's first run was
-// VOIDED by quota exhaustion partway through, and this run is several times
-// more expensive per scenario.
+// Direct to OpenRouter. Phase 0's first run was VOIDED by quota exhaustion
+// partway through, and this run is several times more expensive per scenario.
 package main
 
 import (

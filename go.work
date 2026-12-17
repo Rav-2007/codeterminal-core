@@ -8,5 +8,4 @@ use (
 	./editapply
 	./helper
 	./protocol
-	./proxy
 )

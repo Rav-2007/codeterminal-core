@@ -23,7 +23,7 @@
 set -uo pipefail
 
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-modules="${*:-daemon editapply proxy protocol helper clients/tui}"
+modules="${*:-daemon editapply protocol helper clients/tui}"
 
 # The marker must be the first word of a comment: `// TODO`, `/* FIXME`,
 # `//TODO(bob):`. Prose that merely contains the word does not match.

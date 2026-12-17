@@ -106,7 +106,7 @@ fi
 # the old one with nothing saying so. Naming it is the difference between a
 # surprising result and an explained one. No value is ever printed.
 readonly STORED="${HOME}/.mochiii/credentials.json"
-if [[ -n "${MOCHIII_API_KEY:-}${MOCHIII_PROXY_KEY:-}" ]]; then
+if [[ -n "${MOCHIII_API_KEY:-}" ]]; then
 	if [[ -f "$STORED" ]]; then
 		echo "run-tui: a key is set in the environment (.env?), so it is used and the key stored by" >&2
 		echo "run-tui: \`mochiii-daemon connect\` is NOT. Unset MOCHIII_API_KEY to use the stored one." >&2

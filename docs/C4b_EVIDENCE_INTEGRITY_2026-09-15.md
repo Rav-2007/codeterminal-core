@@ -186,7 +186,7 @@ to prove it does not travel**. The test would be worthless without it.
 | `clients/vscode/src/test/suite/daemonRealSpawn.test.ts:47` | `MOCHIII_API_BASE` + `_API_KEY` inline | **No** | **item 41** — its comment names the defect |
 | `clients/vscode/scripts/e3-pilot-test.js:147` | `MOCHIII_API_BASE` | **No** | **item 41** |
 | `.github/workflows/build.yml:294` | `MOCHIII_REQUIRE_SANDBOX=1`, daemon only | **No** | **inverse** — see below |
-| `daemon/proxy_seam_test.go:175` | `OPENROUTER_API_KEY`, `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `ALLOWED_MODELS`, `PORT` | **Yes** | none — the proxy is a deployed service configured by environment; requiring it is correct |
+| `daemon/proxy_seam_test.go` line 175 (removed 2026-12-16) | `OPENROUTER_API_KEY`, `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `ALLOWED_MODELS`, `PORT` | **Yes** | none — the proxy is a deployed service configured by environment; requiring it is correct |
 | `clients/tui/*_pty_test.go` | `TERM=xterm-256color` | **Yes** | none |
 | `clients/vscode/src/test/stubDaemon.ts` | `XDG_RUNTIME_DIR` | **Yes** | none — test isolation |
 | `clients/vscode/src/test/suite/localCommandsHostile.test.ts:247` | a fake daemon dir prepended to `PATH` | n/a | none — hostile-input fixture |

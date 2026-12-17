@@ -6,16 +6,16 @@
 # go.work"). Every target below either names modules explicitly or delegates to
 # a script that does. Do not "simplify" any of this to a root-level ./... .
 
-MODULES := daemon editapply proxy helper protocol clients/tui
+MODULES := daemon editapply helper protocol clients/tui
 
-.PHONY: help hooks hookcheck test race trace-test fmt vet crossvet standalone targetparity lint ratchet ledger errcheck fuzz check docs webview drill soak eval evalguard debtmarkers parity supplychain builtin-config
+.PHONY: help hooks hookcheck test race trace-test fmt vet crossvet standalone targetparity lint ratchet ledger errcheck fuzz check docs webview eval evalguard debtmarkers parity supplychain builtin-config
 
 help:
 	@echo "make hooks    install the tracked git hooks (.githooks/) -- do this once"
 	@echo "make hookcheck verify that install actually happened (also runs inside check)"
 	@echo "make check    everything CI runs: build, fmt, vet, race, lint, ratchet, docs"
 	@echo "make docs     every relative link in a tracked .md resolves"
-	@echo "make race     go test -race across all six modules"
+	@echo "make race     go test -race across all five modules"
 	@echo "make trace-test  the execution trace's tests, with the daemon built -tags trace"
 	@echo "make crossvet compile the windows files this machine never sees"
 	@echo "make lint     staticcheck + ineffassign + bodyclose"
@@ -24,8 +24,6 @@ help:
 	@echo "make fuzz     30s per fuzz target (FUZZTIME=5m to search harder)"
 	@echo "make eval     real-model retrieval eval (~15min, downloads a model) -- NOT in check"
 	@echo "make builtin-config  rebuild the models.json the binary carries, after editing models.agent.json"
-	@echo "make drill    mid-stream SIGTERM drill against the real proxy binary"
-	@echo "make soak     30-minute sustained-load run (DURATION=180 for a quick check)"
 
 # Points git at the tracked hooks directory. git does not sync .git/hooks
 # between clones, so a hook only becomes shared if it is tracked AND git is told
@@ -120,13 +118,10 @@ trace-test:
 # (helper/internal/ort). Until then it linked onnxruntime_go, which is
 # CGO-only, so a cross-target vet reported "build constraints exclude all Go
 # files" and the module sat outside every cross-platform check (R1.26).
-# proxy joined on 2026-09-09. It has no platform-split files, so it cost nothing
-# and had been left out for no stated reason -- which is how a module ends up
-# outside every cross-platform check by accident rather than by decision.
 # darwin joined on 2026-10-01, after the daemon had gone a week not compiling
 # for macOS (termecho_unix.go named Linux's termios ioctls for every Unix) and
 # nothing here or in CI said so.
-CROSSVET_MODULES := daemon editapply protocol clients/tui proxy helper
+CROSSVET_MODULES := daemon editapply protocol clients/tui helper
 
 crossvet:
 	@for os in windows darwin; do \
@@ -166,8 +161,8 @@ crossvet:
 #
 # helper is on both arms since 2026-10-19: it no longer needs cgo, so a
 # cross-build needs no C toolchain.
-STANDALONE_LINUX   := protocol daemon editapply clients/tui proxy helper
-STANDALONE_WINDOWS := protocol daemon editapply clients/tui proxy helper
+STANDALONE_LINUX   := protocol daemon editapply clients/tui helper
+STANDALONE_WINDOWS := protocol daemon editapply clients/tui helper
 
 standalone:
 	@for m in $(STANDALONE_LINUX); do \
@@ -220,12 +215,6 @@ fuzz:
 # incantation. One `make eval` is the difference.
 eval:
 	@(cd daemon && go test -tags eval -count=1 -timeout 40m -v -run 'TestEvalRetrievalQuality|TestRerankEvalRetrievalRanking|TestTokenEfficiencyEval' ./...)
-
-drill:
-	@./scripts/sigterm-drill.sh
-
-soak:
-	@./scripts/soak.sh
 
 # The one part of the eval suite that belongs in the fast gate: it needs no
 # model and no network, scans the repo once, and takes under a second. It fails

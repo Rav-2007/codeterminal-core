@@ -139,16 +139,10 @@ func TestShowSaysAKeyFromTheLauncherIsNotTheStoredOne(t *testing.T) {
 	}
 }
 
-// The proxy's credential is not a provider key and is not shown as one; and a
-// daemon with no key says so rather than masking an empty string into a claim.
-func TestShowDoesNotDescribeAKeyThatIsNotAProviderKey(t *testing.T) {
+// A daemon with no key says so rather than masking an empty string into a
+// claim.
+func TestShowDoesNotDescribeAKeyThatIsNotThere(t *testing.T) {
 	s, _ := connectServer(t)
-	t.Setenv("MOCHIII_USE_PROXY", "true")
-	if resp := s.connectResult(context.Background(), showRequest()); resp.KeySource != protocol.KeySourceProxy || resp.ActiveMaskedKey != "" {
-		t.Errorf("proxy mode: source %q, key shown as %q; want proxy and nothing", resp.KeySource, resp.ActiveMaskedKey)
-	}
-
-	t.Setenv("MOCHIII_USE_PROXY", "")
 	s.apiKey = ""
 	if resp := s.connectResult(context.Background(), showRequest()); resp.KeySource != protocol.KeySourceNone || resp.ActiveMaskedKey != "" {
 		t.Errorf("no key: source %q, key shown as %q; want none and nothing", resp.KeySource, resp.ActiveMaskedKey)

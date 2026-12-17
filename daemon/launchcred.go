@@ -59,16 +59,10 @@ const (
 
 // launchCredential is the line's shape. Every field is optional; "{}" is a
 // launcher saying it has nothing to hand over.
-//
-// ProxyKey is MOCHIII_PROXY_KEY's channel, and it is a field of its own for the
-// same reason main.go keeps the two environment variables apart: a provider key
-// must never reach the proxy, and a proxy key must never reach a provider. One
-// field for both would erase that boundary at the first mixed configuration.
 type launchCredential struct {
 	APIKey   string `json:"api_key"`
 	APIBase  string `json:"api_base"`
 	Provider string `json:"provider"`
-	ProxyKey string `json:"proxy_key"`
 	// MCPEnv is the values the user gave for variables their MCP servers read
 	// (mcpenv.go), kept by the launcher in its secret store. Names and values
 	// are checked as MCPActionSetEnv checks them.
@@ -80,10 +74,8 @@ type launchCredential struct {
 // MOCHIII_API_KEY is still registered: it was in this process's memory.
 func (c launchCredential) secrets() []string {
 	var out []string
-	for _, v := range []string{c.APIKey, c.ProxyKey} {
-		if v != "" {
-			out = append(out, v)
-		}
+	if c.APIKey != "" {
+		out = append(out, c.APIKey)
 	}
 	return out
 }
@@ -165,16 +157,13 @@ func parseLaunchCredential(line []byte) (launchCredential, error) {
 	}
 
 	c.APIKey = strings.TrimSpace(c.APIKey)
-	c.ProxyKey = strings.TrimSpace(c.ProxyKey)
 	c.APIBase = strings.TrimSpace(c.APIBase)
 	c.Provider = strings.TrimSpace(c.Provider)
 
-	for name, v := range map[string]string{"api_key": c.APIKey, "proxy_key": c.ProxyKey} {
-		if strings.IndexFunc(v, func(r rune) bool { return unicode.IsSpace(r) || unicode.IsControl(r) }) >= 0 {
-			// It goes into an Authorization header; a control character there is
-			// a malformed request at best and a header injection at worst.
-			return launchCredential{}, fmt.Errorf("%s on stdin contains whitespace or a control character", name)
-		}
+	if strings.IndexFunc(c.APIKey, func(r rune) bool { return unicode.IsSpace(r) || unicode.IsControl(r) }) >= 0 {
+		// It goes into an Authorization header; a control character there is
+		// a malformed request at best and a header injection at worst.
+		return launchCredential{}, errors.New("api_key on stdin contains whitespace or a control character")
 	}
 
 	if c.Provider != "" {

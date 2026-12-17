@@ -254,11 +254,9 @@ suite('chat pages: the Account page', () => {
     assert.match(v.modelMore, /daemon's own default is a\/one/);
   });
 
-  test('a local model server needs no key, and proxy mode holds none here', () => {
+  test('a local model server needs no key', () => {
     const local = accountView({ show: show({ active_api_base: 'http://localhost:11434/v1', key_source: 'none' }), daemonVersion: '', spend: undefined, currentModel: '', providerNotes: [] });
     assert.strictEqual(local.key, 'none needed');
-    const proxy = accountView({ show: show({ active_api_base: 'https://proxy.example/v1', key_source: 'proxy' }), daemonVersion: '', spend: undefined, currentModel: '', providerNotes: [] });
-    assert.strictEqual(proxy.key, 'none on this machine');
   });
 
   test('an unreachable daemon is said, not shown as an empty account', () => {

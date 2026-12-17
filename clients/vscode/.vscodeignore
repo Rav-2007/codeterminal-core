@@ -68,9 +68,9 @@ scripts/**
 # where `.env` was excluded. Creating this file to fix one leak silently
 # disabled the rule protecting against a worse one.
 #
-# proxy/.env holds SUPABASE_SERVICE_ROLE_KEY, the BYPASSRLS credential. A
-# developer putting a .env here for local daemon config is an ordinary thing to
-# do, and it is one `npm run package` away from publishing it.
+# A .env can hold a provider key. A developer putting one here for local
+# daemon config is an ordinary thing to do, and it is one `npm run package`
+# away from publishing it.
 .env
 .env.*
 **/.env

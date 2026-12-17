@@ -179,8 +179,8 @@ func (e *ModelError) Detail() string {
 }
 
 // withUpstreamRequestID folds the upstream's own request id into the operator
-// detail, so a failure the user reports here can be looked up in the managed
-// proxy's log rather than guessed at from timestamps. Local log only, like the
+// detail, so a failure the user reports here can be looked up in the
+// upstream's own log rather than guessed at from timestamps. Local log only, like the
 // rest of detail -- the socket still gets the generic message (Gate 7).
 func (e *ModelError) withUpstreamRequestID(id string) *ModelError {
 	if id == "" {
@@ -195,7 +195,7 @@ func (e *ModelError) withUpstreamRequestID(id string) *ModelError {
 }
 
 // upstreamRequestID reads a correlation id off an upstream response, and refuses
-// anything that is not the shape our own proxy mints (lowercase hex, bounded).
+// anything that is not a plain, bounded token (lowercase hex, bounded).
 //
 // The validation is not pedantry: this value comes from whatever host apiBase
 // points at, it is written straight into the daemon's log file, and a header
@@ -260,9 +260,9 @@ var badKeyPhrases = []string{
 }
 
 // quotaPhrases identify an exhausted allowance rather than a temporary
-// throttle. This distinction matters more than it looks: the managed proxy
-// signals its own quota exhaustion as HTTP 429 with {"error":"quota_exceeded"},
-// the SAME status a real rate limit uses — so classifying on the status alone
+// throttle. This distinction matters more than it looks: a gateway can signal
+// quota exhaustion as HTTP 429 with {"error":"quota_exceeded"}, the SAME status
+// a real rate limit uses — so classifying on the status alone
 // would mark an unretryable condition retryable and have the retry layer sit
 // there backing off against something that can never succeed.
 var quotaPhrases = []string{

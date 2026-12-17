@@ -8,7 +8,6 @@ import (
 	"errors"
 	"fmt"
 	"log"
-	"os"
 	"path/filepath"
 	"sync"
 	"time"
@@ -40,8 +39,7 @@ import (
 // PRIVACY. A backup sees the question, so only a backup the user added, or a
 // server on this computer, is ever asked. A turn that requires zero data
 // retention (providerRouting.ZDR) never goes to a remote backup, only to a
-// server on this computer. In proxy mode (MOCHIII_USE_PROXY) nothing falls
-// back: the managed proxy is the provider.
+// server on this computer.
 
 // backupTarget is who a question goes to when the provider in use cannot
 // answer.
@@ -208,7 +206,7 @@ func streamWithRetry(
 	logger *log.Logger,
 ) ([]toolCall, error) {
 	r := fallbackFrom(ctx)
-	if r == nil || os.Getenv("MOCHIII_USE_PROXY") == "true" {
+	if r == nil {
 		return streamWithRetryOn(ctx, apiBase, apiKey, model, messages, tools, routing, onToken, onProvider, onReasoning, onFinish, logger)
 	}
 	ask := func(b backupTarget, down primaryDown) ([]toolCall, bool, error) {

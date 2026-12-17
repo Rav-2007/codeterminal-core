@@ -718,8 +718,8 @@ func (s *Server) runConfined(ctx context.Context, r confinedRun) (mcp.Result, ex
 	}
 
 	// NEVER nil. A nil Env inherits everything this daemon holds, which is where
-	// OPENROUTER_API_KEY and MOCHIII_PROXY_KEY live — a key that can
-	// spend the user's money and one that can spend their quota. ServerEnv is
+	// OPENROUTER_API_KEY and MOCHIII_API_KEY live — keys that can spend the
+	// user's money. ServerEnv is
 	// the same scrubber Lane B subprocesses get: PATH and HOME pass through,
 	// ForbiddenEnvNames can never be granted, and nothing else is passed at all.
 	//

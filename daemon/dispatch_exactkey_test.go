@@ -9,7 +9,7 @@ import (
 // P2-2. The four request sniffers decoded into json-tagged structs, so Go's
 // case-insensitive tag matching routed {"UNDO":true}, {"Undo":true},
 // {"SEARCH":true} and {"EDIT":{...}} as typed requests -- the exact pattern
-// 491e0f2 identified and replaced in the proxy, left unfixed in the daemon,
+// 491e0f2 identified and replaced elsewhere, left unfixed in the daemon,
 // where the misrouted destination restores files over the user's current work.
 //
 // Neuter check: restore any sniffer's `var peek struct { Undo *bool

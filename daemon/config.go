@@ -1,11 +1,8 @@
 package main
 
 import (
-	"context"
 	"encoding/json"
 	"fmt"
-	"io"
-	"net/http"
 	"slices"
 	"strings"
 )
@@ -46,8 +43,7 @@ type ModelTier struct {
 }
 
 // defaultMaxOutputTokens is every call's output cap unless a tier sets its
-// own, and also the most a tier may set: the managed proxy refuses a request
-// declaring more (proxy/main.go, maxReservationTokens). About 128 KB of text --
+// own, and also the most a tier may set. About 128 KB of text --
 // far past any real answer or edit, and it turns a model stuck repeating
 // itself into a bounded cost: MEASURED 2026-09-29, with no cap a 2.9 MB
 // repetition streamed through as a normal turn, and the next question re-sent
@@ -585,7 +581,7 @@ func (c *Config) clampTierSettings() {
 			t.MaxOutputTokens = 0
 			c.Tiers[name] = t
 		} else if t.MaxOutputTokens > defaultMaxOutputTokens {
-			c.warnf("tiers.%s.max_output_tokens %d is above %d, which the managed proxy refuses; using %d",
+			c.warnf("tiers.%s.max_output_tokens %d is above the most a tier may set, %d; using %d",
 				name, t.MaxOutputTokens, defaultMaxOutputTokens, defaultMaxOutputTokens)
 			t.MaxOutputTokens = defaultMaxOutputTokens
 			c.Tiers[name] = t
@@ -642,73 +638,4 @@ const customTier = "custom"
 func (c *Config) UseOnlyModel(slug, source string) {
 	c.Tiers = map[string]ModelTier{customTier: {Slug: slug, Active: true, Note: "set by " + source}}
 	c.DefaultTier = customTier
-}
-
-// maxModelStatusBytes bounds the /models/status response the daemon will read.
-const maxModelStatusBytes = 1 << 20 // 1 MiB
-
-// ReconcileWithProxy fetches the allowed models from the proxy and disables
-// any tiers in this config that the proxy will refuse, proactively aligning
-// the UI's capabilities with the backend's policy (b5).
-func (c *Config) ReconcileWithProxy(ctx context.Context, apiBase, apiKey string) error {
-	importURL := strings.TrimRight(apiBase, "/") + "/models/status"
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, importURL, nil)
-	if err != nil {
-		return err
-	}
-	if apiKey != "" {
-		req.Header.Set("Authorization", "Bearer "+apiKey)
-	}
-
-	resp, err := http.DefaultClient.Do(req)
-	if err != nil {
-		return err
-	}
-	defer func() { _ = resp.Body.Close() }()
-
-	if resp.StatusCode != http.StatusOK {
-		return fmt.Errorf("HTTP %d", resp.StatusCode)
-	}
-
-	var status struct {
-		AllowedModels []string `json:"allowed_models"`
-		Unrestricted  bool     `json:"unrestricted"`
-	}
-	// CAPPED, like every other network read in this daemon. provider.go reads
-	// an error body under io.LimitReader, webfetch.go caps at maxBytes, and the
-	// proxy has decodeCappedJSON; this was the one that decoded straight from
-	// the wire. The 5s context bounds how LONG a hostile or compromised proxy
-	// can hold the connection, not how much it can send, so an unbounded body
-	// went into daemon heap at startup with nothing to stop it.
-	//
-	// 1 MiB is far above any real allow-list -- the response is a string slice
-	// and a bool -- and far below a size that matters to the process.
-	if err := json.NewDecoder(io.LimitReader(resp.Body, maxModelStatusBytes)).Decode(&status); err != nil {
-		return err
-	}
-
-	if status.Unrestricted {
-		return nil
-	}
-
-	allowedSet := make(map[string]bool)
-	for _, m := range status.AllowedModels {
-		allowedSet[m] = true
-	}
-
-	for name, tier := range c.Tiers {
-		if tier.Active && !allowedSet[tier.Slug] {
-			tier.Active = false
-			tier.Note = "Disabled: not available on your current plan."
-			c.Tiers[name] = tier
-			c.warnf("tier %q (%s) disabled by proxy reconcile (not in allowed list)", name, tier.Slug)
-		}
-	}
-
-	// If the default tier was disabled, log a specific warning so the operator knows.
-	if def, ok := c.Tiers[c.DefaultTier]; ok && !def.Active {
-		c.warnf("CRITICAL: default_tier %q was disabled by the proxy. Inference will fail unless overridden.", c.DefaultTier)
-	}
-
-	return nil
 }

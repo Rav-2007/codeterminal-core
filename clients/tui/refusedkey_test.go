@@ -138,8 +138,8 @@ func TestARefusedKeyPromptCanBeDeclined(t *testing.T) {
 	}
 }
 
-// When the daemon says a pasted key would not be used -- proxy mode, or a key in
-// its environment -- it is not asked for.
+// When the daemon says a pasted key would not be used -- a key in its
+// environment -- it is not asked for.
 func TestAKeyTheDaemonCannotUseIsNotAskedFor(t *testing.T) {
 	m := askAndFail(t, "hello", streamErrMsg{err: errors.New(refusedDetail), sent: true, class: "auth"})
 	if m.state != stateError {

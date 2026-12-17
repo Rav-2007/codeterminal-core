@@ -50,13 +50,6 @@ func (s *Server) credentials() (key, base string) {
 // not each client: the three inputs live here. Read fresh on every handshake, so
 // a client that reconnects after `connect` sees the new answer.
 func (s *Server) needsAPIKey() bool {
-	// PROXY MODE AUTHENTICATES WITH A DIFFERENT CREDENTIAL. main.go already
-	// refuses to start in proxy mode without an address, and the proxy key is not
-	// interchangeable with a provider key -- asking for one here would be asking
-	// for the wrong secret.
-	if os.Getenv("MOCHIII_USE_PROXY") == "true" {
-		return false
-	}
 	key, base := s.credentials()
 	if strings.TrimSpace(key) != "" {
 		return false
@@ -70,8 +63,8 @@ func (s *Server) needsAPIKey() bool {
 
 // launcherKeyWins reports whether this daemon's credential comes from whoever
 // started it -- MOCHIII_API_KEY in its environment, a key it read from stdin at
-// start (--credentials-from-stdin, launchcred.go), or proxy mode -- which
-// outranks any key stored through Connect.
+// start (--credentials-from-stdin, launchcred.go) -- which outranks any key
+// stored through Connect.
 //
 // The stdin case MUST count. A launcher's key takes the stored slot ahead of
 // credentials.json, so a key connected now would lose to it at the next start;
@@ -80,7 +73,6 @@ func (s *Server) needsAPIKey() bool {
 // silently reverting a restart later.
 func launcherKeyWins() bool {
 	return strings.TrimSpace(os.Getenv("MOCHIII_API_KEY")) != "" ||
-		os.Getenv("MOCHIII_USE_PROXY") == "true" ||
 		launchKeySupplied.Load()
 }
 
@@ -210,21 +202,13 @@ func (s *Server) connectResult(ctx context.Context, req protocol.ConnectRequest)
 	// there -- no daemon is running. Here one is, and it can be on a different
 	// provider than the stored credential names (FOUND 2026-10-05).
 	//
-	// Not when the environment wins: the base in force may then be the managed
-	// proxy's, and a provider key must never be sent there to be "verified".
+	// Not when the environment wins: the base in force is then the
+	// environment's, which this key may not have been issued for.
 	inUse := ""
 	if !envOverride {
 		_, inUse = s.credentials()
 	}
-	// NOR IS THE PROXY'S ADDRESS A PROVIDER'S. In proxy mode MOCHIII_API_BASE is
-	// where the proxy lives, and with nothing stored it used to be the address a
-	// pasted provider key was "verified" against -- a provider credential sent
-	// to a host that did not issue it. It is left out, so the key goes to the
-	// provider its prefix names, or to the default, and never to the proxy.
 	envBase := os.Getenv("MOCHIII_API_BASE")
-	if os.Getenv("MOCHIII_USE_PROXY") == "true" {
-		envBase = ""
-	}
 	stored, _, _ := loadCredential(path)
 	target := resolveConnectBase(req.APIBase, key, inUse, stored, envBase)
 	if len(target.Candidates) > 0 {
@@ -387,7 +371,7 @@ func withDefaultTier(cfg *Config, name string) *Config {
 // one place that outlives every client is the credential the choice belongs to.
 //
 // SAVED ONLY BESIDE THE KEY THAT IS IN FORCE. With a key from the environment,
-// or in proxy mode, or with a stored key issued for another address, writing
+// or with a stored key issued for another address, writing
 // the name into credentials.json would attach one provider's model to another
 // provider's key. The choice still takes effect for this run, and the answer
 // says plainly that a restart will not keep it.

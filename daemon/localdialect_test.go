@@ -41,11 +41,10 @@ func vllmLike(window int) func(req map[string]any) (int, string) {
 	}
 }
 
-// ONLY A SERVER IDENTIFIED AS ONE ON THIS MACHINE GETS THE PLAIN REQUEST, and
-// never in proxy mode. A loopback address nothing identified may be a gateway
+// ONLY A SERVER IDENTIFIED AS ONE ON THIS MACHINE GETS THE PLAIN REQUEST. A
+// loopback address nothing identified may be a gateway
 // to OpenRouter, so its request stays the routing one.
 func TestOnlyAnIdentifiedLocalServerGetsThePlainRequest(t *testing.T) {
-	t.Setenv("MOCHIII_USE_PROXY", "")
 	forgetLocalModels(t)
 	forgetDialects(t)
 	const base = "http://127.0.0.1:8000/v1"
@@ -59,10 +58,6 @@ func TestOnlyAnIdentifiedLocalServerGetsThePlainRequest(t *testing.T) {
 	if d := dialectFor(base, "another-model"); d.routing || d.window != 0 {
 		t.Errorf("a model whose window was never read got %+v, want the plain request with no window", d)
 	}
-	t.Setenv("MOCHIII_USE_PROXY", "true")
-	if d := dialectFor(base, "m"); !d.routing {
-		t.Error("proxy mode lost the routing request because a local server was once identified at that address")
-	}
 }
 
 // A VLLM MODEL IS NO LONGER REFUSED FOR ITS OUTPUT CAP. Before 1.4.0 every
@@ -74,7 +69,6 @@ func TestOnlyAnIdentifiedLocalServerGetsThePlainRequest(t *testing.T) {
 // request is refused and never asked again; make fitOutputCap return want, and
 // the first request is refused.
 func TestAVLLMModelIsNotRefusedForItsOutputCap(t *testing.T) {
-	t.Setenv("MOCHIII_USE_PROXY", "")
 	forgetLocalModels(t)
 	forgetDialects(t)
 	p := (&fakeProvider{refuse: vllmLike(8192)}).start(t)
@@ -110,7 +104,6 @@ func TestAVLLMModelIsNotRefusedForItsOutputCap(t *testing.T) {
 // Neuter check: drop the d.window branch from requestDialect.adapt, and the
 // request steps through 32,768-down caps that all stay too large.
 func TestALocalServerThatRefusesAFittedCapIsAskedWithNone(t *testing.T) {
-	t.Setenv("MOCHIII_USE_PROXY", "")
 	forgetLocalModels(t)
 	forgetDialects(t)
 	p := (&fakeProvider{refuse: vllmLike(2048)}).start(t)
