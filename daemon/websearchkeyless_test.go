@@ -11,12 +11,14 @@ import (
 )
 
 // keylessStandIn serves, on one address: /html/ as DuckDuckGo's results page
-// answering with the bot check it sends today, /ia as the Instant Answer API
-// and /w/api.php as Wikipedia's search. Each path's hits are counted.
+// answering with the bot check it sends today, /ia as the Instant Answer API,
+// /w/api.php as Wikipedia's search, and /hn, /se/... and /gh as Hacker News,
+// Stack Exchange and GitHub. Each path's hits are counted.
 type keylessStandIn struct {
-	srv                   *httptest.Server
-	pageHits, ia, wiki    atomic.Int64
-	instantJSON, wikiJSON string
+	srv                                   *httptest.Server
+	pageHits, ia, wiki, hn, se, seAns, gh atomic.Int64
+	instantJSON, wikiJSON                 string
+	hnJSON, seJSON, seAnswersJSON, ghJSON string
 }
 
 // The bot check, as measured 2026-12-10: HTTP 202, an "anomaly" page.
@@ -25,7 +27,8 @@ const challengePage = `<html><body><div class="anomaly-modal__title">Unfortunate
 
 func newKeylessStandIn(t *testing.T) *keylessStandIn {
 	t.Helper()
-	k := &keylessStandIn{instantJSON: `{}`, wikiJSON: `{"query":{"search":[]}}`}
+	k := &keylessStandIn{instantJSON: `{}`, wikiJSON: `{"query":{"search":[]}}`,
+		hnJSON: `{"hits":[]}`, seJSON: `{"items":[]}`, seAnswersJSON: `{"items":[]}`, ghJSON: `{"items":[]}`}
 	k.srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case "/html/":
@@ -42,20 +45,39 @@ func newKeylessStandIn(t *testing.T) *keylessStandIn {
 				t.Errorf("Wikipedia was asked with User-Agent %q, want Mochiii's own", r.UserAgent())
 			}
 			_, _ = w.Write([]byte(k.wikiJSON))
+		case "/hn":
+			k.hn.Add(1)
+			_, _ = w.Write([]byte(k.hnJSON))
+		case "/se/search":
+			k.se.Add(1)
+			_, _ = w.Write([]byte(k.seJSON))
+		case "/gh":
+			k.gh.Add(1)
+			_, _ = w.Write([]byte(k.ghJSON))
 		default:
+			if strings.HasPrefix(r.URL.Path, "/se/questions/") && strings.HasSuffix(r.URL.Path, "/answers") {
+				k.seAns.Add(1)
+				_, _ = w.Write([]byte(k.seAnswersJSON))
+				return
+			}
 			http.NotFound(w, r)
 		}
 	}))
 	t.Cleanup(k.srv.Close)
 
 	oldBackends, oldIA, oldWiki := searchBackends, instantAnswerEndpoint, wikipediaSearchEndpoint
+	oldHN, oldSE, oldSEAns, oldGH := hackerNewsSearchEndpoint, stackExchangeSearchEndpoint, stackExchangeAnswersBase, githubRepoSearchEndpoint
 	searchBackends = []searchBackend{{name: "ddg-html", endpoint: k.srv.URL + "/html/", classHint: "result__a"}}
 	instantAnswerEndpoint, wikipediaSearchEndpoint = k.srv.URL+"/ia", k.srv.URL+"/w/api.php"
+	hackerNewsSearchEndpoint, githubRepoSearchEndpoint = k.srv.URL+"/hn", k.srv.URL+"/gh"
+	stackExchangeSearchEndpoint, stackExchangeAnswersBase = k.srv.URL+"/se/search", k.srv.URL+"/se/questions/"
 	challenged.Lock()
 	challenged.until = map[string]time.Time{}
 	challenged.Unlock()
 	t.Cleanup(func() {
 		searchBackends, instantAnswerEndpoint, wikipediaSearchEndpoint = oldBackends, oldIA, oldWiki
+		hackerNewsSearchEndpoint, stackExchangeSearchEndpoint = oldHN, oldSE
+		stackExchangeAnswersBase, githubRepoSearchEndpoint = oldSEAns, oldGH
 		challenged.Lock()
 		challenged.until = map[string]time.Time{}
 		challenged.Unlock()
@@ -130,8 +152,14 @@ func TestNothingFoundSaysWhyAndWhatToDo(t *testing.T) {
 			t.Errorf("the error %q does not say %q", err, want)
 		}
 	}
-	if k.ia.Load() != 1 || k.wiki.Load() != 1 {
-		t.Errorf("asked the instant answers %d and Wikipedia %d time(s), want 1 each", k.ia.Load(), k.wiki.Load())
+	for name, n := range map[string]int64{"instant answers": k.ia.Load(), "Wikipedia": k.wiki.Load(),
+		"Hacker News": k.hn.Load(), "Stack Exchange": k.se.Load(), "GitHub": k.gh.Load()} {
+		if n != 1 {
+			t.Errorf("asked %s %d time(s), want 1", name, n)
+		}
+	}
+	if k.seAns.Load() != 0 {
+		t.Errorf("asked Stack Exchange for answers to %d question(s) it did not find", k.seAns.Load())
 	}
 }
 
@@ -144,8 +172,8 @@ func TestAConfiguredEndpointNeverReachesTheKeylessAPIs(t *testing.T) {
 	if err == nil {
 		t.Fatal("a configured endpoint that sent a bot check returned results")
 	}
-	if k.ia.Load()+k.wiki.Load() != 0 {
-		t.Errorf("a configured endpoint's query went to the keyless APIs (%d, %d)", k.ia.Load(), k.wiki.Load())
+	if n := k.ia.Load() + k.wiki.Load() + k.hn.Load() + k.se.Load() + k.gh.Load(); n != 0 {
+		t.Errorf("a configured endpoint's query went to the keyless APIs (%d requests)", n)
 	}
 }
 
