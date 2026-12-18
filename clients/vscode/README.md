@@ -1,6 +1,6 @@
 # Mochiii
 
-**Beta.** An AI coding agent for VS Code that works in your project. Ask about
+An AI coding agent for VS Code that works in your project. Ask about
 your code, fix bugs, write tests, and review the changes Mochiii makes.
 
 [Website](https://www.mochiii.in) · [Docs](https://docs.mochiii.in) ·
@@ -73,10 +73,9 @@ text that looks like an API key is masked before a prompt is sent.
 - Installed a Mochiii `.vsix` numbered 1.1.0 to 1.6.1 by hand? Uninstall it
   first: VS Code will not replace it with 1.0.3.
 
-## Beta
+## Report a problem
 
-Mochiii works and is used daily, but some features and docs are still being
-finished. Expect changes between versions. Report bugs to
+Report bugs to
 [supportmochiii@gmail.com](mailto:supportmochiii@gmail.com). Report security
 problems only to [mochiiijuly@gmail.com](mailto:mochiiijuly@gmail.com).
 

@@ -1,7 +1,7 @@
 {
   "name": "mochiii-vscode",
   "displayName": "Mochiii",
-  "description": "Beta. An AI coding agent for your codebase: answers, edits, tests and commands, with your own model key or a local model.",
+  "description": "An AI coding agent for your codebase: answers, edits, tests and commands, with your own model key or a local model.",
   "version": "1.0.3",
   "appVersion": "1.6.3",
   "publisher": "MochiiiAIAgent",
