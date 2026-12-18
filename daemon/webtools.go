@@ -181,6 +181,12 @@ func (s *Server) builtinWebSearch(ctx context.Context, raw json.RawMessage) (mcp
 		// months: answers get quietly worse and nothing errors.
 		s.logger.Printf("agent: web_search %s", n)
 	}
+	if cfg.Endpoint == "" && (err != nil || len(results) == 0 || servedBy == keylessServedBy) {
+		// Not the whole web: the user gets a link that searches it in their
+		// browser (websources.go). Not with a configured endpoint: that user
+		// chose where their queries go.
+		noteSearchForBrowser(ctx, query)
+	}
 	if err != nil {
 		if errors.Is(err, errSearchParse) {
 			s.count(func(c *counters) { c.webSearchParseFailures.Add(1) })
@@ -292,6 +298,10 @@ func (s *Server) fetchPagesConcurrently(ctx context.Context, client *http.Client
 		wg.Add(1)
 		go func(i int, r searchResult) {
 			defer wg.Done()
+			if r.Text != "" { // given by the search service; nothing to fetch
+				out[i] = fetchedOrNot{url: r.URL, page: fetchedPage{URL: r.URL, Title: r.Title, Text: r.Text}}
+				return
+			}
 			pctx, cancel := context.WithTimeout(ctx, perPageTimeout)
 			defer cancel()
 			page, err := fetchURL(pctx, client, r.URL, maxWebFetchBytes)

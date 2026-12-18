@@ -65,6 +65,9 @@ type pagesRead struct {
 	// webSearches and webMisses are this turn's searches, and lookups that
 	// found nothing (webbudget.go).
 	webSearches, webMisses int
+	// forBrowser are the queries the daemon could not search the whole web
+	// for: they get a link that runs them in the user's browser.
+	forBrowser []string
 }
 
 type pagesReadKey struct{}
@@ -89,6 +92,23 @@ func noteResultListed(ctx context.Context, raw string) {
 	if p, ok := ctx.Value(pagesReadKey{}).(*pagesRead); ok && p != nil {
 		p.add(&p.listed, raw)
 	}
+}
+
+// noteSearchForBrowser records a query that only the keyless sources answered,
+// or none did.
+func noteSearchForBrowser(ctx context.Context, query string) {
+	p, ok := ctx.Value(pagesReadKey{}).(*pagesRead)
+	if !ok || p == nil || strings.TrimSpace(query) == "" {
+		return
+	}
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	for _, have := range p.forBrowser {
+		if have == query {
+			return
+		}
+	}
+	p.forBrowser = append(p.forBrowser, query)
 }
 
 func (p *pagesRead) add(list *[]string, raw string) {
@@ -116,14 +136,18 @@ func (p *pagesRead) under(answer string) string {
 	return p.block()
 }
 
-// block renders what the turn read, or "" for a turn that read nothing from
-// the web.
+// block renders what the turn read, then the browser links, or "" for a turn
+// that did neither.
 func (p *pagesRead) block() string {
 	if p == nil {
 		return ""
 	}
 	p.mu.Lock()
 	defer p.mu.Unlock()
+	return p.sourcesBlock() + p.browserBlock()
+}
+
+func (p *pagesRead) sourcesBlock() string {
 	list, heading := p.read, sourcesReadHeading
 	if len(list) == 0 {
 		list, heading = p.listed, sourcesListedHeading
@@ -141,6 +165,46 @@ func (p *pagesRead) block() string {
 		b.WriteString("\n- " + sourceLine(address))
 	}
 	return b.String()
+}
+
+// SEARCH IN YOUR BROWSER (owner, 2026-12-18). DuckDuckGo answers Mochiii with
+// a check for humans (websearchkeyless.go), and the daemon does not pretend to
+// be a browser to get past it. The user's own browser is a browser: a link
+// that runs the same search there gives today's results, with the user doing
+// the searching. The query is the one that was sent, after scrubbing, written
+// with url.QueryEscape: letters, digits and %XX only, so nothing in it can act
+// on the terminal or the Markdown.
+const (
+	browserSearchHeading = "Search the whole web in your browser (Mochiii's own search reaches only " +
+		"Wikipedia, Hacker News, Stack Overflow and GitHub):"
+	browserSearchBase = "https://duckduckgo.com/?q="
+	maxBrowserLinks   = 2
+	// maxBrowserQueryRunes keeps a link short enough to show whole.
+	maxBrowserQueryRunes = 120
+)
+
+func (p *pagesRead) browserBlock() string {
+	if len(p.forBrowser) == 0 {
+		return ""
+	}
+	var b strings.Builder
+	b.WriteString("\n\n" + browserSearchHeading)
+	for i, q := range p.forBrowser {
+		if i == maxBrowserLinks {
+			break
+		}
+		b.WriteString("\n- <" + browserSearchLink(q) + ">")
+	}
+	return b.String()
+}
+
+// browserSearchLink is the address that runs query on DuckDuckGo.
+func browserSearchLink(query string) string {
+	q := []rune(normaliseSpace(query))
+	if len(q) > maxBrowserQueryRunes {
+		q = q[:maxBrowserQueryRunes]
+	}
+	return browserSearchBase + url.QueryEscape(string(q))
 }
 
 // sourceLine is one page: the site's name, which is what a reader recognises,

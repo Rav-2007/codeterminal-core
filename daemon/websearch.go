@@ -55,6 +55,10 @@ type searchResult struct {
 	Title   string
 	URL     string
 	Snippet string
+	// Text is the page's text when the search service gave it, so the page is
+	// not fetched: Stack Overflow's pages refuse Mochiii, its API does not
+	// (websearchsources.go).
+	Text string
 }
 
 // scrubbedQuery prepares text that is about to LEAVE THIS MACHINE to a host the

@@ -32,9 +32,10 @@ import (
 //   - Wikipedia's search API. Full-text search of the encyclopedia.
 //
 // Neither is a web search -- neither knows today's news -- and the result says
-// so to the model, which can still open a page it knows with web_fetch. When
-// neither finds anything the error says that, in the words a user reads in the
-// tool line. A configured endpoint (mcp.web.endpoint) is never fallen back
+// so to the model, which can still open a page it knows with web_fetch. Three
+// more keyless sources sit beside them since 2026-12-18 (websearchsources.go):
+// Hacker News, Stack Overflow and GitHub. When none finds anything the error
+// says that, in the words a user reads in the tool line. A configured endpoint (mcp.web.endpoint) is never fallen back
 // from: the user chose where their queries go.
 
 // The keyless endpoints. Vars so tests can point them at a stand-in.
@@ -94,30 +95,46 @@ func orNoResults(err error) error {
 
 // keylessServedBy is what the model is told the results came from -- and what
 // they are not.
-const keylessServedBy = "Wikipedia and DuckDuckGo's instant answers; this is not a full web search and " +
-	"knows no news -- for a current fact, open the page that states it (an official site, its docs, " +
-	"a news site) with web_fetch"
+const keylessServedBy = "Wikipedia, DuckDuckGo's instant answers, Hacker News, Stack Overflow and GitHub; " +
+	"this is not a full web search -- for a current fact, open the page that states it (an official site, " +
+	"its docs, a news site) with web_fetch. The user is shown a link that runs this search in their browser"
 
-// searchKeyless asks both keyless APIs and lists what they found, instant
-// answers first (the abstract's own source, then the topic's official links),
-// then Wikipedia's hits. pagesErr is why the results pages gave nothing.
+// searchKeyless asks every keyless source at once and lists what they found:
+// instant answers (the abstract's own source, then the topic's official
+// links) then Wikipedia's hits, taking turns (interleave) with Stack
+// Overflow, Hacker News and GitHub. pagesErr is why the results pages gave
+// nothing.
 func searchKeyless(ctx context.Context, client *http.Client, query string, n int, notes []string, pagesErr error) ([]searchResult, string, []string, error) {
-	var instant, wiki []searchResult
-	var instantErr, wikiErr error
+	sources := []struct {
+		name   string
+		search func(context.Context, *http.Client, string, int) ([]searchResult, error)
+	}{
+		{"duckduckgo-instant", searchInstantAnswers},
+		{"wikipedia", searchWikipedia},
+		{"stackoverflow", searchStackExchange},
+		{"hackernews", searchHackerNews},
+		{"github", searchGitHub},
+	}
+	found := make([][]searchResult, len(sources))
+	errs := make([]error, len(sources))
 	var wg sync.WaitGroup
-	wg.Add(2)
-	go func() { defer wg.Done(); instant, instantErr = searchInstantAnswers(ctx, client, query, n) }()
-	go func() { defer wg.Done(); wiki, wikiErr = searchWikipedia(ctx, client, query, n) }()
+	for i, src := range sources {
+		wg.Add(1)
+		go func() { defer wg.Done(); found[i], errs[i] = src.search(ctx, client, query, n) }()
+	}
 	wg.Wait()
-	for name, e := range map[string]error{"duckduckgo-instant": instantErr, "wikipedia": wikiErr} {
+	for i, e := range errs {
 		if e != nil {
-			notes = append(notes, fmt.Sprintf("%s: %v", name, e))
+			notes = append(notes, fmt.Sprintf("%s: %v", sources[i].name, e))
 		}
 	}
 
 	var out []searchResult
 	seen := map[string]bool{}
-	for _, r := range append(instant, wiki...) {
+	// Instant answers then Wikipedia, as before, as one list; the other three
+	// take turns with it.
+	lists := append([][]searchResult{append(found[0], found[1]...)}, found[2:]...)
+	for _, r := range interleave(lists) {
 		if len(out) >= n {
 			break
 		}
@@ -141,8 +158,9 @@ func searchKeyless(ctx context.Context, client *http.Client, query string, n int
 	if errors.Is(pagesErr, errSearchChallenged) {
 		why = "DuckDuckGo blocks automated searches"
 	}
-	return nil, "", notes, fmt.Errorf("nothing found: %s, and Wikipedia and DuckDuckGo's instant answers "+
-		"had no match. Open a page you know instead with web_fetch (an official site, its docs, a news site)", why)
+	return nil, "", notes, fmt.Errorf("nothing found: %s, and Wikipedia, Hacker News, Stack Overflow and GitHub "+
+		"had no match. Open a page you know instead with web_fetch (an official site, its docs, a news site); "+
+		"the user is shown a link that runs this search in their browser", why)
 }
 
 // getJSON GETs endpoint?params and decodes the body into v.
